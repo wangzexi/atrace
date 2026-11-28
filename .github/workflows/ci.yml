@@ -98,6 +98,13 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: app-release
+    env:
+      # Only the upstream repository signs and publishes updates; forks build an App without an update channel.
+      OFFICIAL: ${{ github.repository == 'wangzexi/atrace' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -107,9 +114,32 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.2'
-      - run: bash client/app/build.sh
+      - name: Build the App
+        env:
+          ATRACE_UPDATE_URL: ${{ env.OFFICIAL == 'true' && 'https://github.com/wangzexi/atrace/releases/download/app-latest' || '' }}
+          ATRACE_UPDATE_PUBLIC_KEY: ${{ env.OFFICIAL == 'true' && 'MQkdgfZLttfeqxt2KT8LfpNAF6A1W3bk076xRJa1SHU=' || '' }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ env.OFFICIAL == 'true' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+        run: bash client/app/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: atrace-macos-arm64
           path: client/app/build/darwin-arm64/Atrace-macos-arm64.zip
           if-no-files-found: error
+      - name: Publish the signed update
+        if: env.OFFICIAL == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A newer main will publish its own build; do not move the channel backwards.
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" ] || { echo "Newer main exists; skipping"; exit 0; }
+          dir=client/app/build/darwin-arm64
+          archive="$(jq -er '.url | split("/") | last' "$dir/update-darwin-arm64.json")"
+          gh release view app-latest >/dev/null 2>&1 || gh release create app-latest --title "Atrace App update channel" --notes "Signed updates for the Atrace macOS App." --target "$GITHUB_SHA"
+          # Versioned archives never change; the manifest goes last so it only points at files that exist.
+          gh release upload app-latest "$dir/$archive"
+          gh release upload app-latest "$dir/Atrace-macos-arm64.zip" --clobber
+          gh release upload app-latest "$dir/update-darwin-arm64.json" --clobber
+          # Keep the three newest archives, so clients holding a slightly older manifest can still download.
+          gh release view app-latest --json assets --jq '[.assets[] | select(.name | endswith(".tar.gz"))] | sort_by(.createdAt) | reverse | .[3:][].name' \
+            | while read -r name; do gh release delete-asset app-latest "$name" --yes; done
