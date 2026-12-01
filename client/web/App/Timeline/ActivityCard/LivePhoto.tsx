@@ -16,7 +16,6 @@ type LivePhotosKit = {
     element: HTMLCanvasElement
     appendTo: (parent: HTMLElement) => void
   }
-  EffectType: { LIVE: string }
   PlaybackStyle: { FULL: string }
 }
 
@@ -73,7 +72,7 @@ export default function LivePhoto({
       const created = kit.augmentElementAsPlayer(target, {
         photoSrc,
         videoSrc,
-        effectType: kit.EffectType.LIVE,
+        effectType: 'live',
         playbackStyle: kit.PlaybackStyle.FULL,
         showsNativeControls: false,
         proactivelyLoadsVideo: false,
@@ -100,7 +99,7 @@ export default function LivePhoto({
         const badge = new kit.LivePhotoBadge({
           label: '',
           height: 24,
-          effectType: kit.EffectType.LIVE,
+          effectType: 'live',
           playbackStyle: kit.PlaybackStyle.FULL,
           shouldAddEventListeners: false,
         })
