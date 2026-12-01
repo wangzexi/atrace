@@ -70,7 +70,7 @@ export default function LivePhoto({
     if (!target) return
     let player = playerRef.current
     if (!player) {
-      player = kit.augmentElementAsPlayer(target, {
+      const created = kit.augmentElementAsPlayer(target, {
         photoSrc,
         videoSrc,
         effectType: kit.EffectType.LIVE,
@@ -78,9 +78,10 @@ export default function LivePhoto({
         showsNativeControls: false,
         proactivelyLoadsVideo: false,
       })
-      playerRef.current = player
-      player.addEventListener('canplay', () => {
-        if (playRequestedRef.current) player.play()
+      player = created
+      playerRef.current = created
+      created.addEventListener('canplay', () => {
+        if (playRequestedRef.current) created.play()
       })
     }
     player.play()
