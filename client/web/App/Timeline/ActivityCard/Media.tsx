@@ -1,3 +1,5 @@
+import LivePhoto from './LivePhoto'
+
 // Pictures and videos of a post or of a quoted post.
 export default function Media({
   images,
@@ -18,17 +20,7 @@ export default function Media({
         <div className="entry-images" data-count={pictures.length}>
           {pictures.map((src, index) =>
             livePhotos[src] ? (
-              <div key={src} className="entry-image entry-live-photo">
-                <video
-                  src={livePhotos[src]}
-                  poster={src}
-                  controls
-                  playsInline
-                  preload="none"
-                  aria-label={`实况照片 ${index + 1}`}
-                />
-                <span className="entry-live-label">LIVE</span>
-              </div>
+              <LivePhoto key={src} photoSrc={src} videoSrc={livePhotos[src]} index={index} />
             ) : (
               <a
                 key={src}
