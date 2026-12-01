@@ -352,11 +352,15 @@ function replyParent(reply, rootID) {
   return String(reply.reply_comment?.idstr || reply.rootidstr || rootID || "");
 }
 
-// Comment photos may be on the comment itself or inside its “查看图片” link.
+// Comment images may be on the comment itself or inside a picture or GIF link.
+function isCommentImageLink(link) {
+  return link?.url_title === "查看图片" || link?.url_title === "查看动图";
+}
+
 function commentImages(comment) {
   const images = new Map();
   const groups = [comment.pic_infos, ...(comment.url_struct || [])
-    .filter(link => link?.url_title === "查看图片").map(link => link.pic_infos)];
+    .filter(isCommentImageLink).map(link => link.pic_infos)];
   for (const group of groups) {
     for (const [id, picture] of Object.entries(group || {})) {
       for (const size of ["largest", "large", "woriginal", "mw2000", "bmiddle"]) {
@@ -382,7 +386,7 @@ function commentText(comment, words, imageCount) {
   const expected = Number(comment.pic_num) || 0;
   const hasMissingImages = expected ? imageCount < expected : imageCount === 0;
   for (const link of comment.url_struct || []) {
-    if (link?.url_title !== "查看图片" || !link.short_url || !text.includes(link.short_url)) continue;
+    if (!isCommentImageLink(link) || !link.short_url || !text.includes(link.short_url)) continue;
     text = text.split(link.short_url).join(hasMissingImages ? "[图片]" : "");
     marked = true;
   }
