@@ -6,9 +6,26 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 
 	"github.com/wangzexi/atrace/server/core"
 )
+
+var xiaohongshuNoteID = regexp.MustCompile(`^[0-9a-f]{24}$`)
+
+func (a *API) xiaohongshuCommentIDs(w http.ResponseWriter, r *http.Request) {
+	note := r.URL.Query().Get("note")
+	if !xiaohongshuNoteID.MatchString(note) {
+		writeError(w, badf("a Xiaohongshu note ID is required"))
+		return
+	}
+	ids, err := a.store.XiaohongshuCommentIDs(r.Context(), note)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ids)
+}
 
 // ingest accepts one ActivityStreams document with its observation.
 func (a *API) ingest(w http.ResponseWriter, r *http.Request) {

@@ -35,6 +35,7 @@ func RegisterRoutes(m *http.ServeMux, store *core.Store, hub *Hub, site Site) {
 	// and /<ref>.md.
 	m.HandleFunc("POST /collect/ingest", a.ingest)
 	m.HandleFunc("POST /collect/known", a.known)
+	m.HandleFunc("GET /collect/xiaohongshu-comment-ids", a.xiaohongshuCommentIDs)
 	m.HandleFunc("POST /collect/status", a.reportDevice)
 	m.HandleFunc("GET /collect/wants", a.serveWants)
 	m.HandleFunc("GET /collect/media", a.getMedia)

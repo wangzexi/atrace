@@ -56,10 +56,13 @@ weibo/
 |---|---|
 | `POST /collect/ingest` | 提交一个文档，body 为 `{observed_at, observed_by, raw?, document}`。新增返回 201，已存在无变化返回 200 |
 | `POST /collect/known` | 批量查询哪些动作已入库，每批最多 500 项，返回与输入顺序对应的 `known` 数组 |
+| `GET /collect/xiaohongshu-comment-ids?note=` | 查询历史评论的平台 ID 与 Atrace ID 的对应关系，让复采继续使用已有对象 |
 | `GET /collect/media?url=` | 查询媒体是否已有本地副本 |
 | `PUT /collect/media?url=` | 上传媒体字节，登记为 `url` 的副本 |
 
 `url` 是写进文档的稳定地址，另一个 `source` 是本次看到的（可能带签名的）下载地址。
+
+升级小红书采集器前，先升级服务端以提供评论 ID 查询。采集器需要这项查询来保留已归档评论的 ID。
 
 ### 文档
 

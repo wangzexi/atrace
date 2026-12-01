@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 // The example version this copy came from; a copy may be edited, so compare by hand.
-const VERSION = 1
+const VERSION = 2
 const config = JSON.parse(await readFile(new URL('config.json', import.meta.url), 'utf8'))
 const { ATRACE_COLLECT_TOKEN, ATRACE_SERVER, ATRACE_TARGET, ATRACE_EGO } = process.env
 if (!ATRACE_COLLECT_TOKEN) {
@@ -90,11 +90,6 @@ const OBSERVED_BY = "xhs-ego";
 // The note ID a target such as "xiaohongshu:note:65f0c9b1000000001a01b2c3" names; "" when it is not one.
 function noteIdOf(target) {
   return (/^xiaohongshu:note:([0-9a-zA-Z]{8,40})$/.exec(target) || [])[1] || "";
-}
-
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // An image URL, forced to https, when it is on Xiaohongshu's image hosts.
@@ -254,14 +249,13 @@ function timeOfComment(found, comment, now = new Date()) {
 // begins with "回复 name :". The reply that is answered is the latest one by that name before it in the thread
 // (or the comment itself), which is where the reply goes. Each reply that names someone gets `target`.
 function threadTargets(comments) {
-  const key = comment => `${comment.profile}|${comment.text}`;
   const threads = new Map(); // the comment that opened a thread -> the comments of it so far
   for (const comment of comments) {
     if (!comment.reply) {
-      threads.set(key(comment), [comment]);
+      threads.set(comment, [comment]);
       continue;
     }
-    const thread = threads.get(key(comment.parent)) || [];
+    const thread = threads.get(comment.parent) || [];
     const name = /^回复\s*(\S+)\s*[:：]/.exec(comment.text || "")?.[1];
     const target = name ? [...thread].reverse().find(earlier => earlier.author === name) : undefined;
     if (target && target !== thread[0]) comment.target = target;
@@ -270,19 +264,23 @@ function threadTargets(comments) {
   return comments;
 }
 
-// A comment the detail page rendered. It carries no ID, so it gets a stable ID from the note, the
-// commenter and the text; its time (published) is the one the page's own request answered, when known.
-async function commentDocuments(cardId, comment) {
+// A source ID identifies the comment even if its text changes. Historical objects
+// keep their Atrace ID when a stored observation identifies the same source comment.
+function commentObjectId(comment, archivedIDs) {
+  const id = comment?.id;
+  if (!/^[0-9a-f]{24}$/.test(id || "")) return null;
+  return archivedIDs[id] || `xiaohongshu:comment:${id}`;
+}
+
+function commentDocuments(cardId, comment, archivedIDs = {}) {
+  const commentId = commentObjectId(comment, archivedIDs);
+  const inReplyTo = comment.reply
+    ? commentObjectId(comment.target || comment.parent, archivedIDs)
+    : `xiaohongshu:note:${cardId}`;
+  if (!commentId || !inReplyTo) return [];
   const authorId = userIdOf(comment.profile);
-  const commentId = `xiaohongshu:comment:${(await sha256Hex(`${cardId}|${authorId}|${comment.text}`)).slice(0, 16)}`;
-  let inReplyTo = `xiaohongshu:note:${cardId}`;
-  if (comment.reply) {
-    const answered = comment.target || comment.parent;
-    const parentId = userIdOf(answered.profile);
-    inReplyTo = `xiaohongshu:comment:${(await sha256Hex(`${cardId}|${parentId}|${answered.text}`)).slice(0, 16)}`;
-  }
   // Not kept: a comment's pictures are a mark, "[图片]", the same on every platform.
-  // The text the page shows, emoji as [name]; the ID below is made from the plain text, which does not change.
+  // The text the page shows, with emoji as [name].
   const shown = comment.rich || comment.text;
   const words = comment.reply ? shown.replace(/^回复\s*\S+\s*[:：]\s*/, "") : shown;
   const content = (comment.pictures || []).length ? `${words} [图片]`.trim() : words;
@@ -644,7 +642,7 @@ const detailExpression = id => `
     return out.replace(/\\s+/g, " ").trim();
   };
   const comments = [];
-  // Only what the detail page rendered at first; the comment pane is never scrolled or expanded.
+  // Read the comments currently rendered on the detail page.
   for (const parent of document.querySelectorAll(".parent-comment")) {
     const item = parent.querySelector(":scope > .comment-item, .comment-item");
     if (!item) continue;
@@ -658,10 +656,10 @@ const detailExpression = id => `
       pictures: [...el.querySelectorAll("img.inner")].map(image => image.src).filter(Boolean),
     });
     const top = read(item);
-    if (top.text) comments.push({ ...top, reply: false });
+    if (top.text || top.pictures.length) comments.push({ ...top, reply: false });
     for (const sub of parent.querySelectorAll(".reply-container .comment-item-sub, .sub-comment-list .comment-item")) {
       const reply = read(sub);
-      if (reply.text) comments.push({ ...reply, reply: true, parent: top });
+      if (reply.text || reply.pictures.length) comments.push({ ...reply, reply: true, parent: top });
     }
   }
   return JSON.stringify({
@@ -740,16 +738,26 @@ async function importOwnNote(card) {
   detail.comments = threadTargets(JSON.parse(await page.evaluate(`(() => { ${prelude} ${detailExpression(card.id)} })()`)).comments);
   const times = await commentTimesOf();
   for (const comment of detail.comments) comment.published = timeOfComment(times, comment);
+  const archivedIDs = detail.comments.length
+    ? await requestJson(`${ATRACE_API}/collect/xiaohongshu-comment-ids?note=${encodeURIComponent(card.id)}`)
+    : {};
   const raw = { source: "xiaohongshu.page.noteDetailMap", observed_at: new Date().toISOString(), response: detail.note };
   await storeEntries(ownNoteDocuments(card, detail.note, me.id), { post: raw });
   counts.notes += 1;
 
+  let missingIDs = 0;
   for (const comment of detail.comments) {
-    await storeEntries(await commentDocuments(card.id, comment), {
+    const entries = commentDocuments(card.id, comment, archivedIDs);
+    if (!entries.length) {
+      missingIDs += 1;
+      continue;
+    }
+    await storeEntries(entries, {
       post: { source: "xiaohongshu.page.comments", note: card.id, response: comment },
     });
     counts.comments += 1;
   }
+  if (missingIDs) console.warn(`Skipped ${missingIDs} comments for ${card.id}: missing comment or parent ID`);
 }
 
 // Read one of the user's notes again, and its comments: the note page as it is now, stored as the profile's notes

@@ -4,6 +4,7 @@
   "input": {
     "cardId": "f39997b0e2da96123df87982",
     "comment": {
+      "id": "111111111111111111111111",
       "profile": "/user/profile/f6d9e9f4c30df54f224f4538",
       "author": "fixtureb62a",
       "text": "示例文本 示例文本示",
@@ -24,7 +25,7 @@
       "role": "post",
       "document": {
         "type": "Note",
-        "id": "xiaohongshu:comment:892dfe11af12c3fa",
+        "id": "xiaohongshu:comment:111111111111111111111111",
         "attributedTo": "xiaohongshu:user:f6d9e9f4c30df54f224f4538",
         "inReplyTo": "xiaohongshu:note:f39997b0e2da96123df87982",
         "content": "示例文本 示例文本示",

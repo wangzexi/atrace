@@ -206,6 +206,42 @@ func TestCollectorFixtures(t *testing.T) {
 	}
 }
 
+func TestXiaohongshuCommentIDsPreserveLegacyIdentity(t *testing.T) {
+	srv := server(t)
+	note := strings.Repeat("a", 24)
+	top := "xiaohongshu:comment:1111111111111111"
+	reply := "xiaohongshu:comment:2222222222222222"
+	first := strings.Repeat("b", 24)
+	second := strings.Repeat("c", 24)
+	later := strings.Repeat("d", 24)
+	put := func(id, parent, platformID, content string) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{
+			"observed_at": "2026-11-14T00:00:00Z",
+			"observed_by": "test",
+			"document":    map[string]string{"type": "Note", "id": id, "inReplyTo": parent, "content": content},
+			"raw": map[string]any{
+				"source": "xiaohongshu.page.comments", "note": note,
+				"response": map[string]string{"id": platformID},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status, body := do(t, "POST", srv.URL+"/collect/ingest", string(payload)); status != 201 {
+			t.Fatalf("ingest = %d %s", status, body)
+		}
+	}
+	put(top, "xiaohongshu:note:"+note, first, "第一条")
+	put(reply, top, second, "回复")
+	put(top, "xiaohongshu:note:"+note, later, "旧规则曾合并的另一条")
+	status, body := do(t, "GET", srv.URL+"/collect/xiaohongshu-comment-ids?note="+note, "")
+	var ids map[string]string
+	if status != 200 || json.Unmarshal([]byte(body), &ids) != nil || len(ids) != 2 || ids[first] != top || ids[second] != reply {
+		t.Fatalf("comment IDs = %d %s", status, body)
+	}
+}
+
 // A collector asks which of the activities it has read are stored, and gets one answer for each, in order.
 // Asking writes nothing, so it tells no page that anything changed.
 func TestKnownAnswersInOrderAndChangesNothing(t *testing.T) {

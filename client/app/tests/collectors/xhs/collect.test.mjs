@@ -77,12 +77,24 @@ test("a like of the user's own note stores only the Like", async () => {
   assert.deepEqual(entries.map(entry => entry.role), ["activity"]);
 });
 
-test("a comment ID is derived from the note, commenter and text, and a reply points at its parent's ID", async () => {
+test("comments and replies use the platform IDs", async () => {
   const [, top] = await convert(fixture("comment"));
   const [, reply] = await convert(fixture("comment-reply"));
-  assert.match(top.document.id, /^xiaohongshu:comment:[0-9a-f]{16}$/);
+  assert.equal(top.document.id, `xiaohongshu:comment:${fixture("comment").input.comment.id}`);
   assert.equal(top.document.inReplyTo, `xiaohongshu:note:${fixture("comment").input.cardId}`);
   assert.equal(reply.document.inReplyTo, top.document.id);
+});
+
+test("identical comments stay separate and a reply uses its parent's archived ID", () => {
+  const { cardId, comment } = fixture("comment").input;
+  const second = { ...comment, id: "2".repeat(24) };
+  const archivedID = "xiaohongshu:comment:892dfe11af12c3fa";
+  const ids = { [comment.id]: archivedID };
+  const post = value => c.commentDocuments(cardId, value, ids).find(entry => entry.role === "post")?.document;
+  assert.equal(post({ ...comment, text: "更新的正文" }).id, archivedID);
+  assert.equal(post(second).id, `xiaohongshu:comment:${second.id}`);
+  assert.equal(post({ ...second, reply: true, parent: comment }).inReplyTo, archivedID);
+  assert.equal(post({ ...second, id: "" }), undefined);
 });
 
 test("a rendered comment gets the time the page's own request gave it, matched by commenter and text", () => {
@@ -116,8 +128,8 @@ test("a comment the request does not give is dated by what the page prints under
 });
 
 test("a reply inside a thread keeps only its own words, under the comment it answers", async () => {
-  const parent = { profile: `/user/profile/${"1".repeat(24)}`, author: "示例丁", text: "5mm多招笑厚度", reply: false };
-  const reply = { profile: `/user/profile/${"a".repeat(24)}`, author: "示例戊", text: "回复 示例丁 : todoo的卖点", reply: true, parent, published: "2026-11-17T01:00:00.000Z" };
+  const parent = { id: "1".repeat(24), profile: `/user/profile/${"1".repeat(24)}`, author: "示例丁", text: "5mm多招笑厚度", reply: false };
+  const reply = { id: "2".repeat(24), profile: `/user/profile/${"a".repeat(24)}`, author: "示例戊", text: "回复 示例丁 : todoo的卖点", reply: true, parent, published: "2026-11-17T01:00:00.000Z" };
   const [top] = (await c.commentDocuments("n".repeat(24), parent)).filter(entry => entry.role === "post");
   const [answer] = (await c.commentDocuments("n".repeat(24), reply)).filter(entry => entry.role === "post");
   assert.equal(answer.document.content, "todoo的卖点");
