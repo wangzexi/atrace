@@ -549,7 +549,10 @@ await page.cdp("Network.enable");
 // Shared by every page read: unwrap Vue refs, and report login walls and risk control.
 const prelude = `
   const unwrap = v => (v && typeof v === "object" && "_value" in v ? v._value : v);
-  const body = document.body?.innerText || "";
+  const recommendations = [...document.querySelectorAll(".footer .title")];
+  const body = (document.body?.innerText || "").split("\\n")
+    .filter(line => !recommendations.some(title => title.innerText.trim() === line.trim()))
+    .join("\\n");
   const blocked = /安全限制|访问链接异常|访问频繁|验证码/.test(body) || /website-login\\/error|error_code=300017|error_code=300031/.test(location.href);
   const loginWall = /登录后查看|请登录/.test(body) || location.pathname.startsWith("/login");
 `;
