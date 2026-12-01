@@ -99,7 +99,6 @@ export default function LivePhoto({
         const badge = new kit.LivePhotoBadge({
           label: '',
           height: 24,
-          effectType: 'live',
           playbackStyle: kit.PlaybackStyle.FULL,
           shouldAddEventListeners: false,
         })
