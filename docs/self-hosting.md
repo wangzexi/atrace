@@ -43,6 +43,6 @@ docker build -f server/Dockerfile -t atrace:local .
 
 镜像在容器内监听 `8183`。挂载可写的 `/data` 以保存档案，初始化时把 `set-password` 传给容器，运行时设置 `ATRACE_COLLECT_TOKEN`。
 
-在 Apple Silicon Mac 上运行 `bash client/app/build.sh` 可构建桌面 App。自建发行方可以通过 `ATRACE_UPDATE_URL` 和 `ATRACE_UPDATE_PUBLIC_KEY` 配置自己的更新源。
+在 Apple Silicon Mac 上运行 `bash client/app/build.sh` 可构建桌面 App。自建发行方可以通过 `ATRACE_UPDATE_URL`、`ATRACE_UPDATE_PUBLIC_KEY` 和 `MYGO_UPDATER_PRIVATE_KEY` 配置自己的签名更新源：App 启动后检查 `ATRACE_UPDATE_URL` 下的 `update-darwin-arm64.json`，下载更新包并用公钥验签，重启后生效。官方 CI 把它们发布到本仓库的 `app-latest` Release；fork 默认构建不带更新通道的 App。
 
 GitHub Actions 在 `main` 的检查通过后发布 Linux amd64 镜像。每次运行的 `server-image` 工件记录镜像摘要，部署时可以用它锁定版本。
