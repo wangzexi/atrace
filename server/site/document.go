@@ -90,10 +90,11 @@ type Post struct {
 
 // Reply is a comment under a post.
 type Reply struct {
-	Author    string `json:"author"`
-	AuthorID  string `json:"authorId,omitempty"`
-	Published string `json:"published"`
-	Content   string `json:"content"`
+	Author    string   `json:"author"`
+	AuthorID  string   `json:"authorId,omitempty"`
+	Published string   `json:"published"`
+	Content   string   `json:"content"`
+	Images    []string `json:"images,omitempty"`
 	// ID names the comment for the owner's edits; Gone is set when a re-check found it deleted on its platform.
 	ID   string `json:"id,omitempty"`
 	Gone bool   `json:"gone,omitempty"`

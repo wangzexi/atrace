@@ -347,7 +347,7 @@ func entryMarkdown(entry Entry, base string, whole bool) string {
 	}
 	if len(entry.Replies) > 0 {
 		fmt.Fprintf(&out, "## 评论（%d）\n\n", len(entry.Replies))
-		writeReplies(&out, entry.Replies)
+		writeReplies(&out, entry.Replies, base)
 		out.WriteString("\n")
 	}
 
@@ -516,7 +516,7 @@ func imagesMarkdown(post *Post, base string) string {
 }
 
 // writeReplies writes the comments as one list, oldest first; a reply that answers someone says whom.
-func writeReplies(out *strings.Builder, replies []Reply) {
+func writeReplies(out *strings.Builder, replies []Reply, base string) {
 	for _, reply := range replies {
 		head := "**" + reply.Author + "**"
 		if at := timeLabel(reply.Published); at != "" {
@@ -529,6 +529,12 @@ func writeReplies(out *strings.Builder, replies []Reply) {
 		fmt.Fprintf(out, "- %s：%s\n", head, lines[0])
 		for _, line := range lines[1:] {
 			fmt.Fprintf(out, "  %s\n", line)
+		}
+		for _, src := range reply.Images {
+			if strings.HasPrefix(src, "/") {
+				src = base + src
+			}
+			fmt.Fprintf(out, "  ![评论配图](%s)\n", mdLinkEscaper.Replace(src))
 		}
 	}
 }

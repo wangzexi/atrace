@@ -352,20 +352,42 @@ function replyParent(reply, rootID) {
   return String(reply.reply_comment?.idstr || reply.rootidstr || rootID || "");
 }
 
-// Weibo gives no address for the pictures of a comment, only a "查看图片" link (a short link in the text and a
-// url_struct entry for it): the link becomes a mark, "[图片]", so the comment shows that it had a picture. A
-// comment that says it has pictures (pic_num) and no such link gets the mark at its end.
-function withPictureMarks(comment, words) {
-  let text = words;
-  let marked = false;
-  for (const link of comment.url_struct || []) {
-    if (link?.url_title === "查看图片" && link.short_url && text.includes(link.short_url)) {
-      text = text.split(link.short_url).join("[图片]");
-      marked = true;
+// Comment photos may be on the comment itself or inside its “查看图片” link.
+function commentImages(comment) {
+  const images = new Map();
+  const groups = [comment.pic_infos, ...(comment.url_struct || [])
+    .filter(link => link?.url_title === "查看图片").map(link => link.pic_infos)];
+  for (const group of groups) {
+    for (const [id, picture] of Object.entries(group || {})) {
+      for (const size of ["largest", "large", "woriginal", "mw2000", "bmiddle"]) {
+        const source = picture?.[size]?.url;
+        if (!source) continue;
+        let url;
+        try { url = new URL(source); } catch { continue; }
+        if (!["http:", "https:"].includes(url.protocol) || !url.hostname.endsWith(".sinaimg.cn")) continue;
+        url.protocol = "https:";
+        url.search = "";
+        url.hash = "";
+        if (!images.has(id)) images.set(id, { type: "Image", url: url.href });
+        break;
+      }
     }
   }
-  if (!marked && Number(comment.pic_num) > 0) text = `${text} [图片]`.trim();
-  return text;
+  return [...images.values()];
+}
+
+function commentText(comment, words, imageCount) {
+  let text = words;
+  let marked = false;
+  const expected = Number(comment.pic_num) || 0;
+  const hasMissingImages = expected ? imageCount < expected : imageCount === 0;
+  for (const link of comment.url_struct || []) {
+    if (link?.url_title !== "查看图片" || !link.short_url || !text.includes(link.short_url)) continue;
+    text = text.split(link.short_url).join(hasMissingImages ? "[图片]" : "");
+    marked = true;
+  }
+  if (!marked && expected > imageCount) text = `${text} [图片]`;
+  return text.trim();
 }
 
 // A comment under one of the user's posts: the commenter and a Note replying to the post, or, when
@@ -374,7 +396,8 @@ function withPictureMarks(comment, words) {
 function commentDocuments(comment, status, parentID = "") {
   const commentID = String(comment.idstr || comment.id || "");
   if (!commentID) return [];
-  const words = withPictureMarks(comment, comment.text_raw || stripHtml(comment.text || ""));
+  const images = commentImages(comment);
+  const words = commentText(comment, comment.text_raw || stripHtml(comment.text || ""), images.length);
   return [
     { role: "author", document: personDocument(comment) },
     {
@@ -385,6 +408,7 @@ function commentDocuments(comment, status, parentID = "") {
         ...(userRef(comment) ? { attributedTo: userRef(comment) } : {}),
         inReplyTo: parentID ? `weibo:comment:${parentID}` : `weibo:post:${idOf(status)}`,
         content: parentID ? words.replace(/^回复@\S+?[:：]\s*/, "") : words,
+        ...(images.length ? { attachment: images } : {}),
         url: statusUrl(status),
         ...(publishedOf(comment) ? { published: publishedOf(comment) } : {}),
       },

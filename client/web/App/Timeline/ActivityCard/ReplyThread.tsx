@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { CloudExclamationPoint, Ellipsis, Globe, GlobeOff } from 'lucide-react'
 import type { Reply as ReplyData } from '../../api'
 import Name from './Name'
+import Media from './Media'
 import { ContentText } from './Content/Content'
 import { formatDate } from './time'
 
@@ -17,6 +18,7 @@ export default function ReplyThread({
   onDelete,
   onPublic,
   onPerson,
+  onImage,
 }: {
   reply: ReplyData
   source: string
@@ -24,6 +26,7 @@ export default function ReplyThread({
   // The owner's own reply has its own entry, so it can be made public or private on its own.
   onPublic?: (reply: ReplyData) => void
   onPerson?: (account: string, name: string) => void
+  onImage: (images: string[], index: number) => void
 }) {
   const [menu, setMenu] = useState(false)
   return (
@@ -101,6 +104,7 @@ export default function ReplyThread({
           <ContentText source={source} text={reply.content} />
         </p>
       )}
+      {reply.images && <Media images={reply.images} videos={null} onImage={onImage} />}
     </div>
   )
 }

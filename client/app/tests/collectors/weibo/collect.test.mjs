@@ -10,7 +10,7 @@ const RECORDED_FOR = { assign: { WEIBO_UID: "1000000001" } };
 
 const here = new URL(".", import.meta.url).pathname;
 const NAMES = [
-  "postDocuments", "commentDocuments", "reactionDocuments", "likeDocument", "addDocument", "longTextOf", "textOf", "replyParent", "withPictureMarks", "postNumberOf",
+  "postDocuments", "commentDocuments", "reactionDocuments", "likeDocument", "addDocument", "longTextOf", "textOf", "replyParent", "commentText", "postNumberOf",
 ];
 const conversionOf = dir => loadConversion(`${here}../../../../cli/collector-examples/${dir}/index.mjs`, NAMES, RECORDED_FOR);
 const c = conversionOf("weibo");
@@ -101,12 +101,27 @@ test("a reply in a thread answers the comment it names, without Weibo's 回复@n
   assert.equal(direct.content, "回复@someone:plain", "a comment on the post itself is left as written");
 });
 
-test("a comment's picture link becomes a [图片] mark, since Weibo gives no address for the picture", () => {
+test("a comment keeps the picture marker when the image URL is missing", () => {
   const link = { url_title: "查看图片", short_url: "http://t.cn/AXlRaDM9" };
-  assert.equal(c.withPictureMarks({ pic_num: 2, url_struct: [link] }, "这条思考很好。 http://t.cn/AXlRaDM9"), "这条思考很好。 [图片]");
-  assert.equal(c.withPictureMarks({ pic_num: 1 }, "没有链接"), "没有链接 [图片]");
-  assert.equal(c.withPictureMarks({ pic_num: 1 }, ""), "[图片]");
-  assert.equal(c.withPictureMarks({ pic_num: 0, url_struct: [{ url_title: "网页链接", short_url: "http://t.cn/x" }] }, "看 http://t.cn/x"), "看 http://t.cn/x");
+  assert.equal(c.commentText({ pic_num: 2, url_struct: [link] }, "这条思考很好。 http://t.cn/AXlRaDM9", 0), "这条思考很好。 [图片]");
+  assert.equal(c.commentText({ pic_num: 1 }, "没有链接", 0), "没有链接 [图片]");
+  assert.equal(c.commentText({ pic_num: 1 }, "", 0), "[图片]");
+  assert.equal(c.commentText({ pic_num: 0, url_struct: [{ url_title: "网页链接", short_url: "http://t.cn/x" }] }, "看 http://t.cn/x", 0), "看 http://t.cn/x");
+});
+
+test("a comment archives photos supplied inside the picture link", () => {
+  const post = { idstr: "123", user: { idstr: "456" } };
+  const photo = { large: { url: "http://wx3.sinaimg.cn/large/example.jpg" } };
+  const comment = {
+    idstr: "789",
+    text_raw: "配图 http://t.cn/example",
+    pic_num: 1,
+    pic_infos: { first: photo },
+    url_struct: [{ url_title: "查看图片", short_url: "http://t.cn/example", pic_infos: { first: photo } }],
+  };
+  const note = c.commentDocuments(comment, post).find(entry => entry.role === "post").document;
+  assert.equal(note.content, "配图");
+  assert.deepEqual(note.attachment, [{ type: "Image", url: "https://wx3.sinaimg.cn/large/example.jpg" }]);
 });
 
 // Who is signed in: the x-log-uid of Weibo's answer, and the name from that user's profile.
@@ -163,7 +178,7 @@ test("an image is the format its address names; the placeholder GIF for a .jpg i
 });
 
 test("a type nobody synthetic, or an address with no known extension, is not taken for a placeholder", () => {
-  assert.equal(imageType.imageTypeProblem("https://wx4.sinaimg.cn/large/a.jpg", ""), "");
+  assert.equal(imageType.imageTypeProblem("https://wx4.sinaimg.cn/large/a.jpg", "", 0), "");
   assert.equal(imageType.imageTypeProblem("https://wx4.sinaimg.cn/large/a", "image/gif"), "");
   assert.equal(imageType.imageTypeProblem("https://wx4.sinaimg.cn/large/a.bmp", "image/gif"), "");
 });

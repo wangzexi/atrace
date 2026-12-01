@@ -166,6 +166,7 @@ export default function ActivityCard({
               onDelete={(gone) => onDeleteComment(entry, gone)}
               onPublic={canManage ? (reply) => onPublicComment(entry, reply) : undefined}
               onPerson={onPerson}
+              onImage={onImage}
             />
           ))}
         </section>

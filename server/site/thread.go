@@ -49,6 +49,12 @@ func (renderer *Renderer) thread(ctx context.Context, names map[string]string, i
 			Gone:       rec.Gone,
 			ReplyTo:    parent,
 		}
+		if len(reply.Attachment) > 0 {
+			item.Images, _, _, _, err = renderer.media(ctx, reply)
+			if err != nil {
+				return err
+			}
+		}
 		*out = append(*out, item)
 		if err := renderer.thread(ctx, names, rec.ID, item.Author, budget, out); err != nil {
 			return err

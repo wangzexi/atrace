@@ -7,6 +7,7 @@ export interface Reply {
   authorId?: string
   published: string
   content: string
+  images?: string[]
   // For the owner: the comment's name, and whether a re-check found it deleted on its platform.
   id?: string
   gone?: boolean
