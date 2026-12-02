@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 // The example version this copy came from; a copy may be edited, so compare by hand.
-const VERSION = 2
+const VERSION = 3
 const config = JSON.parse(await readFile(new URL('config.json', import.meta.url), 'utf8'))
 if (!config.profileId || !config.accountId) throw new Error('config.json must define profileId and accountId')
 const { ATRACE_COLLECT_TOKEN, ATRACE_SERVER, ATRACE_TARGET, ATRACE_EGO } = process.env
@@ -251,10 +251,10 @@ function threadTargets(comments) {
   const threads = new Map(); // the comment that opened a thread -> the comments of it so far
   for (const comment of comments) {
     if (!comment.reply) {
-      threads.set(comment, [comment]);
+      threads.set(comment.id, [comment]);
       continue;
     }
-    const thread = threads.get(comment.parent) || [];
+    const thread = threads.get(comment.parent?.id) || [];
     const name = /^回复\s*(\S+)\s*[:：]/.exec(comment.text || "")?.[1];
     const target = name ? [...thread].reverse().find(earlier => earlier.author === name) : undefined;
     if (target && target !== thread[0]) comment.target = target;
@@ -271,6 +271,15 @@ function commentObjectId(comment, archivedIDs) {
   return archivedIDs[id] || `xiaohongshu:comment:${id}`;
 }
 
+function commentPictures(comment) {
+  const pictures = new Map();
+  for (const value of comment.pictures || []) {
+    const image = imageOf(value);
+    if (image) pictures.set(image.url, image);
+  }
+  return [...pictures.values()];
+}
+
 function commentDocuments(cardId, comment, archivedIDs = {}) {
   const commentId = commentObjectId(comment, archivedIDs);
   const inReplyTo = comment.reply
@@ -278,11 +287,11 @@ function commentDocuments(cardId, comment, archivedIDs = {}) {
     : `xiaohongshu:note:${cardId}`;
   if (!commentId || !inReplyTo) return [];
   const authorId = userIdOf(comment.profile);
-  // Not kept: a comment's pictures are a mark, "[图片]", the same on every platform.
   // The text the page shows, with emoji as [name].
-  const shown = comment.rich || comment.text;
+  const shown = comment.rich || comment.text || "";
   const words = comment.reply ? shown.replace(/^回复\s*\S+\s*[:：]\s*/, "") : shown;
-  const content = (comment.pictures || []).length ? `${words} [图片]`.trim() : words;
+  const pictures = commentPictures(comment);
+  const content = comment.pictures?.length && !pictures.length ? `${words} [图片]`.trim() : words;
   return [
     ...(authorId ? [{ role: "author", document: personDocument(authorId, comment.author) }] : []),
     {
@@ -293,9 +302,11 @@ function commentDocuments(cardId, comment, archivedIDs = {}) {
         ...(authorId ? { attributedTo: `xiaohongshu:user:${authorId}` } : {}),
         inReplyTo,
         content,
+        ...(pictures.length ? { attachment: pictures.map(({ url }) => ({ type: "Image", url })) } : {}),
         url: `https://www.xiaohongshu.com/explore/${cardId}`,
         ...(comment.published ? { published: comment.published } : {}),
       },
+      ...(pictures.length ? { downloads: pictures } : {}),
     },
   ];
 }
@@ -520,9 +531,16 @@ async function ensureLocalMedia(url, source = url, type = "Image") {
 
 // Store the entries in order, fetching each entry's media first; rawByRole
 // gives the raw response each role keeps.
-async function storeEntries(entries, rawByRole) {
+async function storeEntries(entries, rawByRole, { allowMissingMedia = false } = {}) {
   for (const entry of entries) {
-    for (const { url, source, type } of entry.downloads || []) await ensureLocalMedia(url, source, type);
+    for (const { url, source, type } of entry.downloads || []) {
+      try {
+        await ensureLocalMedia(url, source, type);
+      } catch (error) {
+        if (!allowMissingMedia) throw error;
+        console.warn(`No local copy of ${url}: ${error.message}`);
+      }
+    }
   }
   for (const entry of entries) await ingest(entry.document, rawByRole[entry.role]);
 }
@@ -752,9 +770,8 @@ async function importOwnNote(card) {
       missingIDs += 1;
       continue;
     }
-    await storeEntries(entries, {
-      post: { source: "xiaohongshu.page.comments", note: card.id, response: comment },
-    });
+    const raw = { source: "xiaohongshu.page.comments", note: card.id, response: comment };
+    await storeEntries(entries, { post: raw }, { allowMissingMedia: true });
     counts.comments += 1;
   }
   if (missingIDs) console.warn(`Skipped ${missingIDs} comments for ${card.id}: missing comment or parent ID`);

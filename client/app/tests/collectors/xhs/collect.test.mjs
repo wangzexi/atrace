@@ -139,12 +139,12 @@ test("a reply inside a thread keeps only its own words, under the comment it ans
 
 test("a reply that names someone answers the latest reply by them in its thread, else the comment", async () => {
   const profile = letter => `/user/profile/${letter.repeat(24)}`;
-  const top = { profile: profile("1"), author: "示例甲", text: "99 还考虑一下", reply: false };
+  const top = { id: "1".repeat(24), profile: profile("1"), author: "示例甲", text: "99 还考虑一下", reply: false };
   const comments = [
     top,
-    { profile: profile("a"), author: "示例丙", text: "回复 示例甲 : 示例回复一", reply: true, parent: top },
-    { profile: profile("2"), author: "示例乙", text: "回复 示例丙 : 示例回复二", reply: true, parent: top },
-    { profile: profile("b"), author: "路人", text: "没有指名的回复", reply: true, parent: top },
+    { profile: profile("a"), author: "示例丙", text: "回复 示例甲 : 示例回复一", reply: true, parent: { ...top } },
+    { profile: profile("2"), author: "示例乙", text: "回复 示例丙 : 示例回复二", reply: true, parent: { ...top } },
+    { profile: profile("b"), author: "路人", text: "没有指名的回复", reply: true, parent: { ...top } },
   ];
   c.threadTargets(comments);
   assert.equal(comments[1].target, undefined, "an answer to the comment itself needs no target");
@@ -152,17 +152,24 @@ test("a reply that names someone answers the latest reply by them in its thread,
   assert.equal(comments[3].target, undefined);
 })
 
-test("a comment's own ID holds its time, and a picture in it is a mark, not a file", async () => {
-  const id = "6afd8d9f0000000031017fc1";
-  const comment = { id, profile: `/user/profile/${"1".repeat(24)}`, author: "示例丙", text: "", reply: false, pictures: ["http://sns-webpic-qc.xhscdn.com/202611190100/6b9cbe1f/comment/1040g00abc!nd_dft_wlteh_jpg_3"] };
-  assert.equal(c.timeOfComment([], comment), new Date(1795001759000).toISOString());
-  const post = (await c.commentDocuments("n".repeat(24), comment)).find(entry => entry.role === "post");
-  assert.equal(post.document.content, "[图片]");
-  assert.equal(post.document.attachment, undefined);
-  assert.equal(post.downloads, undefined);
-  const withWords = (await c.commentDocuments("n".repeat(24), { ...comment, text: "看这个", pictures: ["http://x/y"] })).find(entry => entry.role === "post");
-  assert.equal(withWords.document.content, "看这个 [图片]");
-});
+for (const dir of ["xiaohongshu", "xiaohongshu-user"]) {
+  test(`${dir} keeps images in picture-only comments and replies`, async () => {
+    const c = conversionOf(dir);
+    const id = "6afd8d9f0000000031017fc1";
+    const comment = { id, profile: `/user/profile/${"1".repeat(24)}`, author: "示例丙", text: "", reply: false, pictures: ["http://sns-webpic-qc.xhscdn.com/202611190100/6b9cbe1f/comment/1040g00abc!nd_dft_wlteh_jpg_3"] };
+    assert.equal(c.timeOfComment([], comment), new Date(1795001759000).toISOString());
+    const post = (await c.commentDocuments("n".repeat(24), comment)).find(entry => entry.role === "post");
+    assert.equal(post.document.content, "");
+    assert.deepEqual(post.document.attachment, [{ type: "Image", url: "https://sns-webpic-qc.xhscdn.com/1040g00abc" }]);
+    assert.equal(post.downloads[0].source, comment.pictures[0].replace("http:", "https:"));
+    const parent = { id: "1".repeat(24) };
+    const reply = c.commentDocuments("n".repeat(24), { ...comment, reply: true, parent }).at(-1);
+    assert.equal(reply.document.inReplyTo, "xiaohongshu:comment:" + parent.id);
+    assert.deepEqual(reply.document.attachment, post.document.attachment);
+    const withWords = (await c.commentDocuments("n".repeat(24), { ...comment, text: "看这个", pictures: ["http://x/y"] })).find(entry => entry.role === "post");
+    assert.equal(withWords.document.content, "看这个 [图片]");
+  });
+}
 
 // A topic is written into a note's text as #name[话题]#; the mark is the platform's, and the topic is also a tag of the note.
 test("a topic in the text of a note is #name, with its mark taken away, and is still a tag", async () => {

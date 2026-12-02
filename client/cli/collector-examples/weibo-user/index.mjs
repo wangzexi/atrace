@@ -79,7 +79,7 @@ const TARGET = typeof ATRACE_TARGET === "string" ? ATRACE_TARGET : "";
 const MAX_PAGES = FULL ? 1_000_000 : 30;
 const PAGE_DELAY_MIN_MS = 30_000;
 const PAGE_DELAY_MAX_MS = 40_000;
-const COMMENT_PAGES = FULL ? 20 : 1; // pages of comments under a post (20 each), newest first
+const TOP_COMMENT_LIMIT = 20; // first page only, including during a full post scan
 const FAVORITES = "weibo:collection:favorites";
 
 function idOf(status) {
@@ -693,7 +693,7 @@ async function importPost(status, raw, options = {}) {
 // comment). Weibo answers with data and, while there is more, max_id.
 async function commentRequest(page, id, level, maxId) {
   const query = new URLSearchParams({
-    is_reload: "1", id, is_show_bulletin: "2", is_mix: "0", count: "20", fetch_level: String(level), locale: "zh-CN", uid: WEIBO_UID,
+    is_reload: "1", id, is_show_bulletin: "2", is_mix: "0", count: String(TOP_COMMENT_LIMIT), fetch_level: String(level), locale: "zh-CN", uid: WEIBO_UID,
     ...(maxId ? { max_id: String(maxId) } : {}),
   });
   const response = await page.fetch(`/ajax/statuses/buildComments?${query}`, { timeout: 30_000 });
@@ -716,36 +716,52 @@ async function storeComment(status, comment, parentID) {
   return 1;
 }
 
-// The comments under one of the user's posts, COMMENT_PAGES pages of them, and the replies under each:
-// the few the page shows with the comment, and the rest when there are more. Every comment is a Note replying to the
-// post or to the comment it answers; the commenter is a Person.
+// Read the first page of top-level comments and follow each reply thread until
+// Weibo stops returning a cursor. Keep replies that came with the first page.
 async function importComments(page, status) {
   const id = idOf(status);
   if (!(status.comments_count > 0)) return 0;
+  await pause(randomDelay(15_000, 20_000));
+  const top = await commentRequest(page, id, 0, 0);
   let count = 0;
-  let maxId = 0;
-  for (let pageNumber = 0; pageNumber < COMMENT_PAGES; pageNumber += 1) {
-    await pause(randomDelay(15_000, 20_000));
-    const top = await commentRequest(page, id, 0, maxId);
-    for (const comment of top.comments) {
-      const commentID = String(comment.idstr || comment.id || "");
-      count += await storeComment(status, comment, "");
-      let replies = comment.comments || [];
-      if (commentID && Number(comment.total_number || 0) > replies.length) {
-        replies = [];
-        let replyMaxId = 0;
-        for (let more = 0; more < 10; more += 1) {
-          await pause(randomDelay(8_000, 12_000));
-          const page1 = await commentRequest(page, commentID, 1, replyMaxId);
-          replies.push(...page1.comments);
-          replyMaxId = page1.maxId;
-          if (!replyMaxId) break;
+  for (const comment of top.comments.slice(0, TOP_COMMENT_LIMIT)) {
+    const commentID = String(comment.idstr || comment.id || "");
+    if (!commentID) continue;
+    count += await storeComment(status, comment, "");
+
+    const replies = new Map();
+    const remember = items => {
+      for (const reply of items) {
+        const replyID = String(reply.idstr || reply.id || "");
+        if (!replyID) continue;
+        const previous = replies.get(replyID);
+        if (!previous || commentImages(reply).length >= commentImages(previous).length) {
+          replies.set(replyID, reply);
         }
       }
-      for (const reply of replies) count += await storeComment(status, reply, replyParent(reply, commentID));
+    };
+    remember(comment.comments || []);
+    if (Number(comment.total_number || 0) > replies.size || Number(comment.max_id || 0)) {
+      let cursor = 0;
+      const seenCursors = new Set();
+      do {
+        seenCursors.add(cursor);
+        await pause(randomDelay(8_000, 12_000));
+        const result = await commentRequest(page, commentID, 1, cursor);
+        remember(result.comments);
+        cursor = result.maxId;
+        if (cursor && seenCursors.has(cursor)) {
+          console.warn(`Weibo repeated the reply cursor for comment ${commentID}; the thread may be incomplete.`);
+          break;
+        }
+      } while (cursor);
+      if (Number(comment.total_number || 0) > replies.size) {
+        console.warn(`Weibo returned ${replies.size} of ${comment.total_number} replies for comment ${commentID}.`);
+      }
     }
-    maxId = top.maxId;
-    if (!maxId) break;
+    for (const reply of replies.values()) {
+      count += await storeComment(status, reply, replyParent(reply, commentID));
+    }
   }
   return count;
 }

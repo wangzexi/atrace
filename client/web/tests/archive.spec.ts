@@ -144,6 +144,7 @@ test('平台正文、跨平台引用和视频在页面切换后正常显示', as
       attributedTo: 'weibo:user:ci',
       inReplyTo: postID,
       content: '评论表情 [淚]',
+      attachment: [{ type: 'Image', url: fixture.imageURL }],
     },
   ]) {
     expect(
@@ -209,6 +210,7 @@ test('平台正文、跨平台引用和视频在页面切换后正常显示', as
   await expect(page).toHaveURL(new RegExp('/' + entry.ref + '$'))
   await expect(card.locator('.entry-text').first()).toHaveAttribute('data-clamped', 'false')
   await expect(page.locator('.reply-text img[alt="[淚]"]')).toBeVisible()
+  await expect(page.locator('.reply .entry-images img[alt="配图 1"]')).toBeVisible()
   await page.getByRole('button', { name: '返回', exact: true }).click()
   await expect(page.locator('article.entry')).toHaveCount(1)
   // Media and fonts can grow the list after it shows; the reader is still where they were.

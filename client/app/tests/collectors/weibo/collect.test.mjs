@@ -3,10 +3,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import vm from "node:vm";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 // The fixtures were synthetic for this account; a collector learns its own when it runs.
-const RECORDED_FOR = { assign: { WEIBO_UID: "1000000001" } };
+const RECORDED_FOR = {
+  assign: { WEIBO_UID: "1000000001" },
+  globals: { ATRACE_CONFIG: { accountId: "1000000001", uid: "1000000001" } },
+};
 
 const here = new URL(".", import.meta.url).pathname;
 const NAMES = [
@@ -14,6 +18,63 @@ const NAMES = [
 ];
 const conversionOf = dir => loadConversion(`${here}../../../../cli/collector-examples/${dir}/index.mjs`, NAMES, RECORDED_FOR);
 const c = conversionOf("weibo");
+
+for (const dir of ["weibo", "weibo-user"]) {
+  test(`${dir} reads only the first 20 comments and keeps pictures in paged replies`, async () => {
+    const filename = process.env.ATRACE_WEIBO_TEST_ROOT
+      ? `${process.env.ATRACE_WEIBO_TEST_ROOT}/${dir === "weibo-user" ? "weibo-user2" : dir}/index.mjs`
+      : `${here}../../../../cli/collector-examples/${dir}/index.mjs`;
+    const source = readFileSync(filename, "utf8");
+    const start = source.indexOf("async function commentRequest(");
+    const end = source.indexOf("\n  return count;\n}", source.indexOf("async function importComments("))
+      + "\n  return count;\n}".length;
+    const conversion = loadConversion(filename, ["commentDocuments", "commentImages", "replyParent"], RECORDED_FOR);
+    const saved = [];
+    const calls = [];
+    const photo = (idstr, ext) => ({
+      idstr,
+      url_struct: [{
+        url_title: ext === "gif" ? "查看动图" : "查看图片",
+        pic_infos: { img: { large: { url: `http://wx3.sinaimg.cn/large/img.${ext}` } } },
+      }],
+    });
+    const page = { fetch: async path => {
+      const q = new URL(path, "https://weibo.com").searchParams;
+      const level = q.get("fetch_level");
+      const cursor = q.get("max_id");
+      calls.push([level, cursor, q.get("count")]);
+      const payload = level === "0"
+        ? { max_id: "444", data: [
+          { ...photo("1", "jpg"), total_number: 3, comments: [photo("101", "gif")] },
+          ...Array.from({ length: 24 }, (_, i) => ({ idstr: String(i + 2) })),
+        ] }
+        : cursor
+          ? { max_id: 0, data: [{ idstr: "102" }, { ...photo("103", "jpg"), reply_comment: { idstr: "102" } }] }
+          : { max_id: "8", data: [{ idstr: "101" }, { idstr: "102" }] };
+      return { ok: true, body: JSON.stringify(payload) };
+    } };
+    const run = vm.runInNewContext(
+      source.match(/const TOP_COMMENT_LIMIT = \d+;/)[0] + "\n" + source.slice(start, end) + "\nimportComments",
+      {
+        URLSearchParams,
+        WEIBO_UID: "456",
+        pause: async () => {},
+        randomDelay: () => 0,
+        idOf: status => status.idstr,
+        ...conversion,
+        storeEntries: async entries => saved.push(entries.find(entry => entry.role === "post").document),
+      },
+    );
+    assert.equal(await run(page, { idstr: "123", comments_count: 25 }), 23);
+    assert.deepEqual(calls, [["0", null, "20"], ["1", null, "20"], ["1", "8", "20"]]);
+    const comment = id => saved.find(doc => doc.id === `weibo:comment:${id}`);
+    assert.equal(comment("21"), undefined);
+    assert.equal(comment("1").attachment[0].url, "https://wx3.sinaimg.cn/large/img.jpg");
+    assert.equal(comment("101").attachment[0].url, "https://wx3.sinaimg.cn/large/img.gif");
+    assert.equal(comment("103").attachment[0].type, "Image");
+    assert.equal(comment("103").inReplyTo, "weibo:comment:102");
+  });
+}
 
 function convert({ kind, input }, conv = c) {
   switch (kind) {
