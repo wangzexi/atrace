@@ -98,6 +98,19 @@ test("a timeline page yields its tweets, unwrapping visibility results and not d
   assert.equal(c.cursorOf(body, "Bottom"), "CURSOR");
 });
 
+test("X history pages use snake case for entry IDs and cursors", () => {
+  const { input } = fixture("bookmark");
+  const body = { data: { bookmark_timeline_v2: { timeline: { instructions: [{
+    entries: [
+      { entry_id: "tweet-1", content: { content: { tweet_results: { result: input.tweet } } } },
+      { entry_id: "cursor-bottom-1", content: { cursor_type: "Bottom", value: "NEXT" } },
+    ],
+  }] } } } };
+  const tweets = c.entriesOf(body).flatMap(entry => c.tweetsOfEntry(entry.content));
+  assert.deepEqual(tweets, [input.tweet]);
+  assert.equal(c.cursorOf(body, "Bottom"), "NEXT");
+});
+
 test("an image outside pbs.twimg.com is rejected", () => {
   const { input } = fixture("like-image");
   const tweet = JSON.parse(JSON.stringify(input.tweet));

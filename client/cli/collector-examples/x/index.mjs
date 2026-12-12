@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 // The example version this copy came from; a copy may be edited, so compare by hand.
-const VERSION = 1
+const VERSION = 2
 const config = JSON.parse(await readFile(new URL('config.json', import.meta.url), 'utf8'))
 const { ATRACE_COLLECT_TOKEN, ATRACE_SERVER, ATRACE_TARGET, ATRACE_EGO } = process.env
 if (!ATRACE_COLLECT_TOKEN) {
@@ -48,9 +48,8 @@ async function collectorBody() {
 // ==== collector body ====
 // Run with: atrace collect x
 // The Ego Lite profile supplies the logged-in X session. No token is read or
-// stored: each X page is opened so the page makes its own GraphQL request, and
-// that request (URL and headers) is replayed with a cursor to read further
-// pages. Everything is written to a local atrace HTTP server as ActivityStreams
+// stored: each X page provides initial timeline data and requests subsequent
+// pages as the browser scrolls. Results go to Atrace as ActivityStreams
 // documents:
 //   own posts      Note + Create (a reply to someone else is a Note with
 //                  inReplyTo + Create; a reply to your own post is only a Note,
@@ -165,7 +164,7 @@ function entriesOf(body) {
   const walk = node => {
     if (Array.isArray(node)) node.forEach(walk);
     else if (node && typeof node === "object") {
-      if (typeof node.entryId === "string" && node.content) entries.push(node);
+      if (typeof (node.entryId ?? node.entry_id) === "string" && node.content) entries.push(node);
       Object.values(node).forEach(walk);
     }
   };
@@ -178,7 +177,7 @@ function cursorOf(body, type) {
   const walk = node => {
     if (Array.isArray(node)) node.forEach(walk);
     else if (node && typeof node === "object") {
-      if (node.cursorType === type && node.value) found = node.value;
+      if ((node.cursorType ?? node.cursor_type) === type && node.value) found = node.value;
       Object.values(node).forEach(walk);
     }
   };
@@ -446,7 +445,7 @@ async function atraceFetch(url, init = {}) {
   const sent = { ...init, headers: { ...init.headers, Authorization: `Bearer ${ATRACE_TOKEN}` } };
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await fetch(url, sent);
+      return await fetch(url, { ...sent, signal: AbortSignal.timeout(15_000) });
     } catch (error) {
       if (attempt >= 6) throw error;
       await new Promise(resolve => setTimeout(resolve, 5_000));
@@ -563,79 +562,104 @@ const task = existingSpace
 const page = task.page("p1");
 await page.cdp("Network.enable");
 
-// Open an X page, wait for the page's own GraphQL request named operation, and
-// return its first response plus a function that reads the following pages.
-async function openTimeline(path, operation) {
-  await page.events();
-  await page.goto(`https://x.com${path}`, { timeout: 60_000 });
-  let sent;
-  const seen = [];
-  for (let attempt = 0; attempt < 30 && !sent; attempt += 1) {
-    await pause(1_000);
-    seen.push(...(await page.events()));
-    sent = seen.find(e => e.method === "Network.requestWillBeSent" && e.params.request.url.includes(`/${operation}?`));
+// X preloads the first page into its router stream. Preserve the stream's
+// reference before hydration releases it, without changing any of its values.
+await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `
+  if (location.origin === "https://x.com") {
+    Object.defineProperty(window, "$_TSR", {
+      configurable: true,
+      set(value) {
+        window.__atraceXStream = window.$R?.tsr;
+        Object.defineProperty(window, "$_TSR", { configurable: true, writable: true, value });
+      },
+    });
   }
-  if (!sent) throw new Error(`${path}: the page never requested ${operation}`);
-  let first;
-  for (let attempt = 0; attempt < 10 && !first; attempt += 1) {
+` });
+
+async function streamedData(operation) {
+  const packet = await page.evaluate(name => {
+    const stream = window.__atraceXStream || [];
+    const requestIds = new Set(stream.filter(event => event?.name === name).map(event => event.requestId));
+    return stream.findLast(event => requestIds.has(event?.requestId) && typeof event.result?.value === "string")?.result.value;
+  }, operation);
+  return packet ? JSON.parse(packet) : null;
+}
+
+async function responseBody(requestId, operation) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      first = JSON.parse((await page.cdp("Network.getResponseBody", { requestId: sent.params.requestId })).body);
+      return JSON.parse((await page.cdp("Network.getResponseBody", { requestId })).body);
     } catch {
       await pause(1_000);
     }
   }
-  if (!first) throw new Error(`${path}: could not read the ${operation} response`);
-
-  const headers = {};
-  for (const [name, value] of Object.entries(sent.params.request.headers)) {
-    if (!/^(sec-|user-agent|referer|content-type)/i.test(name)) headers[name] = value;
-  }
-  const url = new URL(sent.params.request.url);
-  const variables = JSON.parse(url.searchParams.get("variables") || "{}");
-  const next = async cursor => {
-    const query = new URL(url);
-    query.searchParams.set("variables", JSON.stringify({ ...variables, cursor }));
-    const response = await page.fetch(query.toString(), { headers, timeout: 30_000 });
-    if (!response.ok) throw new Error(`${operation}: HTTP ${response.status}`);
-    return JSON.parse(response.body);
-  };
-  const scripts = [...new Set(seen.filter(e => e.method === "Network.requestWillBeSent" && /abs\.twimg\.com\/.*\.js/.test(e.params.request.url)).map(e => e.params.request.url))];
-  return { first, next, variables, request: { url, headers }, scripts };
+  throw new Error(`could not read the ${operation} response`);
 }
 
-// Some operations are never called by the page itself (UserTweets is the one
-// that lists pure retweets). They are read by borrowing the request of an
-// operation the page does call, with the operation's query ID taken from X's
-// own scripts, so nothing is hard-coded.
-async function openBorrowed(path, borrowedFrom, operation) {
-  const base = await openTimeline(path, borrowedFrom);
-  const id = await page.evaluate(async ({ urls, operation }) => {
-    for (const url of urls) {
-      try {
-        const match = (await (await fetch(url)).text()).match(new RegExp(`queryId:"([^"]+)",operationName:"${operation}"`));
-        if (match) return match[1];
-      } catch {}
+async function openTimeline(path, operation, legacyOperation) {
+  const operations = [operation, legacyOperation];
+  const requests = new Map();
+  async function captureRequests() {
+    for (const event of await page.events()) {
+      if (event.method !== "Network.requestWillBeSent") continue;
+      const url = new URL(event.params.request.url);
+      const name = url.pathname.split("/").at(-1);
+      if (!operations.includes(name)) continue;
+      const variables = JSON.parse(url.searchParams.get("variables") || "{}");
+      requests.set(variables.cursor || "", { requestId: event.params.requestId, variables });
     }
-    return "";
-  }, { urls: base.scripts, operation });
-  if (!id) throw new Error(`could not find the query ID of ${operation}`);
-  const read = async cursor => {
-    const query = new URL(base.request.url);
-    query.pathname = query.pathname.replace(/\/graphql\/[^/]+\/[^/]+$/, `/graphql/${id}/${operation}`);
-    query.searchParams.set("variables", JSON.stringify(cursor ? { ...base.variables, cursor } : base.variables));
-    const response = await page.fetch(query.toString(), { headers: base.request.headers, timeout: 30_000 });
-    if (!response.ok) throw new Error(`${operation}: HTTP ${response.status}`);
-    return JSON.parse(response.body);
+  }
+
+  await page.events();
+  await page.goto(`https://x.com${path}`, { timeout: 60_000 });
+  let first, variables;
+  for (let attempt = 0; attempt < 30 && !first?.data; attempt++) {
+    first = await streamedData(operation);
+    await captureRequests();
+    const initial = requests.get("");
+    if (!first?.data && initial) {
+      first = await responseBody(initial.requestId, operation);
+      variables = initial.variables;
+      break;
+    }
+    if (!first?.data) await pause(500);
+  }
+  if (!first?.data) throw new Error(`${path}: no initial ${operation} data`);
+
+  const next = async cursor => {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      await captureRequests();
+      const request = requests.get(cursor);
+      if (request) return responseBody(request.requestId, operation);
+      if (attempt % 4 === 0) {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      }
+      await pause(500);
+    }
+    throw new Error(`${path}: the page did not load the next ${operation} page`);
   };
-  return { first: await read(""), next: read, variables: base.variables };
+  const user = first.data.user_result_by_rest_id?.result ?? first.data.user?.result;
+  return { first, next, variables: { ...variables, userId: variables?.userId ?? user?.rest_id } };
+}
+
+// Fetching one requested post still uses the TweetDetail request made by its page.
+async function openPostDetail(path) {
+  await page.events();
+  await page.goto(`https://x.com${path}`, { timeout: 60_000 });
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const sent = (await page.events()).find(event =>
+      event.method === "Network.requestWillBeSent" && event.params.request.url.includes("/TweetDetail?")
+    );
+    if (sent) return responseBody(sent.params.requestId, "TweetDetail");
+    await pause(1_000);
+  }
+  throw new Error(`${path}: the page never requested TweetDetail`);
 }
 
 // Read up to maxPages pages, newest first, and return the tweets in the order
 // they were listed. stop(tweets) ends the walk after a page; it may answer later.
-async function readTimeline(path, operation, maxPages, stop = () => false, borrowedFrom = "") {
-  const { first, next, variables } = borrowedFrom
-    ? await openBorrowed(path, borrowedFrom, operation)
-    : await openTimeline(path, operation);
+async function readTimeline(path, operation, maxPages, stop, legacyOperation) {
+  const { first, next, variables } = await openTimeline(path, operation, legacyOperation);
   const tweets = [];
   let body = first;
   for (let pageNumber = 1; pageNumber <= maxPages; pageNumber += 1) {
@@ -659,17 +683,26 @@ const twid = await page.evaluate(() => decodeURIComponent((document.cookie.match
 const ME = (twid.match(/u=(\d+)/) || [])[1];
 if (!ME) throw new Error("The Ego profile is not logged in to X.");
 const meRef = `x:user:${ME}`;
-if (typeof checkCollectorAccount === "function") {
-  let handle = "";
-  for (let i = 0; i < 10 && !handle; i++) {
-    handle = await page.evaluate(() => document.querySelector('[data-testid="AppTabBar_Profile_Link"]')?.getAttribute("href") || "");
-    if (!handle) await pause(500);
+const account = ATRACE_CONFIG.account;
+if (account && account.id !== meRef) throw new Error(`Unexpected logged-in X account: ${meRef}`);
+for (let i = 0; i < 10; i++) {
+  const handle = await page.evaluate(() => document.querySelector('[data-testid="AppTabBar_Profile_Link"]')?.getAttribute("href") || "");
+  const viewer = (await streamedData("viewerQuery"))?.data?.viewer?.user_results?.result;
+  if (viewer?.rest_id === ME && /^[A-Za-z0-9_]{1,15}$/.test(viewer.core?.screen_name || "")) {
+    SCREEN_NAME = viewer.core.screen_name;
+    break;
   }
-  await checkCollectorAccount(meRef, handle.replace(/^\//, ""), task);
-  if (!/^\/[A-Za-z0-9_]{1,15}$/.test(handle)) throw new Error("Could not identify the logged-in X handle.");
-  SCREEN_NAME = handle.slice(1);
+  if (/^\/[A-Za-z0-9_]{1,15}$/.test(handle)) {
+    SCREEN_NAME = handle.slice(1);
+    break;
+  }
+  if (/^[A-Za-z0-9_]{1,15}$/.test(account?.handle || "")) {
+    SCREEN_NAME = account.handle;
+    break;
+  }
+  await pause(500);
 }
-
+await checkCollectorAccount(meRef, SCREEN_NAME, task);
 
 // ---- own posts and replies ------------------------------------------------
 
@@ -685,7 +718,7 @@ async function importTweet(tweet, source) {
   counts[COUNT_OF[kind]] += 1;
 }
 
-async function importOwn(path, operation, label, borrowedFrom = "", fallback = "") {
+async function importOwn(path, operation, label) {
   // Newest first: a few tweets in a row that are already stored end the walk, and are not stored again.
   const stop = newestFirst();
   const stored = new Set();
@@ -711,17 +744,7 @@ async function importOwn(path, operation, label, borrowedFrom = "", fallback = "
     }
     return stop.done;
   };
-  let read;
-  try {
-    read = await readTimeline(path, operation, OWN_PAGES, untilStored, borrowedFrom);
-  } catch (error) {
-    if (!fallback) throw error;
-    console.warn(`${operation} unavailable (${error.message}); reading ${fallback} instead.`);
-    Object.assign(stop, newestFirst());
-    stored.clear();
-    operation = fallback;
-    read = await readTimeline(path, operation, OWN_PAGES, untilStored);
-  }
+  const read = await readTimeline(path, operation, OWN_PAGES, untilStored);
   for (const { tweet } of read.tweets) {
     if (!stored.has(tweet.rest_id)) await write(tweet);
   }
@@ -730,7 +753,7 @@ async function importOwn(path, operation, label, borrowedFrom = "", fallback = "
 // ---- likes and bookmarks --------------------------------------------------
 
 // Read reactions oldest first within a batch. Full scans commit each page before continuing.
-async function importReactions(path, operation, label, activityOf) {
+async function importReactions(path, operation, legacyOperation, label, activityOf) {
   // Newest first: what is stored already ends the list, so only the new ones are kept.
   const stop = newestFirst();
   const fresh = new Set();
@@ -758,7 +781,7 @@ async function importReactions(path, operation, label, activityOf) {
     }
     return stop.done;
   };
-  const { tweets } = await readTimeline(path, operation, REACTION_PAGES, untilStored);
+  const { tweets } = await readTimeline(path, operation, REACTION_PAGES, untilStored, legacyOperation);
   const listed = new Set();
   const ordered = tweets.filter(({ tweet }) =>
     fresh.has(tweet.rest_id) && !listed.has(tweet.rest_id) && listed.add(tweet.rest_id)
@@ -774,8 +797,8 @@ async function importReactions(path, operation, label, activityOf) {
 async function readPost(target) {
   const number = postNumberOf(target);
   if (!number) throw new Error(`not a post of X: ${target}`);
-  const { first } = await openTimeline(`/i/status/${number}`, "TweetDetail");
-  const { post, replies } = postPage(first, number);
+  const detail = await openPostDetail(`/i/status/${number}`);
+  const { post, replies } = postPage(detail, number);
   if (!post) throw new Error(`the page of ${target} does not hold the post`);
   await importTweet(post, "x.graphql.TweetDetail");
   let stored = 0;
@@ -795,21 +818,45 @@ async function readPost(target) {
 if (TARGET) {
   await readPost(TARGET);
 } else {
-  await importOwn(`/${SCREEN_NAME}`, "UserTweets", "post", "UserOriginalsTimeline", "UserOriginalsTimeline");
-  await pause(randomDelay(PAGE_DELAY_MIN_MS, PAGE_DELAY_MAX_MS));
-  await importOwn(`/${SCREEN_NAME}/with_replies`, "UserRepliesTimeline", "reply");
-  await pause(randomDelay(PAGE_DELAY_MIN_MS, PAGE_DELAY_MAX_MS));
-  await importReactions(`/${SCREEN_NAME}/likes`, "Likes", "likes", object => likeDocument(ME, object));
-  await ingest({ type: "Collection", id: BOOKMARKS, name: "X 书签", attributedTo: meRef });
-  await pause(randomDelay(PAGE_DELAY_MIN_MS, PAGE_DELAY_MAX_MS));
-  await importReactions("/i/bookmarks", "Bookmarks", "bookmarks", object => addDocument(ME, object));
+  const profile = SCREEN_NAME && `/${SCREEN_NAME}`;
+  const sources = [
+    ["bookmarks", async () => {
+      await ingest({ type: "Collection", id: BOOKMARKS, name: "X 书签", attributedTo: meRef });
+      await importReactions("/i/history", "BookmarkTimeline", "Bookmarks", "bookmarks", object => addDocument(ME, object));
+    }],
+    ["likes", () => importReactions("/i/history/likes", "likesQuery", "Likes", "likes", object => likeDocument(ME, object))],
+  ];
+  const errors = [];
+  if (profile) {
+    sources.push(
+      ["posts", () => importOwn(profile, "UserOriginalsTimeline", "post")],
+      ["reposts", () => importOwn(`${profile}/reposts`, "UserRepostsTimeline", "repost")],
+      ["replies", () => importOwn(`${profile}/with_replies`, "UserRepliesTimeline", "reply")],
+    );
+  } else {
+    errors.push("Could not identify the logged-in X handle for posts, reposts and replies.");
+  }
+  for (const [label, collect] of sources) {
+    try {
+      await collect();
+    } catch (error) {
+      errors.push(`${label}: ${error.message}`);
+    }
+    if (label !== sources.at(-1)[0]) await pause(randomDelay(PAGE_DELAY_MIN_MS, PAGE_DELAY_MAX_MS));
+  }
 
+  if (counts.failed) errors.push(`${counts.failed} X item(s) failed to ingest.`);
   console.log(JSON.stringify({
     platform: "x",
     account: SCREEN_NAME,
     uid: ME,
     ...counts,
+    errors,
   }));
+  if (errors.length) {
+    await task.finish({ keep: [] });
+    throw new Error(errors.join("\n"));
+  }
 }
 
 await task.finish({ keep: [] });
