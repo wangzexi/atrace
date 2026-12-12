@@ -55,6 +55,7 @@ type Entry struct {
 	// Actor is who acted: the owner's name. ActorID is the account, for the owner to open its person.
 	Actor   string `json:"actor"`
 	ActorID string `json:"actorId,omitempty"`
+	Target  string `json:"target,omitempty"`
 	// URL is the entry's own permalink: for a repost, the repost, not the post it repeats.
 	URL string `json:"url"`
 	// Published is the activity's own time and Observed when it was collected; either can be all there is.

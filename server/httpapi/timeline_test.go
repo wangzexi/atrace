@@ -5,8 +5,11 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/wangzexi/atrace/server/auth"
 )
 
 // An entry is addressed by a random ref, never by its counting ID, so nobody can
@@ -360,5 +363,44 @@ func TestPostPageAddress(t *testing.T) {
 		if status, _ := do(t, "GET", srv.URL+path, ""); status != want && !(want == 200 && status == 503) {
 			t.Errorf("GET %s = %d, want %d", path, status, want)
 		}
+	}
+}
+
+func TestCollectionTargetIsAvailableOnlyToOwner(t *testing.T) {
+	srv := serve(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Has("visitor") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			auth.AsOwner(next).ServeHTTP(w, r)
+		})
+	})
+	for _, doc := range []string{
+		`{"type":"Note","id":"douyin:post:9","attributedTo":"douyin:user:2","content":"video"}`,
+		`{"type":"Add","actor":"douyin:user:1","object":"douyin:post:9","target":"douyin:collection:recommended"}`,
+	} {
+		if status, body := do(t, "POST", srv.URL+"/collect/ingest", `{"observed_at":"2026-11-14T00:00:00Z","observed_by":"test","document":`+doc+`}`); status != 200 && status != 201 {
+			t.Fatalf("ingest = %d %s", status, body)
+		}
+	}
+	bindOwner(t, srv, "douyin:user:1")
+	status, body := do(t, "GET", srv.URL+"/api/entries?types=Add", "")
+	var timeline struct {
+		Entries []struct{ Ref, Target string }
+	}
+	if err := json.Unmarshal([]byte(body), &timeline); status != 200 || err != nil || len(timeline.Entries) != 1 || timeline.Entries[0].Target != "douyin:collection:recommended" {
+		t.Fatalf("owner timeline = %d %s (%v)", status, body, err)
+	}
+	ref := timeline.Entries[0].Ref
+	if status, body := do(t, "PATCH", srv.URL+"/admin/entry/"+ref, `{"public":true}`); status != 200 {
+		t.Fatalf("publish = %d %s", status, body)
+	}
+	path := srv.URL + "/api/entry?ref=" + ref
+	if status, body := do(t, "GET", path, ""); status != 200 || !strings.Contains(body, `"target":"douyin:collection:recommended"`) {
+		t.Fatalf("owner entry = %d %s", status, body)
+	}
+	if status, body := do(t, "GET", path+"&visitor=1", ""); status != 200 || strings.Contains(body, `"target"`) {
+		t.Fatalf("visitor entry = %d %s", status, body)
 	}
 }

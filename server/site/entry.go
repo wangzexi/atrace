@@ -18,6 +18,7 @@ func visibleTo(owner bool, entry Entry) Entry {
 		entry.ActivityID, entry.Gone, entry.Dropped, entry.Public, entry.Alias = 0, false, false, false, ""
 		// The accounts behind the names are for the owner, who opens a person from them.
 		entry.ActorID = ""
+		entry.Target = ""
 		for _, post := range []*Post{entry.Post, entry.Quote, entry.ReplyTo} {
 			if post != nil {
 				post.AuthorID = ""
@@ -59,6 +60,7 @@ func (renderer *Renderer) entryOf(ctx context.Context, item core.Item, names map
 		Type:       kind,
 		Actor:      renderer.nameOf(ctx, names, item.Activity.Actor),
 		ActorID:    item.Activity.Actor,
+		Target:     item.Activity.Target,
 		URL:        object.link(),
 		Published:  item.Activity.PublishedAt,
 		Observed:   item.Activity.ObservedAt,
