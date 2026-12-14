@@ -144,6 +144,9 @@ export default function ActivityCard({
             </p>
           )}
           {post && <Content post={post} clamp={!detail} />}
+          {detail && entry.type === 'Chat' && entry.url && (
+            <a className="entry-when" href={entry.url}>查看完整对话</a>
+          )}
           {quote && <PostCard post={quote} onImage={onImage} onPerson={onPerson} />}
           {gallery && (
             <Media

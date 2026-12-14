@@ -3,7 +3,7 @@
 import type { Entry, Post } from '../../api'
 import { renderMarkdown } from './Content/markdown'
 
-const VERBS: Record<string, string> = { Announce: '转发', Like: '点赞', Add: '收藏' }
+const VERBS: Record<string, string> = { Announce: '转发', Like: '点赞', Add: '收藏', Chat: '对话' }
 
 // What the owner did, said after their name: a repost, a like, a favorite; for a post that answers another, 回复.
 export function verbOf(entry: Entry): string {
@@ -21,7 +21,7 @@ export function timeOf(entry: Entry): string {
 
 // An article or answer has a title of its own.
 export function titleOf(entry: Entry): string {
-  return entry.type === 'Create' ? (entry.post?.title ?? '') : ''
+  return entry.type === 'Create' || entry.type === 'Chat' ? (entry.post?.title ?? '') : ''
 }
 
 // Pictures and videos of a post; those a Markdown text shows in place are not shown twice.

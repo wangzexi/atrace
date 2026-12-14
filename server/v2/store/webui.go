@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 type WebAccount struct {
@@ -213,4 +214,92 @@ func (s *Store) WebOrderPeople(ctx context.Context, ids []int64) error {
 		}
 		return nil
 	})
+}
+
+// WebConversation retrieves a non-feed container and its list metadata.
+func (s *Store) WebConversation(ctx context.Context, id int64) (BrowserItem, error) {
+	var c Container
+	var x BrowserItem
+	err := s.reader.QueryRowContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c WHERE c.id=? AND c.kind<>'feed'`, id).Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD)
+	x.Container = &c
+	return x, err
+}
+
+func (s *Store) WebDayEntries(ctx context.Context, id int64, day string, limit int) ([]Entry, error) {
+	rows, err := s.reader.QueryContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? ORDER BY e.ts,e.seq,e.id LIMIT ?`, id, dayStart(day), dayStart(day)+86400000, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Entry{}
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func dayStart(day string) int64 {
+	t, _ := time.ParseInLocation("2006-01-02", day, time.FixedZone("CST", 8*3600))
+	return t.UnixMilli()
+}
+
+func (s *Store) WebConversations(ctx context.Context, source, query string, limit int) ([]BrowserItem, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 100
+	}
+	sqlText := `SELECT ` + containerCols + `,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE(p.ref,''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c LEFT JOIN publication p ON p.container_id=c.id WHERE c.kind<>'feed'`
+	args := []any{}
+	if source != "" {
+		sqlText += ` AND c.source=?`
+		args = append(args, source)
+	}
+	if query != "" {
+		tokens := tokenize(query)
+		if len(tokens) > 0 && !(len([]rune(query)) == 1 && isCJK([]rune(query)[0])) {
+			sqlText += ` AND (instr(lower(c.title),lower(?))>0 OR EXISTS (SELECT 1 FROM entry e JOIN entry_fts f ON f.rowid=e.id WHERE e.container_id=c.id AND e.state<>'deleted' AND entry_fts MATCH ?))`
+			args = append(args, query, `"`+strings.ReplaceAll(strings.Join(tokens, " "), `"`, `""`)+`"`)
+		} else {
+			sqlText += ` AND (instr(lower(c.title),lower(?))>0 OR EXISTS (SELECT 1 FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted' AND instr(lower(e.text),lower(?))>0))`
+			args = append(args, query, query)
+		}
+	}
+	sqlText += ` ORDER BY c.updated_at DESC,c.id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.reader.QueryContext(ctx, sqlText, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BrowserItem{}
+	for rows.Next() {
+		var c Container
+		var x BrowserItem
+		if err = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD); err != nil {
+			return nil, err
+		}
+		x.Container = &c
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) WebPreview(ctx context.Context, id int64) (string, error) {
+	var text string
+	err := s.reader.QueryRowContext(ctx, `SELECT text FROM entry WHERE container_id=? AND state<>'deleted' AND trim(text)<>'' ORDER BY ts,seq,id LIMIT 1`, id).Scan(&text)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return text, err
+}
+
+func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (int, string, error) {
+	var count int
+	var preview string
+	start := dayStart(day)
+	err := s.reader.QueryRowContext(ctx, `SELECT count(*),COALESCE((SELECT e.text FROM entry e JOIN account a ON a.id=e.actor_id WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? AND a.is_self=1 AND trim(e.text)<>'' ORDER BY e.ts,e.seq,e.id LIMIT 1),(SELECT e.text FROM entry e WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? ORDER BY e.ts,e.seq,e.id LIMIT 1),'') FROM entry WHERE container_id=? AND state<>'deleted' AND ts>=? AND ts<?`, id, start, start+86400000, id, start, start+86400000, id, start, start+86400000).Scan(&count, &preview)
+	return count, preview, err
 }

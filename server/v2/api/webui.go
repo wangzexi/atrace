@@ -290,6 +290,133 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		x.Alias = alias
 		return x, person, nil
 	}
+
+	buildSlice := func(r *http.Request, item store.BrowserItem, full bool) (webEntry, error) {
+		c := item.Container
+		limit := 10
+		if full {
+			limit = -1
+		}
+		turns, err := st.WebDayEntries(r.Context(), c.ID, item.Day, limit)
+		if err != nil {
+			return webEntry{}, err
+		}
+		if len(turns) == 0 {
+			return webEntry{}, fmt.Errorf("empty slice")
+		}
+		title := c.Title
+		if title == "" {
+			title = c.Source
+		}
+		ref := fmt.Sprintf("d%d-%s", c.ID, strings.ReplaceAll(item.Day, "-", ""))
+		x := webEntry{Ref: ref, ID: ref, Type: "Chat", Actor: c.Source, Published: webTime(item.TS), Observed: webTime(item.TS), URL: fmt.Sprintf("/chats/%d", c.ID), Post: &webPost{ID: ref, Author: c.Source, Title: fmt.Sprintf("%s · %s (%d 条)", title, item.Day, len(turns)), Published: webTime(item.TS), URL: fmt.Sprintf("/chats/%d", c.ID)}}
+		count, preview, err := st.WebDaySummary(r.Context(), c.ID, item.Day)
+		if err != nil {
+			return x, err
+		}
+		x.Post.Title = fmt.Sprintf("%s · %s (%d 条)", title, item.Day, count)
+		x.Post.Content = preview
+
+		for _, t := range turns {
+			name, account, _, _, e := st.WebActor(r.Context(), t.ActorID)
+			if e != nil {
+				return x, e
+			}
+			x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text})
+		}
+		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
+		x.Public = pub != ""
+		x.Alias = alias
+		return x, e
+	}
+	summary := func(r *http.Request, item store.BrowserItem) (map[string]any, error) {
+		c := item.Container
+		preview, e := st.WebPreview(r.Context(), c.ID)
+		if e != nil {
+			return nil, e
+		}
+		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
+		if e != nil {
+			return nil, e
+		}
+		return map[string]any{"id": c.ID, "source": c.Source, "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "cwd": item.CWD, "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
+	}
+	mux.HandleFunc("GET /api/conversations", func(w http.ResponseWriter, r *http.Request) {
+		if !owner(r) {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		items, e := st.WebConversations(r.Context(), r.URL.Query().Get("source"), r.URL.Query().Get("q"), limit)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		out := []map[string]any{}
+		for _, item := range items {
+			x, err := summary(r, item)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			out = append(out, x)
+		}
+		respond(w, out)
+	})
+	mux.HandleFunc("GET /api/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !owner(r) {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		id, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if e != nil || id < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		item, e := st.WebConversation(r.Context(), id)
+		if e != nil {
+			http.NotFound(w, r)
+			return
+		}
+		c, e := summary(r, item)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		active, e := st.ReadContainerEntries(r.Context(), "admin", id, false)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		all, e := st.ReadContainerEntries(r.Context(), "admin", id, true)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		turns := active
+		if r.URL.Query().Get("branches") == "true" {
+			turns = all
+		}
+		out := []map[string]any{}
+		for _, t := range turns {
+			name, _, self, _, err := st.WebActor(r.Context(), t.ActorID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			var attrs struct {
+				Tools []string `json:"tools"`
+			}
+			if t.Attrs != nil {
+				_ = json.Unmarshal([]byte(*t.Attrs), &attrs)
+			}
+			if attrs.Tools == nil {
+				attrs.Tools = []string{}
+			}
+			out = append(out, map[string]any{"actorName": name, "isSelf": self, "ts": webTime(t.TS), "kind": t.Kind, "text": t.Text, "tools": attrs.Tools})
+		}
+		respond(w, map[string]any{"container": c, "turns": out, "hasMultipleBranches": len(all) > len(active)})
+	})
 	list := func(r *http.Request) ([]webEntry, error) {
 		if !owner(r) {
 			pubs, err := st.WebPublications(r.Context())
@@ -352,8 +479,8 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		visFilter := q.Get("visibility")
 		person, _ := strconv.ParseInt(q.Get("person"), 10, 64)
 		out := []webEntry{}
-		for offset := 0; ; offset += 200 {
-			chunk, err := st.BrowserTimeline(r.Context(), "admin", 200, offset, "", "")
+		for offset := 0; ; offset += 50 {
+			chunk, err := st.WebTimeline(r.Context(), 50, offset, strings.Contains(","+typesFilter+",", ",Chat,"))
 			if err != nil {
 				return nil, err
 			}
@@ -370,13 +497,20 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 						continue
 					}
 				}
-				if typesFilter != "" && item.Container != nil && !strings.Contains(","+typesFilter+",", ",Create,") {
+				if item.Container != nil && !strings.Contains(","+typesFilter+",", ",Chat,") {
 					continue
 				}
 				if q.Get("q") != "" && re == nil && item.Entry != nil && !matches[item.Entry.ID] {
 					continue
 				}
-				x, p, err := build(r, item)
+				var x webEntry
+				var p int64
+				var err error
+				if item.Type == "slice" {
+					x, err = buildSlice(r, item, false)
+				} else {
+					x, p, err = build(r, item)
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -400,7 +534,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 					} else if item.Entry != nil {
 						matched = matches[item.Entry.ID]
 					} else {
-						turns, _ := st.ReadContainerEntries(r.Context(), "admin", item.Container.ID, false)
+						turns, _ := st.WebDayEntries(r.Context(), item.Container.ID, item.Day, -1)
 						for _, t := range turns {
 							if matches[t.ID] {
 								matched = true
@@ -423,7 +557,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 					return out, nil
 				}
 			}
-			if len(chunk) < 200 {
+			if len(chunk) < 50 {
 				break
 			}
 		}
@@ -475,6 +609,30 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			return
 		}
 		ref := r.URL.Query().Get("ref")
+		if m := regexp.MustCompile(`^d([1-9][0-9]*)-([0-9]{8})$`).FindStringSubmatch(ref); m != nil {
+			id, err := strconv.ParseInt(m[1], 10, 64)
+			day := m[2][:4] + "-" + m[2][4:6] + "-" + m[2][6:]
+			_, dateErr := time.Parse("2006-01-02", day)
+			item, e := st.WebConversation(r.Context(), id)
+			if err != nil || dateErr != nil || e != nil {
+				http.NotFound(w, r)
+				return
+			}
+			item.Day = day
+			turns, e := st.WebDayEntries(r.Context(), id, day, -1)
+			if e != nil || len(turns) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			item.TS = turns[len(turns)-1].TS
+			x, e := buildSlice(r, item, true)
+			if e != nil {
+				http.Error(w, e.Error(), 500)
+				return
+			}
+			respond(w, x)
+			return
+		}
 		typ, id, e := st.WebResolve(r.Context(), ref)
 		if e != nil {
 			if len(ref) < 3 {
@@ -494,6 +652,21 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				http.NotFound(w, r)
 				return
 			}
+		}
+		if typ == "container" {
+			item, err := st.WebConversation(r.Context(), id)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			item.TS = item.Container.CreatedAt
+			x, _, err := build(r, item)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			respond(w, x)
+			return
 		}
 		for off := 0; ; off += 500 {
 			items, err := st.BrowserTimeline(r.Context(), "admin", 500, off, "", "")

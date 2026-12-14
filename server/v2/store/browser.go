@@ -18,9 +18,18 @@ type BrowserItem struct {
 	Blobs         []PublicBlob `json:"blobs,omitempty"`
 	CWD           string       `json:"cwd,omitempty"`
 	MessageCount  int          `json:"message_count,omitempty"`
+	Day           string       `json:"day,omitempty"`
 }
 
 func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string) ([]BrowserItem, error) {
+	return s.browserTimeline(ctx, scope, limit, offset, source, kind, false, false)
+}
+
+func (s *Store) WebTimeline(ctx context.Context, limit, offset int, chats bool) ([]BrowserItem, error) {
+	return s.browserTimeline(ctx, "admin", limit, offset, "", "", true, chats)
+}
+
+func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string, web, chats bool) ([]BrowserItem, error) {
 	f, a, e := scopeFilter(scope)
 	if e != nil {
 		return nil, e
@@ -35,8 +44,8 @@ func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset
 	if offset < 0 {
 		return nil, fmt.Errorf("invalid offset")
 	}
-	eq := `SELECT 'entry' typ,e.id,e.ts FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
-	cq := `SELECT 'container' typ,c.id,c.created_at ts FROM container c WHERE c.kind='ai' AND ` + cf
+	eq := `SELECT 'entry' typ,e.id,e.ts,'' day FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
+	cq := `SELECT 'container' typ,c.id,c.created_at ts,'' day FROM container c WHERE c.kind='ai' AND ` + cf
 	if source != "" {
 		eq += ` AND e.source=?`
 		a = append(a, source)
@@ -49,20 +58,29 @@ func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset
 		cq += ` AND c.kind=?`
 		ca = append(ca, kind)
 	}
+	if web {
+		cq = `SELECT 'slice' typ,c.id,MAX(e.ts) ts,strftime('%Y-%m-%d',e.ts/1000,'unixepoch','+8 hours') day FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind<>'feed' AND e.state<>'deleted'`
+		ca = nil
+		if !chats {
+			cq += ` AND 0`
+		}
+		cq += ` GROUP BY c.id,day`
+	}
 	args := append(a, ca...)
 	args = append(args, limit, offset)
-	rows, e := s.reader.QueryContext(ctx, `SELECT typ,id,ts FROM (`+eq+` UNION ALL `+cq+`) ORDER BY ts DESC,id DESC LIMIT ? OFFSET ?`, args...)
+	rows, e := s.reader.QueryContext(ctx, `SELECT typ,id,ts,day FROM (`+eq+` UNION ALL `+cq+`) ORDER BY ts DESC,id DESC,typ DESC,day DESC LIMIT ? OFFSET ?`, args...)
 	if e != nil {
 		return nil, e
 	}
 	type key struct {
 		typ    string
 		id, ts int64
+		day    string
 	}
 	keys := []key{}
 	for rows.Next() {
 		var k key
-		if e = rows.Scan(&k.typ, &k.id, &k.ts); e != nil {
+		if e = rows.Scan(&k.typ, &k.id, &k.ts, &k.day); e != nil {
 			rows.Close()
 			return nil, e
 		}
@@ -75,7 +93,7 @@ func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset
 	}
 	out := make([]BrowserItem, 0, len(keys))
 	for _, k := range keys {
-		item := BrowserItem{Type: k.typ, TS: k.ts}
+		item := BrowserItem{Type: k.typ, TS: k.ts, Day: k.day}
 		if k.typ == "entry" {
 			x, err := scanEntry(s.reader.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.id=?`, k.id))
 			if err != nil {
@@ -109,6 +127,10 @@ func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset
 				return nil, err
 			}
 			item.Container = &c
+			if k.typ == "slice" {
+				out = append(out, item)
+				continue
+			}
 			err = s.reader.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry WHERE container_id=? AND state<>'deleted'),COALESCE((SELECT ref FROM publication WHERE container_id=?),''),COALESCE(json_extract((SELECT meta FROM container WHERE id=?),'$.cwd'),'')`, k.id, k.id, k.id).Scan(&item.MessageCount, &item.PublishedRef, &item.CWD)
 			if err != nil {
 				return nil, err

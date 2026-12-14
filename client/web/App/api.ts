@@ -47,7 +47,7 @@ export interface Entry {
   alias: string
   // The post the entry is about; for a repost, the repost's own ID.
   id: string
-  type: 'Create' | 'Announce' | 'Like' | 'Add'
+  type: 'Chat' | 'Create' | 'Announce' | 'Like' | 'Add'
   actor: string
   actorId?: string
   url: string
@@ -67,10 +67,11 @@ export interface Page {
   owner: boolean
 }
 
-export type Kind = 'Create' | 'Reply' | 'Announce' | 'Like' | 'Add'
+export type Kind = 'Chat' | 'Create' | 'Reply' | 'Announce' | 'Like' | 'Add'
 
 export const KINDS: { kind: Kind; label: string }[] = [
   { kind: 'Create', label: '原创' },
+  { kind: 'Chat', label: '对话' },
   { kind: 'Reply', label: '回复' },
   { kind: 'Announce', label: '转发' },
   { kind: 'Like', label: '点赞' },
@@ -231,4 +232,31 @@ export class Unauthorized extends Error {}
 
 export async function orderPeople(people: number[]): Promise<void> {
   await ownerFetch('/admin/people/order', json('PUT', { people }))
+}
+
+export interface ConversationSummary {
+  id: number
+  source: string
+  nativeId: string
+  kind: string
+  title: string
+  cwd: string
+  messageCount: number
+  createdAt: string
+  updatedAt: string
+  public: boolean
+  ref: string
+  alias: string
+  preview: string
+}
+export interface ConversationDetail {
+  container: ConversationSummary
+  turns: { actorName: string; isSelf: boolean; ts: string; kind: string; text: string; tools: string[] }[]
+  hasMultipleBranches: boolean
+}
+export async function fetchConversations(source = '', q = '', limit = 100): Promise<ConversationSummary[]> {
+  return (await ownerFetch(`/api/conversations?${new URLSearchParams({ source, q, limit: String(limit) })}`)).json()
+}
+export async function readConversation(id: number, branches = false): Promise<ConversationDetail> {
+  return (await ownerFetch(`/api/conversations/${id}?branches=${branches}`)).json()
 }

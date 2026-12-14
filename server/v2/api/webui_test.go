@@ -92,3 +92,68 @@ func TestPutRawSidecarAfterCommit(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestWebDailySlicesAndConversations(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	records := []store.PutRecord{
+		{Type: "container", Source: "ai", NativeID: "chat", Kind: "ai", Title: "Example", HeadNativeID: "b", Meta: json.RawMessage(`{"cwd":"/work"}`)},
+		{Type: "account", Source: "ai", NativeID: "user", Name: "User", IsSelf: true},
+		{Type: "entry", Source: "ai", NativeID: "a", ContainerNativeID: "chat", ActorNativeID: "user", Kind: "message", Text: "first question", TS: 1767628800000},
+		{Type: "entry", Source: "ai", NativeID: "b", ContainerNativeID: "chat", ActorNativeID: "bot", Kind: "message", Text: "answer", RefNativeID: "a", TS: 1797206400000},
+		{Type: "entry", Source: "ai", NativeID: "branch", ContainerNativeID: "chat", ActorNativeID: "bot", Kind: "event", Text: "branch", TS: 1797206400001},
+	}
+	if err = s.PutBatch(ctx, "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterWebUI(mux, s, d, "", true)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	w := get("/api/entries?types=Create")
+	if w.Code != 200 || strings.Contains(w.Body.String(), "Example") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = get("/api/entries?types=Chat")
+	var page struct {
+		Entries []webEntry `json:"entries"`
+	}
+	if err = json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 {
+		t.Fatal(err, w.Body.String())
+	}
+	if page.Entries[0].Ref != "d1-20261214" || page.Entries[1].Ref != "d1-20260106" || page.Entries[1].Post.Content != "first question" {
+		t.Fatal(w.Body.String())
+	}
+	w = get("/api/entry?ref=d1-20261214")
+	var entry webEntry
+	if err = json.Unmarshal(w.Body.Bytes(), &entry); err != nil || len(entry.Replies) != 2 {
+		t.Fatal(err, w.Body.String())
+	}
+	w = get("/api/conversations/1?branches=false")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hasMultipleBranches":true`) || strings.Contains(w.Body.String(), `"text":"branch"`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = get("/api/conversations/1?branches=true")
+	if !strings.Contains(w.Body.String(), `"text":"branch"`) {
+		t.Fatal(w.Body.String())
+	}
+	w = get("/api/conversations?q=question")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Example") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, d, "", false)
+	w = httptest.NewRecorder()
+	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/conversations", nil))
+	if w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+}
