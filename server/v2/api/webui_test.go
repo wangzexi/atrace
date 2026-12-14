@@ -34,7 +34,7 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterWebUI(mux, s, dir, "", true)
+	RegisterWebUI(mux, s, dir, "", true, SiteConfig{})
 	get := func(h http.Handler, path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -56,7 +56,7 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	visitor := http.NewServeMux()
-	RegisterWebUI(visitor, s, dir, "", false)
+	RegisterWebUI(visitor, s, dir, "", false, SiteConfig{})
 	w = get(visitor, "/api/entry?ref=c01")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "private revision") {
 		t.Fatal(w.Code, w.Body.String())
@@ -112,7 +112,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterWebUI(mux, s, d, "", true)
+	RegisterWebUI(mux, s, d, "", true, SiteConfig{})
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -150,7 +150,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
-	RegisterWebUI(visitor, s, d, "", false)
+	RegisterWebUI(visitor, s, d, "", false, SiteConfig{})
 	w = httptest.NewRecorder()
 	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/conversations", nil))
 	if w.Code != 401 {

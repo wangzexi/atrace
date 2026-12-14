@@ -254,9 +254,6 @@ export interface ConversationDetail {
   turns: { actorName: string; isSelf: boolean; ts: string; kind: string; text: string; tools: string[] }[]
   hasMultipleBranches: boolean
 }
-export async function fetchConversations(source = '', q = '', limit = 100): Promise<ConversationSummary[]> {
-  return (await ownerFetch(`/api/conversations?${new URLSearchParams({ source, q, limit: String(limit) })}`)).json()
-}
 export async function readConversation(id: number, branches = false): Promise<ConversationDetail> {
   return (await ownerFetch(`/api/conversations/${id}?branches=${branches}`)).json()
 }

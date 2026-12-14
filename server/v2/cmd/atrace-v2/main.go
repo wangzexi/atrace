@@ -43,6 +43,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	addr := f.String("addr", "127.0.0.1:8184", "address")
 	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
 	publicOut := f.String("public-out", "", "public output")
+	siteTitle := f.String("site-title", "Atrace", "web page title")
+	siteFooter := f.String("site-footer", "", "trusted HTML for the web page footer")
 	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
 	rawDir := f.String("raw-dir", "", "raw observation sidecar")
 	scope := f.String("scope", "admin", "scope")
@@ -95,7 +97,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if *publicOut != "" {
 			mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir(*publicOut))))
 		}
-		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth)
+		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth, api.SiteConfig{Title: *siteTitle, Footer: *siteFooter})
 		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)

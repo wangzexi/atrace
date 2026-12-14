@@ -9,6 +9,12 @@ import Chats from './Chats/Chats'
 const POST_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9])$/
 export default function App() {
   const [path, setPath] = useState(() => location.pathname)
+  useEffect(() => {
+    if (path === '/chats/' || path === '/chats') {
+      history.replaceState(null, '', '/')
+      setPath('/')
+    }
+  }, [path])
   const [owner, setOwner] = useState(false)
   const [title, setTitle] = useState(document.title)
   const [footer, setFooter] = useState<string>()
@@ -16,7 +22,7 @@ export default function App() {
   const titleClicks = useRef({ count: 0, at: 0 })
   const onLogin = path === '/login'
   const onSettings = path.startsWith('/settings/')
-  const onChats = path === '/chats/' || /^\/chats\/\d+\/?$/.test(path)
+  const onChats = /^\/chats\/\d+\/?$/.test(path)
   const active = !onLogin && !onSettings && !onChats
   const postId = active ? (POST_PATH.exec(path)?.[1] ?? null) : null
   const navigate = useCallback((to: string, replace = false) => {
@@ -26,10 +32,6 @@ export default function App() {
     window.scrollTo(0, 0)
   }, [])
   function back() {
-    if (onChats) {
-      navigate(path === '/chats/' ? '/' : '/chats/', true)
-      return
-    }
     if (onSettings && path !== '/settings/' && history.state?.atraceFrom !== '/settings/') {
       navigate('/settings/', true)
       return
@@ -112,7 +114,7 @@ export default function App() {
               </PageHeader>
             )}
             {onChats ? (
-              <Chats path={path} onNavigate={navigate} onBack={back} />
+              <Chats key={path} path={path} onBack={back} />
             ) : onLogin ? (
               <Login
                 onSuccess={() => {

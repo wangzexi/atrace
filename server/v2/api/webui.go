@@ -91,7 +91,15 @@ func publicEntry(p store.WebPublic) webEntry {
 	return x
 }
 
-func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDir string, noAuth bool) {
+type SiteConfig struct {
+	Title  string
+	Footer string
+}
+
+func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDir string, noAuth bool, site SiteConfig) {
+	if site.Title == "" {
+		site.Title = "Atrace"
+	}
 	if webBuildDir == "" {
 		webBuildDir = "../client/web/build"
 	}
@@ -136,7 +144,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("GET /api/site", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, map[string]any{"title": "Atrace", "owner": owner(r), "footer": ""})
+		respond(w, map[string]any{"title": site.Title, "owner": owner(r), "footer": site.Footer})
 	})
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
 		f, ok := w.(http.Flusher)

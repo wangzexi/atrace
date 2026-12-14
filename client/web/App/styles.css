@@ -1857,8 +1857,6 @@ a.entry-quote:hover {
 
 /* Conversations use the same quiet dividers and type as the settings and timeline. */
 .chats .side-types { margin: 16px 0; }
-.chat-item span { min-width: 0; }
-.chat-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-meta, .chat-turn-head { color: var(--secondary); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .chat-turn { padding: 20px 0; border-bottom: 1px solid var(--border); }
 .chat-turn-head { display: flex; justify-content: space-between; gap: 16px; }

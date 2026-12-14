@@ -1,4 +1,4 @@
-import { ArrowUpRight, MessageSquare, Settings as SettingsIcon } from 'lucide-react'
+import { ArrowUpRight, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOAD_FAILED, personOfAccount, readEntry, wantPost, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
@@ -207,13 +207,6 @@ export default function Timeline({
           </a>
         )}
         {owner && (
-          <a className="filter-button" aria-label="对话" data-tip="对话" href="/chats/" onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-            event.preventDefault()
-            navigate('/chats/')
-          }}><MessageSquare aria-hidden="true" strokeWidth={2} /></a>
-        )}
-        {owner && (
           <a
             className="filter-button"
             aria-label="设置"
@@ -281,6 +274,7 @@ export default function Timeline({
               <ActivityCard
                 key={detail.ref}
                 entry={detail}
+                onNavigate={navigate}
                 detail
                 onImage={(images, index) => setViewing({ images, index })}
                 onDelete={remove}

@@ -20,6 +20,7 @@ export interface Actions {
   // Opens the timeline of the person behind a name; only the owner is given the accounts that make this possible.
   onPerson?: (account: string, name: string) => void
   // detail shows the whole post on its own page; in the list a click opens it.
+  onNavigate?: (path: string) => void
   detail?: boolean
   onOpen?: (entry: EntryData) => void
 }
@@ -35,6 +36,7 @@ export default function ActivityCard({
   onPerson,
   detail,
   onOpen,
+  onNavigate,
 }: { entry: EntryData } & Actions) {
   const canManage = entry.activityId > 0
   const visibilityAction = entry.public ? '已公开' : '未公开'
@@ -145,7 +147,18 @@ export default function ActivityCard({
           )}
           {post && <Content post={post} clamp={!detail} />}
           {detail && entry.type === 'Chat' && entry.url && (
-            <a className="entry-when" href={entry.url}>查看完整对话</a>
+            <a
+              className="entry-when"
+              href={entry.url}
+              onClick={(event) => {
+                if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                  return
+                event.preventDefault()
+                onNavigate(event.currentTarget.pathname)
+              }}
+            >
+              查看完整对话
+            </a>
           )}
           {quote && <PostCard post={quote} onImage={onImage} onPerson={onPerson} />}
           {gallery && (
