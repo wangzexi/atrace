@@ -150,3 +150,8 @@ CREATE TABLE IF NOT EXISTS person_order (
   person_id INTEGER PRIMARY KEY REFERENCES person(id) ON DELETE CASCADE,
   position INTEGER NOT NULL UNIQUE
 );
+
+-- A reversible timeline preference, separate from permanent archive deletion.
+CREATE TABLE IF NOT EXISTS web_hidden (
+  entry_id INTEGER PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE
+);

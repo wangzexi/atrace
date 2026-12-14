@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 )
 
 type BrowserItem struct {
@@ -22,14 +24,20 @@ type BrowserItem struct {
 }
 
 func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string) ([]BrowserItem, error) {
-	return s.browserTimeline(ctx, scope, limit, offset, source, kind, false, false)
+	return s.browserTimeline(ctx, scope, limit, offset, source, kind, nil)
 }
 
-func (s *Store) WebTimeline(ctx context.Context, limit, offset int, chats bool) ([]BrowserItem, error) {
-	return s.browserTimeline(ctx, "admin", limit, offset, "", "", true, chats)
+type WebFilter struct {
+	Types, Query, Visibility string
+	Regex                    *regexp.Regexp
+	Person, EntryID          int64
 }
 
-func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string, web, chats bool) ([]BrowserItem, error) {
+func (s *Store) WebTimeline(ctx context.Context, limit, offset int, filter WebFilter) ([]BrowserItem, error) {
+	return s.browserTimeline(ctx, "admin", limit, offset, "", "", &filter)
+}
+
+func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string, web *WebFilter) ([]BrowserItem, error) {
 	f, a, e := scopeFilter(scope)
 	if e != nil {
 		return nil, e
@@ -44,7 +52,16 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 	if offset < 0 {
 		return nil, fmt.Errorf("invalid offset")
 	}
-	eq := `SELECT 'entry' typ,e.id,e.ts,'' day FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
+	feedText, chatText := "", ""
+	if web != nil && web.Query != "" {
+		feedText = ` ,
+    e.text || char(10) || coalesce(json_extract(e.attrs,'$.name'),'') || char(10) ||
+    coalesce((SELECT coalesce(nullif(p.name,''),a.name) FROM account a LEFT JOIN person p ON p.id=a.person_id WHERE a.id=e.actor_id),'') || char(10) ||
+    coalesce((SELECT t.text || char(10) || coalesce(json_extract(t.attrs,'$.name'),'') || char(10) || ta.name FROM entry t JOIN account ta ON ta.id=t.actor_id WHERE t.source=e.source AND t.native_id=e.ref_native_id AND t.state<>'deleted' AND t.id NOT IN (SELECT entry_id FROM web_hidden)),'') || char(10) ||
+    coalesce((SELECT group_concat(r.text,char(10)) FROM entry r WHERE r.source=e.source AND r.ref_native_id=e.native_id AND r.kind='comment' AND r.state<>'deleted' AND r.id NOT IN (SELECT entry_id FROM web_hidden)),'') searchable`
+		chatText = `,c.title || char(10) || c.source || char(10) || group_concat(e.text,char(10)) searchable`
+	}
+	eq := `SELECT 'entry' typ,e.id,e.ts,'' day` + feedText + ` FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
 	cq := `SELECT 'container' typ,c.id,c.created_at ts,'' day FROM container c WHERE c.kind='ai' AND ` + cf
 	if source != "" {
 		eq += ` AND e.source=?`
@@ -58,17 +75,69 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 		cq += ` AND c.kind=?`
 		ca = append(ca, kind)
 	}
-	if web {
-		cq = `SELECT 'slice' typ,c.id,MAX(e.ts) ts,strftime('%Y-%m-%d',e.ts/1000,'unixepoch','+8 hours') day FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind<>'feed' AND e.state<>'deleted'`
-		ca = nil
-		if !chats {
-			cq += ` AND 0`
+	var match func(string) bool
+	if web != nil {
+		eq += " AND e.id NOT IN (SELECT entry_id FROM web_hidden)"
+		if web.EntryID > 0 {
+			eq += " AND e.id=?"
+			a = append(a, web.EntryID)
+		} else {
+			eq += " AND e.actor_id IN (SELECT id FROM account WHERE "
+			if web.Person > 0 {
+				eq += "person_id=?)"
+				a = append(a, web.Person)
+			} else {
+				eq += "is_self=1)"
+			}
 		}
-		cq += ` GROUP BY c.id,day`
+		selected := func(t string) bool { return strings.Contains(","+web.Types+",", ","+t+",") }
+		if web.Types != "" {
+			var kinds []string
+			for _, pair := range [][2]string{{"Create", "post"}, {"Reply", "comment"}, {"Announce", "repost"}, {"Like", "like"}, {"Add", "bookmark"}} {
+				if selected(pair[0]) {
+					kinds = append(kinds, "?")
+					a = append(a, pair[1])
+				}
+			}
+			if len(kinds) == 0 {
+				eq += " AND 0"
+			} else {
+				eq += " AND e.kind IN (" + strings.Join(kinds, ",") + ")"
+			}
+		}
+		cq = `SELECT 'slice' typ,c.id,MAX(e.ts) ts,strftime('%Y-%m-%d',e.ts/1000,'unixepoch','+8 hours') day` + chatText + ` FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind<>'feed' AND e.state<>'deleted'`
+		ca = nil
+		if !selected("Chat") || web.Person > 0 {
+			cq += " AND 0"
+		}
+		if web.Visibility == "public" || web.Visibility == "private" {
+			op := " IN "
+			if web.Visibility == "private" {
+				op = " NOT IN "
+			}
+			eq += " AND e.id" + op + "(SELECT entry_id FROM publication WHERE entry_id IS NOT NULL)"
+			cq += " AND c.id" + op + "(SELECT container_id FROM publication WHERE container_id IS NOT NULL)"
+		}
+		if web.Query != "" {
+			// Match before loading attachments and individual actors. Preserve the full day's timestamp.
+			needle := strings.ToLower(web.Query)
+			match = func(text string) bool { return strings.Contains(strings.ToLower(text), needle) }
+			if web.Regex != nil {
+				match = web.Regex.MatchString
+			}
+		}
+		cq += " GROUP BY c.id,day"
 	}
 	args := append(a, ca...)
-	args = append(args, limit, offset)
-	rows, e := s.reader.QueryContext(ctx, `SELECT typ,id,ts,day FROM (`+eq+` UNION ALL `+cq+`) ORDER BY ts DESC,id DESC,typ DESC,day DESC LIMIT ? OFFSET ?`, args...)
+	cols := "typ,id,ts,day"
+	suffix := " LIMIT ? OFFSET ?"
+	if match != nil {
+		cols += ",searchable"
+		suffix = ""
+	} else {
+		args = append(args, limit, offset)
+	}
+	rows, e := s.reader.QueryContext(ctx, "SELECT "+cols+" FROM ("+eq+" UNION ALL "+cq+") ORDER BY ts DESC,id DESC,typ DESC,day DESC"+suffix, args...)
 	if e != nil {
 		return nil, e
 	}
@@ -80,11 +149,28 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 	keys := []key{}
 	for rows.Next() {
 		var k key
-		if e = rows.Scan(&k.typ, &k.id, &k.ts, &k.day); e != nil {
+		var text string
+		fields := []any{&k.typ, &k.id, &k.ts, &k.day}
+		if match != nil {
+			fields = append(fields, &text)
+		}
+		if e = rows.Scan(fields...); e != nil {
 			rows.Close()
 			return nil, e
 		}
+		if match != nil {
+			if !match(text) {
+				continue
+			}
+			if offset > 0 {
+				offset--
+				continue
+			}
+		}
 		keys = append(keys, k)
+		if len(keys) == limit {
+			break
+		}
 	}
 	e = rows.Err()
 	rows.Close()

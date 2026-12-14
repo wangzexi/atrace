@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite"
 )
@@ -20,6 +21,7 @@ var schema string
 // Store owns a single writer and a separate pool of readers. All mutations of
 // the database and blob directory must hold mu for their entire duration.
 type Store struct {
+	revision atomic.Uint64
 	writer   *sql.DB
 	reader   *sql.DB
 	blobsDir string
@@ -90,5 +92,12 @@ func (s *Store) withWrite(ctx context.Context, f func(*sql.Tx) error) error {
 	if err = f(tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.revision.Add(1)
+	return nil
 }
+
+// Revision advances after writes committed by this store.
+func (s *Store) Revision() uint64 { return s.revision.Load() }

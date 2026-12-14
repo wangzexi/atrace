@@ -60,6 +60,10 @@ function findLocal(src: string, attachments: Record<string, string>): string {
   return ''
 }
 
+export function renderChatMarkdown(content: string): string {
+  return md.render(content, { attachments: Object.create(null), inlined: new Set() })
+}
+
 export interface Rendered {
   html: string
   // The archive's copies the text shows in place, which the gallery does not show again.

@@ -1,3 +1,4 @@
+import { ChatCard } from '../../Chats/ChatRenderer'
 // One entry of the timeline or of a post's own page.
 import { formatWhen } from './time'
 import { CloudExclamationPoint, Globe, GlobeOff, Share, Trash2 } from 'lucide-react'
@@ -38,6 +39,9 @@ export default function ActivityCard({
   onOpen,
   onNavigate,
 }: { entry: EntryData } & Actions) {
+  if (entry.type === 'Chat') {
+    return <ChatCard entry={entry} detail={detail} onOpen={onOpen} onNavigate={onNavigate} />
+  }
   const canManage = entry.activityId > 0
   const visibilityAction = entry.public ? '已公开' : '未公开'
   const quote = entry.quote
@@ -146,20 +150,6 @@ export default function ActivityCard({
             </p>
           )}
           {post && <Content post={post} clamp={!detail} />}
-          {detail && entry.type === 'Chat' && entry.url && (
-            <a
-              className="entry-when"
-              href={entry.url}
-              onClick={(event) => {
-                if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  return
-                event.preventDefault()
-                onNavigate(event.currentTarget.pathname)
-              }}
-            >
-              查看完整对话
-            </a>
-          )}
           {quote && <PostCard post={quote} onImage={onImage} onPerson={onPerson} />}
           {gallery && (
             <Media

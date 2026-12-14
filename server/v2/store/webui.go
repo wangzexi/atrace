@@ -175,7 +175,7 @@ type WebPublic struct {
 }
 
 func (s *Store) WebPublications(ctx context.Context) ([]WebPublic, error) {
-	rows, err := s.reader.QueryContext(ctx, `SELECT ref,COALESCE(alias,''),COALESCE(entry_id,0),COALESCE(container_id,0),snapshot_json,published_at FROM publication ORDER BY published_at DESC,id DESC`)
+	rows, err := s.reader.QueryContext(ctx, `SELECT ref,COALESCE(alias,''),COALESCE(entry_id,0),COALESCE(container_id,0),snapshot_json,published_at FROM publication WHERE entry_id IS NULL OR entry_id NOT IN (SELECT entry_id FROM web_hidden) ORDER BY published_at DESC,id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +300,64 @@ func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (int, s
 	var count int
 	var preview string
 	start := dayStart(day)
-	err := s.reader.QueryRowContext(ctx, `SELECT count(*),COALESCE((SELECT e.text FROM entry e JOIN account a ON a.id=e.actor_id WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? AND a.is_self=1 AND trim(e.text)<>'' ORDER BY e.ts,e.seq,e.id LIMIT 1),(SELECT e.text FROM entry e WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? ORDER BY e.ts,e.seq,e.id LIMIT 1),'') FROM entry WHERE container_id=? AND state<>'deleted' AND ts>=? AND ts<?`, id, start, start+86400000, id, start, start+86400000, id, start, start+86400000).Scan(&count, &preview)
+	err := s.reader.QueryRowContext(ctx, `
+ WITH messages AS (
+ SELECT e.text,e.ts,e.seq,e.id,a.is_self FROM entry e JOIN account a ON a.id=e.actor_id
+ WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<?
+ AND e.kind<>'event' AND trim(e.text)<>'' AND trim(e.text) NOT LIKE '<environment_context>%</environment_context>'
+ )
+ SELECT count(*),COALESCE((SELECT text FROM messages ORDER BY is_self DESC,ts,seq,id LIMIT 1),'') FROM messages`, id, start, start+86400000).Scan(&count, &preview)
 	return count, preview, err
+}
+
+// WebSetHidden leaves the archived entry, its attachments and its publication intact.
+func (s *Store) WebSetHidden(ctx context.Context, id int64, hidden bool) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if !hidden {
+			_, err := tx.ExecContext(ctx, "DELETE FROM web_hidden WHERE entry_id=?", id)
+			return err
+		}
+		var state string
+		if err := tx.QueryRowContext(ctx, `SELECT e.state FROM entry e JOIN container c ON c.id=e.container_id WHERE e.id=? AND c.kind='feed'`, id).Scan(&state); err != nil {
+			return err
+		}
+		if state != "gone" && state != "undone" {
+			return fmt.Errorf("only removed or withdrawn activities can be hidden")
+		}
+		_, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO web_hidden(entry_id) VALUES (?)", id)
+		return err
+	})
+}
+
+// WebTarget resolves the original post within its source, including text beyond the browser excerpt.
+func (s *Store) WebTarget(ctx context.Context, parent *Entry) (*Entry, error) {
+	if parent.RefNativeID == nil {
+		return nil, nil
+	}
+	e, err := scanEntry(s.reader.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e JOIN container c ON c.id=e.container_id WHERE c.kind='feed' AND e.source=? AND e.native_id=? AND e.state<>'deleted' AND e.id NOT IN (SELECT entry_id FROM web_hidden)`, parent.Source, *parent.RefNativeID))
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return &e, err
+}
+
+func (s *Store) WebComments(ctx context.Context, parent *Entry) ([]Entry, error) {
+	rows, err := s.reader.QueryContext(ctx, `WITH RECURSIVE thread(native_id) AS (
+  SELECT ? UNION SELECT r.native_id FROM entry r JOIN thread t ON t.native_id=r.ref_native_id
+  WHERE r.source=? AND r.container_id=? AND r.kind='comment' AND r.state<>'deleted'
+  AND r.id NOT IN (SELECT entry_id FROM web_hidden)
+ ) SELECT `+entryColumns+` FROM entry e JOIN thread t ON t.native_id=e.native_id WHERE e.source=? AND e.id<>? ORDER BY e.ts,e.seq,e.id`, parent.NativeID, parent.Source, parent.ContainerID, parent.Source, parent.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var replies []Entry
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		replies = append(replies, e)
+	}
+	return replies, rows.Err()
 }

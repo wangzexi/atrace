@@ -44,7 +44,7 @@ export default function ReplyThread({
             {formatDate(reply.published)}
           </time>
         )}
-      {onPublic && (
+      {!!reply.activityId && onPublic && (
             <button
               className="entry-more-button"
               type="button"

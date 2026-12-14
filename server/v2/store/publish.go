@@ -139,7 +139,7 @@ func (s *Store) Unpublish(ctx context.Context, ref string) error {
 	})
 }
 func (s *Store) ListPublications(ctx context.Context) ([]Publication, error) {
-	rows, e := s.reader.QueryContext(ctx, `SELECT ref,alias,snapshot_json,published_at FROM publication ORDER BY published_at DESC,id DESC`)
+	rows, e := s.reader.QueryContext(ctx, `SELECT ref,alias,snapshot_json,published_at FROM publication WHERE entry_id IS NULL OR entry_id NOT IN (SELECT entry_id FROM web_hidden) ORDER BY published_at DESC,id DESC`)
 	if e != nil {
 		return nil, e
 	}

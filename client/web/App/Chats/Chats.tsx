@@ -1,3 +1,4 @@
+import { Transcript, sourceLabel } from './ChatRenderer'
 import { useEffect, useState } from 'react'
 import PageHeader from '../PageHeader'
 import { readConversation, setPublic, type ConversationDetail } from '../api'
@@ -27,9 +28,16 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
   }, [id, branches])
   async function togglePublic() {
     if (!detail || busy) return
+    if (
+      !detail.container.public &&
+      !window.confirm(
+        '公开当前分支的完整对话？折叠的运行环境、工具记录和文件路径也可能出现在公开页面中。',
+      )
+    )
+      return
     setBusy(true)
     try {
-      await setPublic(`c${id}`, !detail.container.public)
+      await setPublic(`c${String(id).padStart(2, '0')}`, !detail.container.public)
       setDetail(await readConversation(id, branches))
       setError('')
     } catch {
@@ -41,20 +49,19 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
   return (
     <>
       <PageHeader
-        title={detail?.container.title || detail?.container.source || '对话'}
+        title={detail?.container.title || sourceLabel(detail?.container.source || '对话')}
         subpage
         onBack={onBack}
       />
-      <section className="settings chats" aria-label="对话">
+      <section className="chats" aria-label="对话">
         {detail && (
           <>
-            <div className="chat-meta">
-              {detail.container.source}
-              {detail.container.cwd && <> · {detail.container.cwd}</>}
-              <br />
-              创建于 {new Date(detail.container.createdAt).toLocaleString('zh-CN')} · 更新于{' '}
-              {new Date(detail.container.updatedAt).toLocaleString('zh-CN')}
-            </div>
+            {detail.container.cwd && (
+              <details className="chat-context">
+                <summary>工作目录</summary>
+                {detail.container.cwd}
+              </details>
+            )}
             <div className="side-types">
               {detail.hasMultipleBranches && (
                 <button
@@ -72,7 +79,7 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
                 disabled={busy}
                 onClick={() => void togglePublic()}
               >
-                {detail.container.public ? '取消公开' : '公开'}
+                {detail.container.public ? '取消公开' : '公开整段对话'}
               </button>
               {detail.container.public && (
                 <a
@@ -85,22 +92,7 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
                 </a>
               )}
             </div>
-            <div className="chat-turns">
-              {detail.turns.map((turn, index) => (
-                <article className="chat-turn" key={index}>
-                  <div className="chat-turn-head">
-                    <strong>{turn.actorName || (turn.isSelf ? '我' : '其他')}</strong>
-                    <time dateTime={turn.ts}>{new Date(turn.ts).toLocaleString('zh-CN')}</time>
-                  </div>
-                  {turn.text && <p className={turn.isSelf ? 'chat-self' : ''}>{turn.text}</p>}
-                  {turn.tools.map((tool, i) => (
-                    <span className="chip chat-tool" key={i}>
-                      {tool}
-                    </span>
-                  ))}
-                </article>
-              ))}
-            </div>
+            <Transcript showDate turns={detail.turns} ai={detail.container.kind === 'ai'} />
           </>
         )}
         {id > 0 && !detail && !error && <p className="feed-status">加载中…</p>}

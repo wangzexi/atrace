@@ -61,6 +61,12 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "private revision") {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	for _, path := range []string{"/c01.md", "/index.md"} {
+		md := get(visitor, path)
+		if md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "answer") || strings.Contains(md.Body.String(), "private revision") {
+			t.Fatal(path, md.Code, md.Body.String())
+		}
+	}
 	var v webEntry
 	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Replies) != 1 {
 		t.Fatal(err, w.Body.String())

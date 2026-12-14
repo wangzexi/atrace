@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 type Emojis = Record<string, string>
 const TOKEN = /\[([^[\]<>&"']{1,20})\]/g
@@ -15,18 +15,7 @@ export function emojiRenderer(
         const src = emojis[match[1]] ?? emojis[aliases[match[1]]]
         if (!src) continue
         nodes.push(text.slice(last, match.index))
-        nodes.push(
-          <img
-            key={match.index}
-            className="entry-emoji"
-            src={`/files/${src}`}
-            alt={match[0]}
-            title={match[0]}
-            width={20}
-            height={20}
-            loading="lazy"
-          />,
-        )
+        nodes.push(<Emoji key={match.index} src={src} token={match[0]} />)
         last = match.index + match[0].length
       }
       nodes.push(text.slice(last))
@@ -41,4 +30,21 @@ export function emojiRenderer(
       })
     },
   }
+}
+
+function Emoji({ src, token }: { src: string; token: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <>{token}</>
+  return (
+    <img
+      className="entry-emoji"
+      src={`/files/${src}`}
+      alt={token}
+      title={token}
+      width={20}
+      height={20}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  )
 }

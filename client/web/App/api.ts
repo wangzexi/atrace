@@ -2,6 +2,9 @@
 export type Visibility = 'all' | 'public' | 'private'
 
 export interface Reply {
+  isSelf?: boolean
+  kind?: string
+  tools?: string[]
   author: string
   // The owner gets the account behind a name, to open the person it belongs to.
   authorId?: string
@@ -39,6 +42,8 @@ export interface Post {
 }
 
 export interface Entry {
+  messageCount?: number
+  chatKind?: string
   activityId: number
   ref: string
   gone: boolean

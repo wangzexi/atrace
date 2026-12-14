@@ -17,6 +17,7 @@ import (
 )
 
 type webPost struct {
+	InReplyTo string   `json:"inReplyTo,omitempty"`
 	ID        string   `json:"id"`
 	Author    string   `json:"author"`
 	AuthorID  string   `json:"authorId,omitempty"`
@@ -29,29 +30,66 @@ type webPost struct {
 	Videos    []string `json:"videos"`
 }
 type webReply struct {
-	Author    string `json:"author"`
-	AuthorID  string `json:"authorId,omitempty"`
-	Published string `json:"published"`
-	Content   string `json:"content"`
+	Ref        string   `json:"ref,omitempty"`
+	Gone       bool     `json:"gone,omitempty"`
+	Public     bool     `json:"public,omitempty"`
+	ActivityID int64    `json:"activityId,omitempty"`
+	ReplyTo    string   `json:"replyTo,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	IsSelf     bool     `json:"isSelf,omitempty"`
+	Tools      []string `json:"tools,omitempty"`
+	Author     string   `json:"author"`
+	AuthorID   string   `json:"authorId,omitempty"`
+	Published  string   `json:"published"`
+	Content    string   `json:"content"`
 }
 type webEntry struct {
-	ActivityID int64      `json:"activityId"`
-	Ref        string     `json:"ref"`
-	Gone       bool       `json:"gone"`
-	Dropped    bool       `json:"dropped"`
-	Public     bool       `json:"public"`
-	Alias      string     `json:"alias"`
-	ID         string     `json:"id"`
-	Type       string     `json:"type"`
-	Actor      string     `json:"actor"`
-	ActorID    string     `json:"actorId,omitempty"`
-	URL        string     `json:"url"`
-	Published  string     `json:"published"`
-	Observed   string     `json:"observed"`
-	Post       *webPost   `json:"post"`
-	Quote      *webPost   `json:"quote"`
-	ReplyTo    *webPost   `json:"replyTo"`
-	Replies    []webReply `json:"replies"`
+	MessageCount int        `json:"messageCount,omitempty"`
+	ChatKind     string     `json:"chatKind,omitempty"`
+	ActivityID   int64      `json:"activityId"`
+	Ref          string     `json:"ref"`
+	Gone         bool       `json:"gone"`
+	Dropped      bool       `json:"dropped"`
+	Public       bool       `json:"public"`
+	Alias        string     `json:"alias"`
+	ID           string     `json:"id"`
+	Type         string     `json:"type"`
+	Actor        string     `json:"actor"`
+	ActorID      string     `json:"actorId,omitempty"`
+	URL          string     `json:"url"`
+	Published    string     `json:"published"`
+	Observed     string     `json:"observed"`
+	Post         *webPost   `json:"post"`
+	Quote        *webPost   `json:"quote"`
+	ReplyTo      *webPost   `json:"replyTo"`
+	Replies      []webReply `json:"replies"`
+}
+
+func webFeedPost(e *store.Entry, name, account string) *webPost {
+	p := &webPost{ID: e.Source + ":" + e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: webTime(e.TS)}
+	if e.Attrs != nil {
+		var a struct{ Name, URL, MediaType string }
+		_ = json.Unmarshal([]byte(*e.Attrs), &a)
+		p.Title = a.Name
+		if strings.HasPrefix(a.URL, "https://") || strings.HasPrefix(a.URL, "http://") {
+			p.URL = a.URL
+		}
+		p.Markdown = a.MediaType == "text/markdown"
+	}
+	return p
+}
+
+func webTools(t store.Entry) []string {
+	var attrs struct {
+		Tools []string `json:"tools"`
+	}
+	if t.Attrs != nil {
+		_ = json.Unmarshal([]byte(*t.Attrs), &attrs)
+	}
+	if attrs.Tools == nil {
+		return []string{}
+	}
+	return attrs.Tools
 }
 
 func webTime(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339) }
@@ -92,6 +130,7 @@ func publicEntry(p store.WebPublic) webEntry {
 }
 
 type SiteConfig struct {
+	File   string
 	Title  string
 	Footer string
 }
@@ -143,9 +182,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		http.SetCookie(w, &http.Cookie{Name: "atrace_v2_session", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		w.WriteHeader(204)
 	})
-	mux.HandleFunc("GET /api/site", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, map[string]any{"title": site.Title, "owner": owner(r), "footer": site.Footer})
-	})
+	registerWebSettings(mux, site, owner)
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
 		f, ok := w.(http.Flusher)
 		if !ok {
@@ -156,12 +193,23 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		w.Header().Set("Cache-Control", "no-cache")
 		fmt.Fprint(w, ": connected\n\n")
 		f.Flush()
+		version := st.Revision()
+		changes := time.NewTicker(2 * time.Second)
+		defer changes.Stop()
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()
 		for {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-changes.C:
+				if next := st.Revision(); next != version {
+					version = next
+					if owner(r) {
+						fmt.Fprint(w, "event: entries\ndata: {}\n\n")
+						f.Flush()
+					}
+				}
 			case <-t.C:
 				fmt.Fprint(w, ": keepalive\n\n")
 				f.Flush()
@@ -222,7 +270,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			}
 			person = pid
 			x.ActivityID = id
-			x.ID = e.NativeID
+			x.ID = e.Source + ":" + e.NativeID
 			x.Actor = name
 			x.ActorID = account
 			x.Published = webTime(e.TS)
@@ -230,13 +278,8 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			x.Gone = e.State == "gone"
 			x.Dropped = e.State == "undone"
 			x.Type = map[string]string{"post": "Create", "comment": "Create", "repost": "Announce", "like": "Like", "bookmark": "Add"}[e.Kind]
-			p := &webPost{ID: e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: x.Published}
-			if e.Attrs != nil {
-				var a map[string]any
-				_ = json.Unmarshal([]byte(*e.Attrs), &a)
-				p.Title, _ = a["name"].(string)
-				p.URL, _ = a["url"].(string)
-			}
+			p := webFeedPost(e, name, account)
+			x.URL = p.URL
 			for _, b := range item.Blobs {
 				if b.Kind == "image" {
 					p.Images = append(p.Images, "/files/"+b.SHA256)
@@ -246,13 +289,57 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				}
 			}
 			x.Post = p
-			if e.Kind == "comment" {
-				x.ReplyTo = &webPost{ID: value(e.RefNativeID), Content: item.TargetPreview}
+			if e.RefNativeID != nil {
+				target, err := st.WebTarget(ctx, e)
+				if err != nil {
+					return x, 0, err
+				}
+				var quote *webPost
+				if target != nil {
+					author, aid, _, _, err := st.WebActor(ctx, target.ActorID)
+					if err != nil {
+						return x, 0, err
+					}
+					quote = webFeedPost(target, author, aid)
+				}
+				if e.Kind == "comment" {
+					p.InReplyTo = *e.RefNativeID
+					x.ReplyTo = quote
+				} else {
+					x.Quote = quote
+					if quote != nil && x.URL == "" && (e.Kind == "like" || e.Kind == "bookmark") {
+						x.URL = quote.URL
+					}
+					if e.Text == "" && e.Kind != "post" {
+						x.Post = nil
+					}
+				}
 			}
-			if e.Kind == "repost" || e.Kind == "like" || e.Kind == "bookmark" {
-				x.Quote = &webPost{ID: value(e.RefNativeID), Content: item.TargetPreview}
-				if e.Text == "" {
-					x.Post = nil
+			if r.URL.Path == "/api/entry" && (e.Kind == "post" || e.Kind == "comment") {
+				comments, err := st.WebComments(ctx, e)
+				if err != nil {
+					return x, 0, err
+				}
+				names := map[string]string{}
+				for _, reply := range comments {
+					author, aid, self, _, err := st.WebActor(ctx, reply.ActorID)
+					if err != nil {
+						return x, 0, err
+					}
+					names[reply.NativeID] = author
+					v := webReply{Author: author, AuthorID: aid, Content: reply.Text, Published: webTime(reply.TS), Ref: webRef("entry", reply.ID), Gone: reply.State == "gone"}
+					if self {
+						pub, _, err := st.WebPublication(ctx, "entry", reply.ID)
+						if err != nil {
+							return x, 0, err
+						}
+						v.ActivityID = reply.ID
+						v.Public = pub != ""
+					}
+					x.Replies = append(x.Replies, v)
+				}
+				for i, reply := range comments {
+					x.Replies[i].ReplyTo = names[value(reply.RefNativeID)]
 				}
 			}
 		} else {
@@ -312,25 +399,20 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		if len(turns) == 0 {
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
-		title := c.Title
-		if title == "" {
-			title = c.Source
-		}
 		ref := fmt.Sprintf("d%d-%s", c.ID, strings.ReplaceAll(item.Day, "-", ""))
-		x := webEntry{Ref: ref, ID: ref, Type: "Chat", Actor: c.Source, Published: webTime(item.TS), Observed: webTime(item.TS), URL: fmt.Sprintf("/chats/%d", c.ID), Post: &webPost{ID: ref, Author: c.Source, Title: fmt.Sprintf("%s · %s (%d 条)", title, item.Day, len(turns)), Published: webTime(item.TS), URL: fmt.Sprintf("/chats/%d", c.ID)}}
 		count, preview, err := st.WebDaySummary(r.Context(), c.ID, item.Day)
 		if err != nil {
-			return x, err
+			return webEntry{}, err
 		}
-		x.Post.Title = fmt.Sprintf("%s · %s (%d 条)", title, item.Day, count)
-		x.Post.Content = preview
-
+		url := fmt.Sprintf("/chats/%d", c.ID)
+		x := webEntry{Ref: ref, ID: ref, Type: "Chat", ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(item.TS), Observed: webTime(item.TS), URL: url,
+			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: preview, Published: webTime(item.TS), URL: url}}
 		for _, t := range turns {
-			name, account, _, _, e := st.WebActor(r.Context(), t.ActorID)
+			name, account, self, _, e := st.WebActor(r.Context(), t.ActorID)
 			if e != nil {
 				return x, e
 			}
-			x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text})
+			x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text, IsSelf: self, Kind: t.Kind, Tools: webTools(t)})
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""
@@ -412,16 +494,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			var attrs struct {
-				Tools []string `json:"tools"`
-			}
-			if t.Attrs != nil {
-				_ = json.Unmarshal([]byte(*t.Attrs), &attrs)
-			}
-			if attrs.Tools == nil {
-				attrs.Tools = []string{}
-			}
-			out = append(out, map[string]any{"actorName": name, "isSelf": self, "ts": webTime(t.TS), "kind": t.Kind, "text": t.Text, "tools": attrs.Tools})
+			out = append(out, map[string]any{"actorName": name, "isSelf": self, "ts": webTime(t.TS), "kind": t.Kind, "text": t.Text, "tools": webTools(t)})
 		}
 		respond(w, map[string]any{"container": c, "turns": out, "hasMultipleBranches": len(all) > len(active)})
 	})
@@ -470,89 +543,27 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				return nil, e
 			}
 		}
-		var matches map[int64]bool
-		if q.Get("q") != "" && re == nil {
-			matches = map[int64]bool{}
-			found, err := st.Search(r.Context(), "admin", q.Get("q"), 1000)
-			if err != nil {
-				return nil, err
-			}
-			for _, f := range found {
-				matches[f.ID] = true
-			}
-		}
 		after := q.Get("after")
 		seenAfter := after == ""
 		typesFilter := q.Get("types")
 		visFilter := q.Get("visibility")
 		person, _ := strconv.ParseInt(q.Get("person"), 10, 64)
+		filter := store.WebFilter{Types: typesFilter, Query: q.Get("q"), Regex: re, Person: person, Visibility: visFilter}
 		out := []webEntry{}
 		for offset := 0; ; offset += 50 {
-			chunk, err := st.WebTimeline(r.Context(), 50, offset, strings.Contains(","+typesFilter+",", ",Chat,"))
+			chunk, err := st.WebTimeline(r.Context(), 50, offset, filter)
 			if err != nil {
 				return nil, err
 			}
 			for _, item := range chunk {
-				if !owner(r) {
-					continue
-				}
-				if person == 0 && item.Entry != nil && !item.IsSelf {
-					continue
-				}
-				if typesFilter != "" && item.Entry != nil {
-					k := map[string]string{"post": "Create", "comment": "Reply", "repost": "Announce", "like": "Like", "bookmark": "Add"}[item.Entry.Kind]
-					if k == "" || !strings.Contains(","+typesFilter+",", ","+k+",") {
-						continue
-					}
-				}
-				if item.Container != nil && !strings.Contains(","+typesFilter+",", ",Chat,") {
-					continue
-				}
-				if q.Get("q") != "" && re == nil && item.Entry != nil && !matches[item.Entry.ID] {
-					continue
-				}
 				var x webEntry
-				var p int64
-				var err error
 				if item.Type == "slice" {
 					x, err = buildSlice(r, item, false)
 				} else {
-					x, p, err = build(r, item)
+					x, _, err = build(r, item)
 				}
 				if err != nil {
 					return nil, err
-				}
-				if person > 0 && p != person {
-					continue
-				}
-				if visFilter == "public" && !x.Public || visFilter == "private" && x.Public {
-					continue
-				}
-				if q.Get("q") != "" {
-					text := ""
-					if x.Post != nil {
-						text = x.Post.Title + " " + x.Post.Content
-					}
-					for _, t := range x.Replies {
-						text += " " + t.Content
-					}
-					matched := false
-					if re != nil {
-						matched = re.MatchString(text)
-					} else if item.Entry != nil {
-						matched = matches[item.Entry.ID]
-					} else {
-						turns, _ := st.WebDayEntries(r.Context(), item.Container.ID, item.Day, -1)
-						for _, t := range turns {
-							if matches[t.ID] {
-								matched = true
-							}
-						}
-						matched = matched || strings.Contains(strings.ToLower(text), strings.ToLower(q.Get("q")))
-					}
-					if !matched {
-						continue
-					}
 				}
 				if !seenAfter {
 					if x.Ref == after {
@@ -676,25 +687,20 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			respond(w, x)
 			return
 		}
-		for off := 0; ; off += 500 {
-			items, err := st.BrowserTimeline(r.Context(), "admin", 500, off, "", "")
+		if id > 0 {
+			items, err := st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			for _, item := range items {
-				if typ == "entry" && item.Entry != nil && item.Entry.ID == id || typ == "container" && item.Container != nil && item.Container.ID == id {
-					x, _, err := build(r, item)
-					if err != nil {
-						http.Error(w, err.Error(), 500)
-						return
-					}
-					respond(w, x)
+			if len(items) > 0 {
+				x, _, err := build(r, items[0])
+				if err != nil {
+					http.Error(w, err.Error(), 500)
 					return
 				}
-			}
-			if len(items) < 500 {
-				break
+				respond(w, x)
+				return
 			}
 		}
 		http.NotFound(w, r)
@@ -777,7 +783,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		case strings.HasPrefix(path, "/admin/entry/") && r.Method == "PATCH":
 			ref := strings.TrimPrefix(path, "/admin/entry/")
 			typ, id, e := st.WebResolve(ctx, ref)
-			if e != nil && len(ref) >= 3 {
+			if e != nil && len(ref) >= 2 {
 				id, e = strconv.ParseInt(ref[1:], 10, 64)
 				if ref[0] == 'e' {
 					typ = "entry"
@@ -801,15 +807,12 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				return
 			}
 			pub, alias, e := st.WebPublication(ctx, typ, id)
-			if e == nil && req.Hidden != nil && *req.Hidden {
-				if typ == "entry" {
-					e = st.DeleteEntry(ctx, id)
-				} else {
-					e = st.DeleteContainer(ctx, id)
+			if e == nil && req.Hidden != nil {
+				if typ != "entry" || req.Public != nil || req.Alias != nil {
+					http.Error(w, "invalid hide operation", 400)
+					return
 				}
-			}
-			if e == nil && req.Hidden != nil && !*req.Hidden {
-				e = fmt.Errorf("deleted content cannot be restored")
+				e = st.WebSetHidden(ctx, id, *req.Hidden)
 			}
 			if e == nil && req.Public != nil {
 				if *req.Public && pub == "" {
@@ -846,7 +849,11 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		http.NotFound(w, r)
 	})
+	markdown := registerWebMarkdown(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if markdown(w, r) {
+			return
+		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.NotFound(w, r)
 			return

@@ -97,7 +97,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if *publicOut != "" {
 			mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir(*publicOut))))
 		}
-		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth, api.SiteConfig{Title: *siteTitle, Footer: *siteFooter})
+		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
 		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)
