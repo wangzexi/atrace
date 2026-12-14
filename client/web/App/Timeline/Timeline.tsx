@@ -274,7 +274,6 @@ export default function Timeline({
               <ActivityCard
                 key={detail.ref}
                 entry={detail}
-                onNavigate={navigate}
                 detail
                 onImage={(images, index) => setViewing({ images, index })}
                 onDelete={remove}

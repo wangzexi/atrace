@@ -1,10 +1,19 @@
-import { Transcript, peerLabel } from './ChatRenderer'
-import { useEffect, useState } from 'react'
+import { Transcript, peerLabel, dayTarget } from './ChatRenderer'
+import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import PageHeader from '../PageHeader'
 import { readConversation, setPublic, type ConversationDetail } from '../api'
 
-export default function Chats({ path, onBack }: { path: string; onBack: () => void }) {
-  const id = Number(/^\/chats\/(\d+)/.exec(path)?.[1] ?? 0)
+export default function Chats({
+  id,
+  targetDay,
+  onBack,
+}: {
+  id: number
+  targetDay?: string
+  onBack: () => void
+}) {
+  const section = useRef<HTMLElement>(null)
+  const located = useRef(false)
   const [detail, setDetail] = useState<ConversationDetail | null>(null)
   const [branches, setBranches] = useState(false)
   const [error, setError] = useState('')
@@ -14,10 +23,19 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
     let current = true
     void readConversation(id, branches)
       .then((data) => {
-        if (current) {
-          setDetail(data)
-          setError('')
+        if (!current) return
+        if (
+          !located.current &&
+          targetDay &&
+          !branches &&
+          data.hasMultipleBranches &&
+          !dayTarget(data.turns, targetDay)
+        ) {
+          setBranches(true)
+          return
         }
+        setDetail(data)
+        setError('')
       })
       .catch(() => {
         if (current) setError('加载失败，请重试。')
@@ -25,7 +43,20 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
     return () => {
       current = false
     }
-  }, [id, branches])
+  }, [id, branches, targetDay])
+  const target = detail && dayTarget(detail.turns, targetDay)
+  useLayoutEffect(() => {
+    if (!target || located.current) return
+    const node = section.current?.querySelector<HTMLElement>('[data-chat-target]')
+    if (!node) return
+    located.current = true
+    const header = section.current?.previousElementSibling?.getBoundingClientRect().height ?? 56
+    const top = node.getBoundingClientRect().top
+    if (top < header || top > window.innerHeight * 0.4) {
+      window.scrollTo(0, Math.max(0, window.scrollY + top - header - 24))
+    }
+    node.classList.add('chat-arrival')
+  }, [target])
   async function togglePublic() {
     if (!detail || busy) return
     if (
@@ -55,7 +86,7 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
   return (
     <>
       <PageHeader title={title} subpage onBack={onBack} />
-      <section className="chats" aria-label="对话">
+      <section ref={section} className="chats" aria-label="对话">
         {detail && (
           <>
             {detail.container.cwd && (
@@ -94,7 +125,12 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
                 </a>
               )}
             </div>
-            <Transcript showDate turns={detail.turns} ai={detail.container.kind === 'ai'} />
+            <Transcript
+              showDate
+              target={target ?? undefined}
+              turns={detail.turns}
+              ai={detail.container.kind === 'ai'}
+            />
           </>
         )}
         {id > 0 && !detail && !error && <p className="feed-status">加载中…</p>}

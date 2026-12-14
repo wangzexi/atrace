@@ -1860,8 +1860,7 @@ a.entry-quote:hover {
   margin: 16px 0;
 }
 .chat-heading,
-.chat-byline,
-.chat-link {
+.chat-byline {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1913,8 +1912,7 @@ a.entry-quote:hover {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.chat-count,
-.chat-link {
+.chat-count {
   color: var(--accent);
   font-size: 13px;
   width: fit-content;
@@ -1922,12 +1920,7 @@ a.entry-quote:hover {
 .chat-count {
   margin-left: 42px;
 }
-.chat-link {
-  gap: 3px;
-  margin-top: 8px;
-}
-.chat-count:hover,
-.chat-link:hover {
+.chat-count:hover {
   text-decoration: underline;
 }
 .chat-turns {
@@ -2057,5 +2050,29 @@ a.entry-quote:hover {
   .chat-card[data-ai='true'] .chat-preview > [data-self='true'],
   .chat-turn[data-ai='true'][data-self='true'] > :is(.chat-plain, .chat-long) {
     background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  }
+}
+
+.chat-arrival {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 12px;
+  animation: chat-arrival 2.4s ease-out;
+}
+@keyframes chat-arrival {
+  0%,
+  32% {
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+    box-shadow: -3px 0 var(--accent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: -3px 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-arrival {
+    animation-timing-function: step-end;
+    animation-duration: 1.5s;
   }
 }

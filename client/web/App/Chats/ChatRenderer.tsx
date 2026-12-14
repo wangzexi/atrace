@@ -1,6 +1,6 @@
 import { formatWhen } from '../Timeline/ActivityCard/time'
 import { memo } from 'react'
-import { ArrowUpRight, MessagesCircle } from 'lucide-react'
+import { MessagesCircle } from 'lucide-react'
 import type { ConversationDetail, Entry } from '../api'
 import { renderChatMarkdown } from '../Timeline/ActivityCard/Content/markdown'
 
@@ -46,6 +46,17 @@ function excerpt(text: string) {
     .trim()
 }
 
+// The day in a timeline ref follows the archive's UTC+8 boundary, even when the viewer travels.
+export function archiveDay(ts: string) {
+  return new Date(Date.parse(ts) + 8 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')
+}
+
+export function dayTarget(turns: Turn[], day?: string) {
+  if (!day) return undefined
+  const matching = turns.filter((t) => archiveDay(t.ts) === day)
+  return matching.find((t) => t.kind !== 'event' && !context(t) && t.text.trim()) ?? matching[0]
+}
+
 type Group = { type: 'context' | 'events' | 'message'; items: Turn[] }
 function groupTurns(turns: Turn[]) {
   const groups: Group[] = []
@@ -55,6 +66,7 @@ function groupTurns(turns: Turn[]) {
     if (
       type !== 'message' &&
       prev?.type === type &&
+      archiveDay(prev.items[0].ts) === archiveDay(t.ts) &&
       date.format(new Date(prev.items[0].ts)) === date.format(new Date(t.ts))
     )
       prev.items.push(t)
@@ -108,10 +120,12 @@ export function Transcript({
   turns,
   ai,
   showDate = false,
+  target,
 }: {
   turns: Turn[]
   ai: boolean
   showDate?: boolean
+  target?: Turn
 }) {
   let day = ''
   return (
@@ -123,7 +137,7 @@ export function Transcript({
         day = next
         const tools = items.flatMap((item) => item.tools)
         return (
-          <div key={i}>
+          <div key={i} data-chat-target={target === t || undefined}>
             {divider && <div className="chat-day">{day}</div>}
             {type === 'message' ? (
               <Message turn={t} ai={ai} />
@@ -152,17 +166,7 @@ export function Transcript({
   )
 }
 
-export function ChatCard({
-  entry,
-  detail,
-  onOpen,
-  onNavigate,
-}: {
-  entry: Entry
-  detail?: boolean
-  onOpen?: (entry: Entry) => void
-  onNavigate?: (to: string) => void
-}) {
+export function ChatCard({ entry, onOpen }: { entry: Entry; onOpen?: (entry: Entry) => void }) {
   const turns = (entry.replies ?? []).map((t) => ({
     actorName: t.author,
     isSelf: !!t.isSelf,
@@ -179,7 +183,7 @@ export function ChatCard({
   const label = peerLabel(entry.actor, entry.chatKind, entry.chatPeer)
   return (
     <article
-      className={detail ? 'entry entry--detail chat-card' : 'entry entry--link chat-card'}
+      className="entry entry--link chat-card"
       data-ai={entry.chatKind === 'ai'}
       id={entry.id}
       data-ref={entry.ref}
@@ -204,61 +208,42 @@ export function ChatCard({
         {title && title !== entry.actor && title !== label && (
           <div className="chat-title">{title}</div>
         )}
-        {detail ? (
-          <>
-            <a
-              className="chat-link"
-              href={entry.url}
-              onClick={(e) => {
-                if (!onNavigate || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                e.preventDefault()
-                onNavigate(e.currentTarget.pathname)
-              }}
-            >
-              查看完整对话 <ArrowUpRight size={14} />
-            </a>
-            <Transcript turns={turns} ai={entry.chatKind === 'ai'} />
-          </>
-        ) : (
-          <>
-            <div className="chat-preview">
-              {first ? (
-                <>
-                  {[first, answer].map(
-                    (t, index) =>
-                      t && (
-                        <div
-                          key={index}
-                          data-self={t.isSelf}
-                          aria-label={entry.chatKind === 'ai' ? speaker(t) : undefined}
-                        >
-                          {entry.chatKind !== 'ai' && <span>{speaker(t)}</span>}
-                          <div>{excerpt(t.text)}</div>
-                        </div>
-                      ),
-                  )}
-                </>
-              ) : (
-                <div>
-                  {entry.post?.content && !entry.post.content.startsWith('<environment_context>')
-                    ? excerpt(entry.post.content).slice(0, 130)
-                    : '查看运行记录'}
-                </div>
+        <div className="chat-preview">
+          {first ? (
+            <>
+              {[first, answer].map(
+                (t, index) =>
+                  t && (
+                    <div
+                      key={index}
+                      data-self={t.isSelf}
+                      aria-label={entry.chatKind === 'ai' ? speaker(t) : undefined}
+                    >
+                      {entry.chatKind !== 'ai' && <span>{speaker(t)}</span>}
+                      <div>{excerpt(t.text)}</div>
+                    </div>
+                  ),
               )}
+            </>
+          ) : (
+            <div>
+              {entry.post?.content && !entry.post.content.startsWith('<environment_context>')
+                ? excerpt(entry.post.content).slice(0, 130)
+                : '查看运行记录'}
             </div>
-            <a
-              className="chat-count"
-              href={'/' + entry.ref}
-              onClick={(e) => {
-                if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                e.preventDefault()
-                onOpen(entry)
-              }}
-            >
-              {entry.messageCount ? `${entry.messageCount} 条消息` : '查看当天记录'} ›
-            </a>
-          </>
-        )}
+          )}
+        </div>
+        <a
+          className="chat-count"
+          href={'/' + entry.ref}
+          onClick={(e) => {
+            if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            onOpen(entry)
+          }}
+        >
+          {entry.messageCount ? `${entry.messageCount} 条消息` : '查看当天记录'} ›
+        </a>
       </div>
     </article>
   )

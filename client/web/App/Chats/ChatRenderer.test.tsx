@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { ChatCard, Transcript } from './ChatRenderer'
+import { ChatCard, Transcript, dayTarget } from './ChatRenderer'
 
 const ts = '2026-12-14T16:08:00Z'
 const entry: Entry = {
@@ -41,7 +41,22 @@ const entry: Entry = {
     },
   ],
 }
+const turns = (entry.replies ?? []).map((t) => ({
+  actorName: t.author,
+  isSelf: !!t.isSelf,
+  ts: t.published,
+  text: t.content,
+  kind: t.kind ?? 'message',
+  tools: t.tools ?? [],
+}))
 describe('conversation rendering', () => {
+  it('locates the first readable turn at the archive day boundary', () => {
+    const earlier = { ...turns[1], ts: '2026-12-14T15:59:59Z' }
+    expect(dayTarget([earlier, ...turns], '20261215')).toBe(turns[1])
+    expect(dayTarget([earlier, ...turns], '20261214')).toBe(earlier)
+    expect(dayTarget([turns[2]], '20261215')).toBe(turns[2])
+    expect(dayTarget(turns, '20261213')).toBeUndefined()
+  })
   it('previews the exchange without environment records or tools', () => {
     const html = renderToStaticMarkup(<ChatCard entry={entry} />)
     expect(html).toContain('看看这个网页')
@@ -63,7 +78,7 @@ describe('conversation rendering', () => {
     expect(html).not.toContain('lab-01')
   })
   it('keeps context and grouped tools collapsed, and renders safe Markdown for AI replies', () => {
-    const html = renderToStaticMarkup(<ChatCard entry={entry} detail />)
+    const html = renderToStaticMarkup(<Transcript turns={turns} ai />)
     expect(html).toContain('secret cwd')
     expect(html).toContain('2 次工具调用')
     expect(html.match(/<details/g)).toHaveLength(2)
@@ -71,11 +86,13 @@ describe('conversation rendering', () => {
     expect(html).toContain('<strong>已检查</strong>')
     expect(html).not.toContain('<script>')
     expect(html).not.toContain('<img')
-    expect(html).toContain('查看完整对话')
+    expect(html).not.toContain('查看完整对话')
   })
   it('uses accessible roles without visible AI speaker prefixes in previews and details', () => {
     for (const detail of [false, true]) {
-      const html = renderToStaticMarkup(<ChatCard entry={entry} detail={detail} />)
+      const html = renderToStaticMarkup(
+        detail ? <Transcript turns={turns} ai /> : <ChatCard entry={entry} />,
+      )
       expect(html).toContain('aria-label="我"')
       expect(html).toContain('aria-label="助手"')
       expect(html).not.toMatch(/>(我|助手)</)

@@ -21,7 +21,6 @@ export interface Actions {
   // Opens the timeline of the person behind a name; only the owner is given the accounts that make this possible.
   onPerson?: (account: string, name: string) => void
   // detail shows the whole post on its own page; in the list a click opens it.
-  onNavigate?: (path: string) => void
   detail?: boolean
   onOpen?: (entry: EntryData) => void
 }
@@ -37,10 +36,9 @@ export default function ActivityCard({
   onPerson,
   detail,
   onOpen,
-  onNavigate,
 }: { entry: EntryData } & Actions) {
   if (entry.type === 'Chat') {
-    return <ChatCard entry={entry} detail={detail} onOpen={onOpen} onNavigate={onNavigate} />
+    return <ChatCard entry={entry} onOpen={onOpen} />
   }
   const canManage = entry.activityId > 0
   const visibilityAction = entry.public ? '已公开' : '未公开'

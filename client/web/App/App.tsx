@@ -22,7 +22,9 @@ export default function App() {
   const titleClicks = useRef({ count: 0, at: 0 })
   const onLogin = path === '/login'
   const onSettings = path.startsWith('/settings/')
-  const onChats = /^\/chats\/\d+\/?$/.test(path)
+  const slice = /^\/d([1-9]\d*)-(\d{8})$/.exec(path)
+  const chatId = Number(slice?.[1] ?? /^\/chats\/(\d+)\/?$/.exec(path)?.[1])
+  const onChats = chatId > 0
   const active = !onLogin && !onSettings && !onChats
   const postId = active ? (POST_PATH.exec(path)?.[1] ?? null) : null
   const navigate = useCallback((to: string, replace = false) => {
@@ -81,8 +83,13 @@ export default function App() {
     const link = document.querySelector<HTMLLinkElement>(
       'link[rel="alternate"][type="text/markdown"]',
     )
-    if (link) link.href = active && postId ? `/${postId}.md` : '/index.md'
-  }, [active, postId])
+    if (link)
+      link.href = onChats
+        ? `/c${String(chatId).padStart(2, '0')}.md`
+        : active && postId
+          ? `/${postId}.md`
+          : '/index.md'
+  }, [active, postId, onChats, chatId])
   useEffect(() => {
     const pop = () => setPath(location.pathname)
     addEventListener('popstate', pop)
@@ -114,7 +121,7 @@ export default function App() {
               </PageHeader>
             )}
             {onChats ? (
-              <Chats key={path} path={path} onBack={back} />
+              <Chats key={path} id={chatId} targetDay={slice?.[2]} onBack={back} />
             ) : onLogin ? (
               <Login
                 onSuccess={() => {
