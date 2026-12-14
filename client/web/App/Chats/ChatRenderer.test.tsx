@@ -10,6 +10,8 @@ const entry: Entry = {
   type: 'Chat',
   actor: 'codex-mini-eu',
   chatKind: 'ai',
+  chatSelf: 'Zexi',
+  chatPeer: 'Assistant',
   messageCount: 2,
   published: ts,
   observed: ts,
@@ -45,9 +47,20 @@ describe('conversation rendering', () => {
     expect(html).toContain('看看这个网页')
     expect(html).toContain('已检查')
     expect(html).toContain('2 条消息')
-    expect(html).toContain('2026年12月15日')
+    expect(html).toMatch(
+      /<strong>Zexi<\/strong>.*<svg.*<strong>Codex<\/strong>.*<time class="entry-when"/,
+    )
+    expect(html).not.toContain('mini-eu')
     expect(html).not.toContain('secret cwd')
     expect(html).not.toContain('exec')
+  })
+  it('prefers reported participant names over the source identifier', () => {
+    const html = renderToStaticMarkup(
+      <ChatCard entry={{ ...entry, chatSelf: 'Alex', chatPeer: 'Nova', actor: 'lab-01' }} />,
+    )
+    expect(html).toContain('<strong>Alex</strong>')
+    expect(html).toContain('<strong>Nova</strong>')
+    expect(html).not.toContain('lab-01')
   })
   it('keeps context and grouped tools collapsed, and renders safe Markdown for AI replies', () => {
     const html = renderToStaticMarkup(<ChatCard entry={entry} detail />)

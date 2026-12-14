@@ -251,9 +251,17 @@ func parse(path, source string, pi bool) ([]store.PutRecord, error) {
 		return nil, nil
 	}
 	meta, _ := json.Marshal(map[string]string{"cwd": cwd})
+	selfName := strings.TrimSpace(os.Getenv("ATRACE_SELF_NAME"))
+	if selfName == "" {
+		selfName = "Me"
+	}
+	assistantName := "Codex"
+	if pi {
+		assistantName = "Pi"
+	}
 	header := []store.PutRecord{
-		{Type: "account", Source: source, NativeID: "user", Name: "Me", IsSelf: true},
-		{Type: "account", Source: source, NativeID: "assistant", Name: "Assistant"},
+		{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true},
+		{Type: "account", Source: source, NativeID: "assistant", Name: assistantName},
 		{Type: "container", Source: source, NativeID: id, Kind: "ai", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created},
 	}
 	return append(header, entries...), nil

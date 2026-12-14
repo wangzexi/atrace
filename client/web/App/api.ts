@@ -44,6 +44,8 @@ export interface Post {
 export interface Entry {
   messageCount?: number
   chatKind?: string
+  chatSelf?: string
+  chatPeer?: string
   activityId: number
   ref: string
   gone: boolean

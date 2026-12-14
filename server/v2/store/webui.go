@@ -361,3 +361,21 @@ func (s *Store) WebComments(ctx context.Context, parent *Entry) ([]Entry, error)
 	}
 	return replies, rows.Err()
 }
+
+// WebChatNames looks across the conversation because one day can contain only one side.
+func (s *Store) WebChatNames(ctx context.Context, id int64) (string, string, error) {
+	var self, peer string
+	err := s.reader.QueryRowContext(ctx, `
+ WITH participants AS (
+  SELECT a.is_self, COALESCE(NULLIF(p.name,''),NULLIF(a.name,''),a.native_id) AS name
+  FROM account a LEFT JOIN person p ON p.id=a.person_id
+  WHERE a.id IN (SELECT DISTINCT actor_id FROM entry WHERE container_id=? AND kind='message' AND state<>'deleted')
+ )
+ SELECT COALESCE(
+   MAX(CASE WHEN is_self=1 AND name NOT IN ('Me','user') THEN name END),
+   (SELECT CASE WHEN count(DISTINCT p.id)=1 THEN max(p.name) END FROM account a JOIN person p ON p.id=a.person_id WHERE a.is_self=1),
+   '我'),
+   COALESCE(CASE WHEN count(DISTINCT CASE WHEN is_self=0 THEN name END)=1 THEN MAX(CASE WHEN is_self=0 THEN name END) END,'')
+ FROM participants`, id).Scan(&self, &peer)
+	return self, peer, err
+}

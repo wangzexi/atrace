@@ -45,6 +45,7 @@ Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**�
   - 外部身份由 `(source, native_id)` 唯一索引表达，平台改名、特殊字符与特殊协议均不触动主键与外键。
 - **核心只认 `source`，不感知物理设备**：
   - 本机独占源由数据源自行命名区分（如 `pi-air`、`pi-mini-eu`、`codex-air`）；
+  - 对话双方的显示名由数据源通过 `account.name` 上报，自己的账号标记 `is_self=true`。Codex 和 Pi 数据源支持用环境变量 `ATRACE_SELF_NAME` 设置本人显示名，另一方分别上报 Codex 和 Pi。旧记录缺少本人姓名时，网页优先使用归档中唯一的本人资料。
   - 云端/多端共享源共用同一个 `source` 名（如 `wechat`、`x`、`weibo`、`gmail-work`），多台设备挂在同一 `source` 下自动按 `(source, native_id)` 去重合并，任意在线实例均可响应 `refresh`。
 - **`native_id` 作用域**：必须在所属 `source` 内全局唯一；仅在会话内唯一的平台（如 Pi、Telegram）拼入容器 ID（`<session>/<msg_id>`，`ref_native_id` 与 `head_native_id` 使用相同格式）；无原生 ID 的动作（点赞、收藏、纯转发、表情回应）统一合成 `<kind>:<actor_native_id>:<target_native_id>`。极少数“既回复又引用”的条目，额外引用目标放 `attrs.quote_native_id`。
 - **社交平台容器约定**：公开社交平台（微博、X、小红书）每个 `source` 使用 1 个广场容器（`kind = 'feed', native_id = 'public'`）。

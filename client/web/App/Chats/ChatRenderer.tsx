@@ -1,3 +1,4 @@
+import { formatWhen } from '../Timeline/ActivityCard/time'
 import { memo } from 'react'
 import { ArrowUpRight, MessagesSquare } from 'lucide-react'
 import type { ConversationDetail, Entry } from '../api'
@@ -5,22 +6,22 @@ import { renderChatMarkdown } from '../Timeline/ActivityCard/Content/markdown'
 
 type Turn = ConversationDetail['turns'][number]
 const date = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
   year: 'numeric',
   month: 'long',
   day: 'numeric',
 })
 const clock = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 })
-export function sourceLabel(source: string) {
-  return source
-    .replace(/^codex(?=-|$)/i, 'Codex')
-    .replace(/^pi(?=-|$)/i, 'Pi')
-    .replace(/^(Codex|Pi)-/, '$1 · ')
+export function peerLabel(source: string, kind?: string, peer?: string) {
+  if (peer && peer !== source && !/^assistant$/i.test(peer)) return peer
+  if (kind !== 'ai') return '对话'
+  // Legacy imports used a generic Assistant account. Never display the device suffix.
+  if (/^codex(?:-|$)/i.test(source)) return 'Codex'
+  if (/^pi(?:-|$)/i.test(source)) return 'Pi'
+  return 'AI'
 }
 
 function speaker(turn: Turn) {
@@ -174,9 +175,8 @@ export function ChatCard({
   const first = messages.find((t) => t.isSelf) ?? messages[0]
   const answer =
     first && messages.slice(messages.indexOf(first) + 1).find((t) => t.isSelf !== first.isSelf)
-  const at = new Date(entry.published)
   const title = entry.post?.title
-  const label = sourceLabel(entry.actor)
+  const label = peerLabel(entry.actor, entry.chatKind, entry.chatPeer)
   return (
     <article
       className={detail ? 'entry entry--detail chat-card' : 'entry entry--link chat-card'}
@@ -193,14 +193,17 @@ export function ChatCard({
       }}
     >
       <div className="entry-rest">
-        <div className="chat-heading">
-          <MessagesSquare size={16} aria-hidden="true" />
+        <div className="entry-head chat-heading">
+          <strong>{entry.chatSelf || '我'}</strong>
+          <MessagesSquare size={16} aria-label="对话" role="img" />
           <strong>{label}</strong>
-          <time dateTime={entry.published}>
-            {date.format(at)} {clock.format(at)}
+          <time className="entry-when" dateTime={entry.published}>
+            {formatWhen(entry.published)}
           </time>
         </div>
-        {title && title !== entry.actor && <div className="chat-title">{title}</div>}
+        {title && title !== entry.actor && title !== label && (
+          <div className="chat-title">{title}</div>
+        )}
         {detail ? (
           <>
             <a

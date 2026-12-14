@@ -44,6 +44,8 @@ type webReply struct {
 	Content    string   `json:"content"`
 }
 type webEntry struct {
+	ChatSelf     string     `json:"chatSelf,omitempty"`
+	ChatPeer     string     `json:"chatPeer,omitempty"`
 	MessageCount int        `json:"messageCount,omitempty"`
 	ChatKind     string     `json:"chatKind,omitempty"`
 	ActivityID   int64      `json:"activityId"`
@@ -407,6 +409,13 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		url := fmt.Sprintf("/chats/%d", c.ID)
 		x := webEntry{Ref: ref, ID: ref, Type: "Chat", ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(item.TS), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: preview, Published: webTime(item.TS), URL: url}}
+		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
+		if err != nil {
+			return x, err
+		}
+		if c.Kind == "group" || c.Kind == "topic" {
+			x.ChatPeer = c.Title
+		}
 		for _, t := range turns {
 			name, account, self, _, e := st.WebActor(r.Context(), t.ActorID)
 			if e != nil {

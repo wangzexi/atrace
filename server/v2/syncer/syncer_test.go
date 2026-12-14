@@ -21,6 +21,7 @@ func (h handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return w.Result(), nil
 }
 func TestSessions(t *testing.T) {
+	t.Setenv("ATRACE_SELF_NAME", "Alex")
 	ctx := context.Background()
 	d := t.TempDir()
 	s, e := store.Open(filepath.Join(d, "a.db"), filepath.Join(d, "blobs"))
@@ -50,6 +51,9 @@ func TestSessions(t *testing.T) {
 	cs, e := s.ListContainers(ctx, "admin", "ai", 10)
 	if e != nil || len(cs) != 1 {
 		t.Fatalf("%v %v", cs, e)
+	}
+	if self, peer, err := s.WebChatNames(ctx, cs[0].ID); err != nil || self != "Alex" || peer != "Pi" {
+		t.Fatalf("participant names: %q, %q, %v", self, peer, err)
 	}
 	all, e := s.ReadContainerEntries(ctx, "admin", cs[0].ID, true)
 	if e != nil || len(all) != 4 {

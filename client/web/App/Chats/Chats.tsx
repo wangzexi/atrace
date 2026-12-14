@@ -1,4 +1,4 @@
-import { Transcript, sourceLabel } from './ChatRenderer'
+import { Transcript, peerLabel } from './ChatRenderer'
 import { useEffect, useState } from 'react'
 import PageHeader from '../PageHeader'
 import { readConversation, setPublic, type ConversationDetail } from '../api'
@@ -46,13 +46,15 @@ export default function Chats({ path, onBack }: { path: string; onBack: () => vo
       setBusy(false)
     }
   }
+  const container = detail?.container
+  const peer = detail?.turns.find((t) => !t.isSelf && t.kind === 'message')?.actorName
+  const title =
+    container?.title && container.title !== container.source
+      ? container.title
+      : peerLabel(container?.source ?? '', container?.kind, peer)
   return (
     <>
-      <PageHeader
-        title={detail?.container.title || sourceLabel(detail?.container.source || '对话')}
-        subpage
-        onBack={onBack}
-      />
+      <PageHeader title={title} subpage onBack={onBack} />
       <section className="chats" aria-label="对话">
         {detail && (
           <>

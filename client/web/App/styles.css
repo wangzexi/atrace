@@ -1871,7 +1871,6 @@ a.entry-quote:hover {
   overflow-wrap: anywhere;
 }
 .chat-heading svg,
-.chat-heading time,
 .chat-byline time,
 .chat-context,
 .chat-day {
@@ -1879,7 +1878,7 @@ a.entry-quote:hover {
   font-size: 13px;
 }
 .chat-heading time {
-  margin-left: auto;
+  white-space: nowrap;
 }
 .chat-title {
   margin-top: 10px;
@@ -2015,9 +2014,6 @@ a.entry-quote:hover {
   overflow-x: auto;
 }
 @media (max-width: 480px) {
-  .chat-heading time {
-    font-size: 12px;
-  }
   .chat-heading {
     gap: 5px;
   }
