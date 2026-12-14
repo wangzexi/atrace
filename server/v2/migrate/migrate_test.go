@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"fmt"
 	"github.com/wangzexi/atrace/server/v2/store"
 	_ "modernc.org/sqlite"
 	"os"
@@ -26,7 +27,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	if _, e = db.Exec(string(schema)); e != nil {
 		t.Fatal(e)
 	}
-	sqls := []string{`INSERT INTO person VALUES(1,'Owner'); INSERT INTO site(id,owner) VALUES(1,1); INSERT INTO person_account VALUES('x:user:alice',1)`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to,published_at) VALUES('x:post:one','{"type":"Note","content":"first"}','a','x:user:alice','2026-01-01T00:00:00Z'),('x:post:one','{"type":"Note","content":"second","attachment":[{"url":"https://example.test/a"}]}','b','x:user:alice','2026-01-02T00:00:00Z')`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to) VALUES('x:post:gone','{"type":"Note","content":"gone text"}','c','x:user:alice'),('x:post:hidden','{"type":"Note","content":"hidden secret"}','d','x:user:alice')`, `INSERT INTO object_gone VALUES('x:post:gone','2026-01-03T00:00:00Z')`, `INSERT INTO archive_attachment VALUES('x:post:one','draft.txt','private draft')`, `INSERT INTO media VALUES('https://example.test/a','sha256:abc','image/png')`, `INSERT INTO activity(type,kind,actor,object,published_at,document) VALUES('Create','Create','x:user:alice','x:post:one','2026-01-01T00:00:00Z','{}')`, `INSERT INTO activity(type,kind,actor,object,document) VALUES('Like','Like','x:user:alice','x:post:gone','{}'),('Undo','Like','x:user:alice','x:post:gone','{}'),('Like','Like','x:user:alice','x:post:one','{}'),('Create','Create','x:user:alice','x:post:hidden','{}')`, `INSERT INTO activity_dropped VALUES(4,'2026-01-04T00:00:00Z'); INSERT INTO activity_hidden VALUES(5,'2026-01-04T00:00:00Z')`, `INSERT INTO activity_public VALUES(1,'2026-01-03T00:00:00Z'); INSERT INTO activity_alias VALUES(1,'hello')`}
+	sqls := []string{`INSERT INTO person VALUES(1,'Owner'); INSERT INTO site(id,owner) VALUES(1,1); INSERT INTO person_account VALUES('x:user:alice',1)`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to,published_at) VALUES('x:post:one','{"type":"Note","content":"first"}','a','x:user:alice','2026-01-01T00:00:00Z'),('x:post:one','{"type":"Note","content":"second","attachment":[{"url":"https://example.test/a"}]}','b','x:user:alice','2026-01-02T00:00:00Z')`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to) VALUES('x:post:gone','{"type":"Note","content":"gone text"}','c','x:user:alice'),('x:post:hidden','{"type":"Note","content":"hidden secret"}','d','x:user:alice')`, `INSERT INTO object_version(object_id,document,content_hash) VALUES('x:user:alice','{"type":"Person","name":"Alice"}','person1'),('x:user:bob','{"type":"Person","preferredUsername":"bob"}','person2'),('x:collection:home','{"type":"Collection","name":"Home"}','collection'),('x:post:article','{"type":"Article","name":"A title","content":"An article"}','article')`, `INSERT INTO object_gone VALUES('x:post:gone','2026-01-03T00:00:00Z')`, `INSERT INTO archive_attachment VALUES('x:post:one','draft.txt','private draft')`, `INSERT INTO media VALUES('https://example.test/a','sha256:abc','image/png')`, `INSERT INTO activity(type,kind,actor,object,published_at,document) VALUES('Create','Create','x:user:alice','x:post:one','2026-01-01T00:00:00Z','{}')`, `INSERT INTO activity(type,kind,actor,object,document) VALUES('Like','Like','x:user:alice','x:post:gone','{}'),('Undo','Like','x:user:alice','x:post:gone','{}'),('Like','Like','x:user:alice','x:post:one','{}'),('Create','Create','x:user:alice','x:post:hidden','{}')`, `INSERT INTO activity_dropped VALUES(4,'2026-01-04T00:00:00Z'); INSERT INTO activity_hidden VALUES(5,'2026-01-04T00:00:00Z')`, `INSERT INTO activity_public VALUES(1,'2026-01-03T00:00:00Z'); INSERT INTO activity_alias VALUES(1,'hello')`}
 	for _, q := range sqls {
 		if _, e = db.Exec(q); e != nil {
 			t.Fatal(e)
@@ -53,7 +54,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	if sha256.Sum256(before) != sha256.Sum256(after) {
 		t.Fatal("v1 database changed")
 	}
-	if stats.Versions != 4 || stats.Blobs != 2 || stats.Publications != 1 {
+	if stats.Versions != 5 || stats.Blobs != 2 || stats.Publications != 1 {
 		t.Fatalf("%+v", stats)
 	}
 	cs, e := s.ListContainers(ctx, "admin", "feed", 10)
@@ -61,7 +62,7 @@ func TestMigrationReadOnly(t *testing.T) {
 		t.Fatalf("%v %v", cs, e)
 	}
 	entries, e := s.ReadContainerEntries(ctx, "admin", cs[0].ID, true)
-	if e != nil || len(entries) != 4 {
+	if e != nil || len(entries) != 5 {
 		t.Fatalf("%v %v", entries, e)
 	}
 	var gone, undone, post bool
@@ -89,6 +90,10 @@ func TestMigrationReadOnly(t *testing.T) {
 		want  int
 	}{
 		{`SELECT count(*) FROM entry_revision WHERE text='first'`, 1},
+		{`SELECT count(*) FROM account WHERE native_id='alice' AND name='Alice' AND is_self=1 AND person_id=1`, 1},
+		{`SELECT count(*) FROM account WHERE native_id='bob' AND name='bob'`, 1},
+		{`SELECT count(*) FROM entry WHERE native_id IN ('alice','bob','home')`, 0},
+		{`SELECT count(*) FROM entry WHERE native_id='article' AND json_extract(attrs,'$.name')='A title'`, 1},
 		{`SELECT count(*) FROM entry_blob WHERE kind='draft'`, 1},
 		{`SELECT count(*) FROM entry_blob WHERE kind='image'`, 1},
 		{`SELECT count(*) FROM entry WHERE state='deleted' AND text='' AND attrs IS NULL`, 1},
@@ -103,5 +108,50 @@ func TestMigrationReadOnly(t *testing.T) {
 	pub, e := s.ListPublications(ctx)
 	if e != nil || len(pub) != 1 || pub[0].Alias == nil || *pub[0].Alias != "hello" {
 		t.Fatalf("%v %v", pub, e)
+	}
+}
+
+func TestBatchVersions(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	path := filepath.Join(d, "v1.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := os.ReadFile("../../core/schema.sqlite.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(string(schema)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 502; i++ {
+		doc := fmt.Sprintf(`{"type":"Note","content":"version %d"}`, i)
+		if _, err = db.Exec(`INSERT INTO object_version(object_id,document,content_hash) VALUES('x:post:one',?,?)`, doc, fmt.Sprint(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	s, err := store.Open(filepath.Join(d, "v2.db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = MigrateV1(ctx, path, "", s); err != nil {
+		t.Fatal(err)
+	}
+	check, err := sql.Open("sqlite", filepath.Join(d, "v2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer check.Close()
+	var n int
+	var first, last string
+	if err = check.QueryRow(`SELECT count(*),min(CASE WHEN rev=1 THEN text END),min(CASE WHEN rev=501 THEN text END) FROM entry_revision`).Scan(&n, &first, &last); err != nil {
+		t.Fatal(err)
+	}
+	if n != 501 || first != "version 0" || last != "version 500" {
+		t.Fatalf("revisions %d %q %q", n, first, last)
 	}
 }

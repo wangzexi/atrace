@@ -78,6 +78,8 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 		return stats, e
 	}
 	accountSources := map[string]bool{}
+	accountRecords := map[string]store.PutRecord{}
+	accountBatch := make([]store.PutRecord, 0, 500)
 	rows, e = db.QueryContext(ctx, `SELECT pa.account,pa.person_id,p.name,COALESCE(s.owner=pa.person_id,0) FROM person_account pa JOIN person p ON p.id=pa.person_id LEFT JOIN site s ON s.id=1`)
 	if e != nil {
 		return stats, e
@@ -92,7 +94,13 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 		}
 		src, native := split(a)
 		accountSources[src] = true
-		e = dst.PutBatch(ctx, "admin", []store.PutRecord{{Type: "account", Source: src, NativeID: native, Name: n, PersonID: &id, IsSelf: self}})
+		rec := store.PutRecord{Type: "account", Source: src, NativeID: native, Name: n, PersonID: &id, IsSelf: self}
+		accountRecords[a] = rec
+		accountBatch = append(accountBatch, rec)
+		if len(accountBatch) == 500 {
+			e = dst.PutBatch(ctx, "admin", accountBatch)
+			accountBatch = accountBatch[:0]
+		}
 		if e != nil {
 			rows.Close()
 			return stats, e
@@ -103,6 +111,11 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 	rows.Close()
 	if e != nil {
 		return stats, e
+	}
+	if len(accountBatch) > 0 {
+		if e = dst.PutBatch(ctx, "admin", accountBatch); e != nil {
+			return stats, e
+		}
 	}
 	containers := map[string]bool{}
 	ensure := func(src string) error {
@@ -122,19 +135,67 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 	}
 	latest := map[string]store.PutRecord{}
 	lastObserved := map[string]int64{}
-	rows, e = db.QueryContext(ctx, `SELECT ov.id,ov.object_id,ov.document,COALESCE(ov.attributed_to,''),COALESCE(ov.in_reply_to,''),COALESCE(ov.quote_of,''),COALESCE(ov.published_at,''),COALESCE(o.observed_at,ov.updated_at,ov.published_at,''),EXISTS(SELECT 1 FROM object_gone g WHERE g.object_id=ov.object_id) FROM object_version ov LEFT JOIN observation o ON o.version_id=ov.id ORDER BY ov.object_id,ov.id`)
+	urlToObjects := map[string][]string{}
+	batch := make([]store.PutRecord, 0, 500)
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		err := dst.PutBatch(ctx, "admin", batch)
+		batch = batch[:0]
+		return err
+	}
+	queue := func(r store.PutRecord) error {
+		batch = append(batch, r)
+		if len(batch) >= 500 {
+			return flush()
+		}
+		return nil
+	}
+	rows, e = db.QueryContext(ctx, `SELECT ov.id,ov.object_id,COALESCE(ov.type,''),ov.document,COALESCE(ov.attributed_to,''),COALESCE(ov.in_reply_to,''),COALESCE(ov.quote_of,''),COALESCE(ov.published_at,''),COALESCE((SELECT max(observed_at) FROM observation o WHERE o.version_id=ov.id),ov.updated_at,ov.published_at,''),EXISTS(SELECT 1 FROM object_gone g WHERE g.object_id=ov.object_id) FROM object_version ov ORDER BY ov.object_id,ov.id`)
 	if e != nil {
 		return stats, e
 	}
 	for rows.Next() {
 		var n int64
-		var id, doc, actor, reply, quote, pub, obs string
+		var id, typ, doc, actor, reply, quote, pub, obs string
 		var gone bool
-		if e = rows.Scan(&n, &id, &doc, &actor, &reply, &quote, &pub, &obs, &gone); e != nil {
+		if e = rows.Scan(&n, &id, &typ, &doc, &actor, &reply, &quote, &pub, &obs, &gone); e != nil {
 			rows.Close()
 			return stats, e
 		}
 		src, native := split(id)
+		var d map[string]any
+		if e = json.Unmarshal([]byte(doc), &d); e != nil {
+			rows.Close()
+			return stats, e
+		}
+		if typ == "" {
+			typ, _ = d["type"].(string)
+		}
+		if typ == "Collection" {
+			continue
+		}
+		if typ == "Person" {
+			name, _ := d["name"].(string)
+			if name == "" {
+				name, _ = d["preferredUsername"].(string)
+			}
+			rec, ok := accountRecords[id]
+			if !ok {
+				rec = store.PutRecord{Type: "account", Source: src, NativeID: native}
+			}
+			if name != "" {
+				rec.Name = name
+			}
+			accountRecords[id] = rec
+			if e = queue(rec); e != nil {
+				rows.Close()
+				return stats, e
+			}
+			stats.Accounts++
+			continue
+		}
 		if e = ensure(src); e != nil {
 			rows.Close()
 			return stats, e
@@ -149,11 +210,6 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 		}
 		if ref != "" {
 			_, ref = split(ref)
-		}
-		var d map[string]any
-		if e = json.Unmarshal([]byte(doc), &d); e != nil {
-			rows.Close()
-			return stats, e
 		}
 		text, _ := d["content"].(string)
 		kind := "post"
@@ -172,8 +228,33 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 			observed = lastObserved[id] + 1
 		}
 		lastObserved[id] = observed
-		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: kind, RefNativeID: ref, TS: tm(pub), ObservedAt: observed, Text: text, Attrs: json.RawMessage(doc), State: state}
-		if e = dst.PutBatch(ctx, "admin", []store.PutRecord{r}); e != nil {
+		attrs := map[string]any{}
+		for _, key := range []string{"type", "name", "url", "summary"} {
+			if v, ok := d[key]; ok {
+				attrs[key] = v
+			}
+		}
+		if attachments, ok := d["attachment"].([]any); ok {
+			urls := []string{}
+			for _, item := range attachments {
+				if a, ok := item.(map[string]any); ok {
+					if u, ok := a["url"].(string); ok && u != "" {
+						urlToObjects[u] = append(urlToObjects[u], id)
+						urls = append(urls, u)
+					}
+				}
+			}
+			if len(urls) > 0 {
+				attrs["attachment"] = urls
+			}
+		}
+		compact, er := json.Marshal(attrs)
+		if er != nil {
+			rows.Close()
+			return stats, er
+		}
+		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: kind, RefNativeID: ref, TS: tm(pub), ObservedAt: observed, Text: text, Attrs: compact, State: state}
+		if e = queue(r); e != nil {
 			rows.Close()
 			return stats, e
 		}
@@ -183,6 +264,9 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
+		return stats, e
+	}
+	if e = flush(); e != nil {
 		return stats, e
 	}
 	// Attach locally available media referenced in object documents and private drafts.
@@ -197,7 +281,7 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 			return e
 		}
 		r.Blobs = append(r.Blobs, store.PutBlob{Idx: len(r.Blobs), Kind: kind, SHA256: hash, Name: name, MIME: mime})
-		if e := dst.PutBatch(ctx, "admin", []store.PutRecord{r}); e != nil {
+		if e := queue(r); e != nil {
 			return e
 		}
 		latest[id] = r
@@ -252,12 +336,15 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 				kind = k
 			}
 		}
-		for id, r := range latest {
-			if strings.Contains(string(r.Attrs), url) {
-				if e = add(id, filepath.Base(ref), mime, kind, b); e != nil {
-					rows.Close()
-					return stats, e
-				}
+		seen := map[string]bool{}
+		for _, id := range urlToObjects[url] {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if e = add(id, filepath.Base(ref), mime, kind, b); e != nil {
+				rows.Close()
+				return stats, e
 			}
 		}
 	}
@@ -284,6 +371,9 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
+		return stats, e
+	}
+	if e = flush(); e != nil {
 		return stats, e
 	}
 	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),'') FROM activity a ORDER BY a.id`)
@@ -319,6 +409,9 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 		}
 		k := map[string]string{"Like": "like", "Add": "bookmark", "Announce": "repost"}[kind]
 		if kind == "Create" {
+			if _, ok := latest[object]; !ok {
+				continue
+			}
 			src, native = split(object)
 			if e = ensure(src); e != nil {
 				rows.Close()
@@ -349,7 +442,15 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 				r.TS = tm(pub)
 			}
 		}
-		if e = dst.PutBatch(ctx, "admin", []store.PutRecord{r}); e != nil {
+		if e = queue(r); e != nil {
+			rows.Close()
+			return stats, e
+		}
+		stats.Activities++
+		if !hidden && !public {
+			continue
+		}
+		if e = flush(); e != nil {
 			rows.Close()
 			return stats, e
 		}
@@ -370,9 +471,11 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 			}
 			stats.Publications++
 		}
-		stats.Activities++
 	}
 	e = rows.Err()
 	rows.Close()
+	if e == nil {
+		e = flush()
+	}
 	return stats, e
 }

@@ -136,3 +136,44 @@ func TestPublishDeleteRebuildAndConflict(t *testing.T) {
 		t.Fatal("unpublished file remains")
 	}
 }
+
+func TestBrowserEndpoints(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	records := []store.PutRecord{{Type: "container", Source: "x", NativeID: "public", Kind: "feed"}, {Type: "container", Source: "pi", NativeID: "chat", Kind: "ai", Title: "Chat", CreatedAt: 20, Meta: json.RawMessage(`{"cwd":"/work"}`)}, {Type: "account", Source: "x", NativeID: "a", Name: "Alice", IsSelf: true}, {Type: "entry", Source: "x", NativeID: "one", ContainerNativeID: "public", ActorNativeID: "a", Kind: "post", Text: "first", TS: 10, ObservedAt: 1}, {Type: "entry", Source: "x", NativeID: "two", ContainerNativeID: "public", ActorNativeID: "a", Kind: "like", RefNativeID: "one", TS: 30, ObservedAt: 1}}
+	if err = s.PutBatch(context.Background(), "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandlerWithOptions(s, "", true)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w
+	}
+	var items []store.BrowserItem
+	if err = json.Unmarshal(get("/v1/timeline?limit=1&offset=0").Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Entry == nil || items[0].ActorName != "Alice" || items[0].TargetPreview != "first" {
+		t.Fatalf("%+v", items)
+	}
+	if err = json.Unmarshal(get("/v1/timeline?limit=1&offset=1").Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Container == nil || items[0].CWD != "/work" {
+		t.Fatalf("%+v", items)
+	}
+	if err = json.Unmarshal(get("/v1/timeline?source=x&kind=post").Body.Bytes(), &items); err != nil || len(items) != 1 || items[0].Entry.NativeID != "one" {
+		t.Fatalf("%+v %v", items, err)
+	}
+	get("/v1/stats")
+	get("/v1/publications")
+	get("/v1/conversations")
+}

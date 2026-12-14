@@ -17,17 +17,25 @@ import (
 )
 
 func NewHandler(st *store.Store, publicOutDir string) http.Handler {
+	return NewHandlerWithOptions(st, publicOutDir, false)
+}
+
+func NewHandlerWithOptions(st *store.Store, publicOutDir string, noAuth bool) http.Handler {
 	var publicationMu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth := strings.Fields(r.Header.Get("Authorization"))
-		if len(auth) != 2 || !strings.EqualFold(auth[0], "Bearer") {
-			http.Error(w, "unauthorized", 401)
-			return
-		}
-		scope, e := st.AuthToken(auth[1])
-		if e != nil {
-			http.Error(w, "unauthorized", 401)
-			return
+		scope := "admin"
+		var e error
+		if !noAuth {
+			auth := strings.Fields(r.Header.Get("Authorization"))
+			if len(auth) != 2 || !strings.EqualFold(auth[0], "Bearer") {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			scope, e = st.AuthToken(auth[1])
+			if e != nil {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
 		}
 		ctx := r.Context()
 		path := r.URL.Path
@@ -183,8 +191,40 @@ func NewHandler(st *store.Store, publicOutDir string) http.Handler {
 				}
 				respond(v)
 				return
+			case "/v1/stats":
+				v, e := st.BrowserStats(ctx, scope)
+				if e != nil {
+					fail(e)
+					return
+				}
+				respond(v)
+				return
+			case "/v1/publications":
+				if !admin() {
+					return
+				}
+				v, e := st.ListPublications(ctx)
+				if e != nil {
+					fail(e)
+					return
+				}
+				respond(v)
+				return
+			case "/v1/conversations":
+				v, e := st.BrowserContainers(ctx, scope)
+				if e != nil {
+					fail(e)
+					return
+				}
+				respond(v)
+				return
 			case "/v1/timeline":
-				v, e := st.Timeline(ctx, scope, limit)
+				offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+				if err != nil && r.URL.Query().Get("offset") != "" {
+					http.Error(w, "invalid offset", 400)
+					return
+				}
+				v, e := st.BrowserTimeline(ctx, scope, limit, offset, r.URL.Query().Get("source"), r.URL.Query().Get("kind"))
 				if e != nil {
 					fail(e)
 					return

@@ -16,6 +16,7 @@ import (
 	"github.com/wangzexi/atrace/server/v2/publish"
 	"github.com/wangzexi/atrace/server/v2/store"
 	"github.com/wangzexi/atrace/server/v2/syncer"
+	"github.com/wangzexi/atrace/server/v2/web"
 )
 
 func main() {
@@ -41,6 +42,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	db := f.String("db", "", "database")
 	blobs := f.String("blobs", "", "blobs")
 	addr := f.String("addr", "127.0.0.1:8184", "address")
+	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
 	publicOut := f.String("public-out", "", "public output")
 	scope := f.String("scope", "admin", "scope")
 	from := f.String("from", "", "v1 database")
@@ -87,7 +89,13 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	defer s.Close()
 	switch cmd {
 	case "serve":
-		return http.ListenAndServe(*addr, api.NewHandler(s, *publicOut))
+		mux := http.NewServeMux()
+		mux.Handle("/v1/", api.NewHandlerWithOptions(s, *publicOut, *noAuth))
+		if *publicOut != "" {
+			mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir(*publicOut))))
+		}
+		mux.Handle("/", web.Handler())
+		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)
 		if e == nil {

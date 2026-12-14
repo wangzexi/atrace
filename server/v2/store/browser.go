@@ -1,0 +1,189 @@
+package store
+
+import (
+	"context"
+	"fmt"
+)
+
+type BrowserItem struct {
+	Type          string       `json:"type"`
+	TS            int64        `json:"ts"`
+	Entry         *Entry       `json:"entry,omitempty"`
+	Container     *Container   `json:"container,omitempty"`
+	ActorName     string       `json:"actor_name,omitempty"`
+	IsSelf        bool         `json:"is_self,omitempty"`
+	PersonName    string       `json:"person_name,omitempty"`
+	PublishedRef  string       `json:"published_ref,omitempty"`
+	TargetPreview string       `json:"target_preview,omitempty"`
+	Blobs         []PublicBlob `json:"blobs,omitempty"`
+	CWD           string       `json:"cwd,omitempty"`
+	MessageCount  int          `json:"message_count,omitempty"`
+}
+
+func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string) ([]BrowserItem, error) {
+	f, a, e := scopeFilter(scope)
+	if e != nil {
+		return nil, e
+	}
+	cf, ca, e := containerFilter(scope)
+	if e != nil {
+		return nil, e
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	if offset < 0 {
+		return nil, fmt.Errorf("invalid offset")
+	}
+	eq := `SELECT 'entry' typ,e.id,e.ts FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
+	cq := `SELECT 'container' typ,c.id,c.created_at ts FROM container c WHERE c.kind='ai' AND ` + cf
+	if source != "" {
+		eq += ` AND e.source=?`
+		a = append(a, source)
+		cq += ` AND c.source=?`
+		ca = append(ca, source)
+	}
+	if kind != "" {
+		eq += ` AND e.kind=?`
+		a = append(a, kind)
+		cq += ` AND c.kind=?`
+		ca = append(ca, kind)
+	}
+	args := append(a, ca...)
+	args = append(args, limit, offset)
+	rows, e := s.reader.QueryContext(ctx, `SELECT typ,id,ts FROM (`+eq+` UNION ALL `+cq+`) ORDER BY ts DESC,id DESC LIMIT ? OFFSET ?`, args...)
+	if e != nil {
+		return nil, e
+	}
+	type key struct {
+		typ    string
+		id, ts int64
+	}
+	keys := []key{}
+	for rows.Next() {
+		var k key
+		if e = rows.Scan(&k.typ, &k.id, &k.ts); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		keys = append(keys, k)
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return nil, e
+	}
+	out := make([]BrowserItem, 0, len(keys))
+	for _, k := range keys {
+		item := BrowserItem{Type: k.typ, TS: k.ts}
+		if k.typ == "entry" {
+			x, err := scanEntry(s.reader.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.id=?`, k.id))
+			if err != nil {
+				return nil, err
+			}
+			item.Entry = &x
+			err = s.reader.QueryRowContext(ctx, `SELECT a.name,a.is_self,COALESCE(p.name,''),COALESCE(pub.ref,''),COALESCE((SELECT substr(t.text,1,300) FROM entry t WHERE t.source=e.source AND t.native_id=e.ref_native_id AND t.state<>'deleted'),'') FROM entry e JOIN account a ON a.id=e.actor_id LEFT JOIN person p ON p.id=a.person_id LEFT JOIN publication pub ON pub.entry_id=e.id WHERE e.id=?`, k.id).Scan(&item.ActorName, &item.IsSelf, &item.PersonName, &item.PublishedRef, &item.TargetPreview)
+			if err != nil {
+				return nil, err
+			}
+			br, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, k.id)
+			if err != nil {
+				return nil, err
+			}
+			for br.Next() {
+				var b PublicBlob
+				if err = br.Scan(&b.SHA256, &b.Name, &b.MIME, &b.Kind); err != nil {
+					br.Close()
+					return nil, err
+				}
+				item.Blobs = append(item.Blobs, b)
+			}
+			err = br.Err()
+			br.Close()
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			c, err := scanContainer(s.reader.QueryRowContext(ctx, `SELECT `+containerCols+` FROM container c WHERE c.id=?`, k.id))
+			if err != nil {
+				return nil, err
+			}
+			item.Container = &c
+			err = s.reader.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry WHERE container_id=? AND state<>'deleted'),COALESCE((SELECT ref FROM publication WHERE container_id=?),''),COALESCE(json_extract((SELECT meta FROM container WHERE id=?),'$.cwd'),'')`, k.id, k.id, k.id).Scan(&item.MessageCount, &item.PublishedRef, &item.CWD)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+type BrowserStats struct {
+	Entries        int            `json:"entries"`
+	Publications   int            `json:"publications"`
+	Blobs          int            `json:"blobs"`
+	Sources        map[string]int `json:"sources"`
+	ContainerKinds map[string]int `json:"container_kinds"`
+}
+
+func (s *Store) BrowserStats(ctx context.Context, scope string) (BrowserStats, error) {
+	x := BrowserStats{Sources: map[string]int{}, ContainerKinds: map[string]int{}}
+	if scope != "admin" {
+		return x, ErrForbidden
+	}
+	err := s.reader.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry WHERE state<>'deleted'),(SELECT count(*) FROM publication),(SELECT count(*) FROM blob)`).Scan(&x.Entries, &x.Publications, &x.Blobs)
+	if err != nil {
+		return x, err
+	}
+	for _, v := range []struct {
+		q string
+		m map[string]int
+	}{{`SELECT source,count(*) FROM entry WHERE state<>'deleted' GROUP BY source`, x.Sources}, {`SELECT kind,count(*) FROM container GROUP BY kind`, x.ContainerKinds}} {
+		rows, e := s.reader.QueryContext(ctx, v.q)
+		if e != nil {
+			return x, e
+		}
+		for rows.Next() {
+			var k string
+			var n int
+			if e = rows.Scan(&k, &n); e != nil {
+				rows.Close()
+				return x, e
+			}
+			v.m[k] = n
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return x, e
+		}
+	}
+	return x, nil
+}
+
+func (s *Store) BrowserContainers(ctx context.Context, scope string) ([]BrowserItem, error) {
+	f, a, e := containerFilter(scope)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := s.reader.QueryContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c WHERE c.kind<>'feed' AND `+f+` ORDER BY c.updated_at DESC,c.id DESC`, a...)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := []BrowserItem{}
+	for rows.Next() {
+		var c Container
+		var x BrowserItem
+		e = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD)
+		if e != nil {
+			return nil, e
+		}
+		x.Type = "container"
+		x.TS = c.CreatedAt
+		x.Container = &c
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
