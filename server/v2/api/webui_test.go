@@ -1,0 +1,94 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/wangzexi/atrace/server/v2/store"
+)
+
+func TestWebUIConversationAndSnapshot(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	head := "two"
+	ctx := context.Background()
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "container", Source: "ai", NativeID: "s", Kind: "ai", Title: "Chat", HeadNativeID: head}, {Type: "entry", Source: "ai", NativeID: "one", Kind: "message", ContainerNativeID: "s", ActorNativeID: "user", Text: "question", TS: 1}, {Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "answer", TS: 2}, {Type: "entry", Source: "ai", NativeID: "other", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", Text: "inactive", TS: 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(d, "web")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "index.html"), []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterWebUI(mux, s, dir, "", true)
+	get := func(h http.Handler, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if w := get(mux, "/c01"); w.Code != 200 || w.Body.String() != "original" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w := get(mux, "/api/entry?ref=c01")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	p, err := s.PublishContainer(ctx, 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = p
+	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "private revision", TS: 2, ObservedAt: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, "", false)
+	w = get(visitor, "/api/entry?ref=c01")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "private revision") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var v webEntry
+	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Replies) != 1 {
+		t.Fatal(err, w.Body.String())
+	}
+}
+
+func TestPutRawSidecarAfterCommit(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	h := NewHandlerWithRaw(s, "", true, filepath.Join(d, "raw"))
+	put := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/put", strings.NewReader(body)))
+		return w
+	}
+	w := put(`{"type":"container","source":"test","native_id":"a","kind":"ai","observed_at":0,"raw":{"original":true}}`)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if _, err = os.Stat(filepath.Join(d, "raw", "test", "1970-01.jsonl.gz")); err != nil {
+		t.Fatal(err)
+	}
+	w = put(`{"type":"entry","source":"test","native_id":"bad","container_native_id":"missing","actor_native_id":"u","kind":"message","raw":{"other":true}}`)
+	if w.Code != 422 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

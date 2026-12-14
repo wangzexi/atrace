@@ -34,6 +34,7 @@ type PutBlob struct {
 	MIME   string `json:"mime"`
 }
 type PutRecord struct {
+	Raw               json.RawMessage `json:"raw,omitempty"`
 	Type              string          `json:"type"`
 	Source            string          `json:"source"`
 	NativeID          string          `json:"native_id"`
@@ -100,7 +101,9 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 	}
 	for i := range records {
 		r := &records[i]
-		raw, err := json.Marshal(r)
+		validationRecord := *r
+		validationRecord.Raw = nil
+		raw, err := json.Marshal(validationRecord)
 		if err != nil || !utf8.Valid(raw) {
 			return fmt.Errorf("invalid UTF-8")
 		} // Marshal replaces invalid UTF-8, so check the original strings too.

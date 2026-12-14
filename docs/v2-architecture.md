@@ -267,3 +267,5 @@ END;
 5. **转发、版本与分支**：纯转发与带评语转发统一进 `entry(kind='repost')`；编辑前后正文 A→B→A 保留完整修订；分支型 AI 会话 `cat` 仅沿 `head_native_id → ref_native_id` 输出单路径。
 6. **擦除与防复活**：含密钥条目执行删除/擦除并 checkpoint 后，对 `entry_fts` 段数据、WAL 及 `publication` 做二进制搜索均找不到密钥，失去引用的 `blob` 文件立即删除，全量回灌历史不复活；AI 会话中间条目被擦除后，`head_native_id → ref_native_id` 链不断裂、前后轮次仍完整可读；`entry_fts` 中不包含任何 `state = 'deleted'` 条目。
 7. **中文检索与恢复**：搜「合同」「机票」「签合同」「王」全部命中，「签合，合同」不误命中「签合同」；从 Online Backup 快照空目录恢复后搜索、附件与公开站均可完整重建。
+
+The optional `--raw-dir` sidecar stores source observations as monthly gzip JSONL files under `raw/<source>/`. Each record identifies its core item by source, native ID and observation time. This is a one-way cold archive: the SQLite archive does not reference or depend on the sidecar. A sidecar write can fail after the core batch has committed, so operators should monitor write errors and preserve the sidecar separately.

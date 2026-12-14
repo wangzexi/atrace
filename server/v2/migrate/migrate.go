@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wangzexi/atrace/server/v2/rawlog"
 	"github.com/wangzexi/atrace/server/v2/store"
 	_ "modernc.org/sqlite"
 )
@@ -38,6 +39,10 @@ func tm(s string) int64 {
 	return t.UnixMilli()
 }
 func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats Stats, err error) {
+	return MigrateV1WithRaw(ctx, path, files, "", dst)
+}
+
+func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *store.Store) (stats Stats, err error) {
 	abs, e := filepath.Abs(path)
 	if e != nil {
 		return stats, e
@@ -381,6 +386,7 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 		return stats, e
 	}
 	activityIDs := map[string]string{}
+	activityRawIDs := map[int64][2]string{}
 	for rows.Next() {
 		var id int64
 		var typ, kind, actor, object, pub, announce, targetID, alias string
@@ -446,6 +452,7 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 			rows.Close()
 			return stats, e
 		}
+		activityRawIDs[id] = [2]string{src, native}
 		stats.Activities++
 		if !hidden && !public {
 			continue
@@ -477,5 +484,44 @@ func MigrateV1(ctx context.Context, path, files string, dst *store.Store) (stats
 	if e == nil {
 		e = flush()
 	}
+	if e != nil || rawDir == "" {
+		return stats, e
+	}
+	rows, e = db.QueryContext(ctx, `SELECT COALESCE(ov.object_id,''), COALESCE(o.activity_id,0), o.observed_at, o.raw FROM observation o LEFT JOIN object_version ov ON ov.id=o.version_id WHERE o.raw IS NOT NULL ORDER BY o.id`)
+	if e != nil {
+		return stats, e
+	}
+	defer rows.Close()
+	batchRaw := rawlog.NewBatchWriter(rawDir)
+	count := 0
+	for rows.Next() {
+		var object, observed, raw string
+		var activityID int64
+		if e = rows.Scan(&object, &activityID, &observed, &raw); e != nil {
+			return stats, e
+		}
+		src, native := split(object)
+		if activityID != 0 {
+			pair, ok := activityRawIDs[activityID]
+			if !ok {
+				continue
+			}
+			src, native = pair[0], pair[1]
+		}
+		if e = batchRaw.Append(src, native, tm(observed), json.RawMessage(raw)); e != nil {
+			return stats, e
+		}
+		count++
+		if count == 500 {
+			if e = batchRaw.Close(); e != nil {
+				return stats, e
+			}
+			count = 0
+		}
+	}
+	if e = rows.Err(); e != nil {
+		return stats, e
+	}
+	e = batchRaw.Close()
 	return stats, e
 }

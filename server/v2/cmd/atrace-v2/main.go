@@ -16,7 +16,6 @@ import (
 	"github.com/wangzexi/atrace/server/v2/publish"
 	"github.com/wangzexi/atrace/server/v2/store"
 	"github.com/wangzexi/atrace/server/v2/syncer"
-	"github.com/wangzexi/atrace/server/v2/web"
 )
 
 func main() {
@@ -44,6 +43,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	addr := f.String("addr", "127.0.0.1:8184", "address")
 	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
 	publicOut := f.String("public-out", "", "public output")
+	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
+	rawDir := f.String("raw-dir", "", "raw observation sidecar")
 	scope := f.String("scope", "admin", "scope")
 	from := f.String("from", "", "v1 database")
 	files := f.String("files", "", "v1 files")
@@ -90,11 +91,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch cmd {
 	case "serve":
 		mux := http.NewServeMux()
-		mux.Handle("/v1/", api.NewHandlerWithOptions(s, *publicOut, *noAuth))
+		mux.Handle("/v1/", api.NewHandlerWithRaw(s, *publicOut, *noAuth, *rawDir))
 		if *publicOut != "" {
 			mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir(*publicOut))))
 		}
-		mux.Handle("/", web.Handler())
+		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth)
 		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)
@@ -103,7 +104,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return e
 	case "migrate-v1":
-		v, e := migrate.MigrateV1(ctx, *from, *files, s)
+		v, e := migrate.MigrateV1WithRaw(ctx, *from, *files, *rawDir, s)
 		if e == nil {
 			e = json.NewEncoder(out).Encode(v)
 		}
