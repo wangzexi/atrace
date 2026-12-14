@@ -1,6 +1,6 @@
 import { formatWhen } from '../Timeline/ActivityCard/time'
 import { memo } from 'react'
-import { ArrowUpRight, MessagesSquare } from 'lucide-react'
+import { ArrowUpRight, MessagesCircle } from 'lucide-react'
 import type { ConversationDetail, Entry } from '../api'
 import { renderChatMarkdown } from '../Timeline/ActivityCard/Content/markdown'
 
@@ -195,7 +195,7 @@ export function ChatCard({
       <div className="entry-rest">
         <div className="entry-head chat-heading">
           <strong>{entry.chatSelf || '我'}</strong>
-          <MessagesSquare size={16} aria-label="对话" role="img" />
+          <MessagesCircle size={17} strokeWidth={2} aria-label="对话" role="img" />
           <strong>{label}</strong>
           <time className="entry-when" dateTime={entry.published}>
             {formatWhen(entry.published)}
