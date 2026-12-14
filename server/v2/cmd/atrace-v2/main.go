@@ -118,12 +118,13 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if *outDir == "" {
 			return fmt.Errorf("out required")
 		}
-		if *entry > 0 && *container == 0 {
+		if *entry > 0 && *container > 0 {
+			return fmt.Errorf("specify at most one target")
+		}
+		if *entry > 0 {
 			_, e = s.PublishEntry(ctx, *entry, *alias)
-		} else if *container > 0 && *entry == 0 {
+		} else if *container > 0 {
 			_, e = s.PublishContainer(ctx, *container, *alias)
-		} else {
-			return fmt.Errorf("specify one target")
 		}
 		if e != nil {
 			return e
