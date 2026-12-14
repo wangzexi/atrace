@@ -70,11 +70,18 @@ const Message = memo(function Message({ turn, ai }: { turn: Turn; ai: boolean })
     <div className="chat-plain">{turn.text}</div>
   )
   return (
-    <article className="chat-turn" data-self={turn.isSelf}>
-      <div className="chat-byline">
-        <strong>{speaker(turn)}</strong>
-        <time dateTime={turn.ts}>{clock.format(new Date(turn.ts))}</time>
-      </div>
+    <article
+      className="chat-turn"
+      data-self={turn.isSelf}
+      data-ai={ai}
+      aria-label={ai ? speaker(turn) : undefined}
+    >
+      {!ai && (
+        <div className="chat-byline">
+          <strong>{speaker(turn)}</strong>
+          <time dateTime={turn.ts}>{clock.format(new Date(turn.ts))}</time>
+        </div>
+      )}
       {turn.text.length > 1400 && turn.isSelf ? (
         <details className="chat-long">
           <summary>
@@ -86,6 +93,11 @@ const Message = memo(function Message({ turn, ai }: { turn: Turn; ai: boolean })
         </details>
       ) : (
         body
+      )}
+      {ai && (
+        <time className="chat-time" dateTime={turn.ts}>
+          {clock.format(new Date(turn.ts))}
+        </time>
       )}
     </article>
   )
@@ -168,6 +180,7 @@ export function ChatCard({
   return (
     <article
       className={detail ? 'entry entry--detail chat-card' : 'entry entry--link chat-card'}
+      data-ai={entry.chatKind === 'ai'}
       id={entry.id}
       data-ref={entry.ref}
       onClick={(e) => {
@@ -211,8 +224,12 @@ export function ChatCard({
                   {[first, answer].map(
                     (t, index) =>
                       t && (
-                        <div key={index}>
-                          <span>{speaker(t)}</span>
+                        <div
+                          key={index}
+                          data-self={t.isSelf}
+                          aria-label={entry.chatKind === 'ai' ? speaker(t) : undefined}
+                        >
+                          {entry.chatKind !== 'ai' && <span>{speaker(t)}</span>}
                           <div>{excerpt(t.text)}</div>
                         </div>
                       ),

@@ -1939,7 +1939,7 @@ a.entry-quote:hover {
 .chat-turn {
   padding: 14px 0;
 }
-.chat-turn[data-self='true'] {
+.chat-turn[data-ai='false'][data-self='true'] {
   margin: 12px 0;
   padding: 12px 16px;
   border-radius: 14px;
@@ -2020,5 +2020,46 @@ a.entry-quote:hover {
   }
   .chat-heading {
     gap: 5px;
+  }
+}
+
+/* AI roles are conveyed by placement. Keep author names on regular conversations. */
+.chat-card[data-ai='true'] .chat-preview > div + div {
+  margin-top: 12px;
+  color: var(--ink);
+}
+.chat-card[data-ai='true'] .chat-count {
+  margin-left: 0;
+}
+.chat-turn[data-ai='true'] {
+  padding: 10px 0;
+}
+.chat-card[data-ai='true'] .chat-preview > [data-self='true'],
+.chat-turn[data-ai='true'][data-self='true'] > :is(.chat-plain, .chat-long) {
+  width: fit-content;
+  max-width: 82%;
+  margin-left: auto;
+  padding: 10px 15px;
+  border-radius: 18px 18px 5px 18px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.chat-card[data-ai='true'] .chat-preview > [data-self='true'] {
+  padding: 8px 14px;
+}
+.chat-time {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--secondary);
+}
+.chat-turn[data-self='true'] .chat-time {
+  text-align: right;
+  padding-right: 4px;
+}
+@media (prefers-color-scheme: dark) {
+  .chat-card[data-ai='true'] .chat-preview > [data-self='true'],
+  .chat-turn[data-ai='true'][data-self='true'] > :is(.chat-plain, .chat-long) {
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
   }
 }

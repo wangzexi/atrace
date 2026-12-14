@@ -60,6 +60,14 @@ describe('conversation rendering', () => {
     expect(html).not.toContain('<img')
     expect(html).toContain('查看完整对话')
   })
+  it('uses accessible roles without visible AI speaker prefixes in previews and details', () => {
+    for (const detail of [false, true]) {
+      const html = renderToStaticMarkup(<ChatCard entry={entry} detail={detail} />)
+      expect(html).toContain('aria-label="我"')
+      expect(html).toContain('aria-label="助手"')
+      expect(html).not.toMatch(/>(我|助手)</)
+    }
+  })
   it('preserves ordinary messages as plain text with their actual author', () => {
     const html = renderToStaticMarkup(
       <Transcript
