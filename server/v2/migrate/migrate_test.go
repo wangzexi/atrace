@@ -1,0 +1,107 @@
+package migrate
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"github.com/wangzexi/atrace/server/v2/store"
+	_ "modernc.org/sqlite"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestMigrationReadOnly(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	path := filepath.Join(d, "v1.db")
+	db, e := sql.Open("sqlite", path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	schema, e := os.ReadFile("../../core/schema.sqlite.sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(string(schema)); e != nil {
+		t.Fatal(e)
+	}
+	sqls := []string{`INSERT INTO person VALUES(1,'Owner'); INSERT INTO site(id,owner) VALUES(1,1); INSERT INTO person_account VALUES('x:user:alice',1)`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to,published_at) VALUES('x:post:one','{"type":"Note","content":"first"}','a','x:user:alice','2026-01-01T00:00:00Z'),('x:post:one','{"type":"Note","content":"second","attachment":[{"url":"https://example.test/a"}]}','b','x:user:alice','2026-01-02T00:00:00Z')`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to) VALUES('x:post:gone','{"type":"Note","content":"gone text"}','c','x:user:alice'),('x:post:hidden','{"type":"Note","content":"hidden secret"}','d','x:user:alice')`, `INSERT INTO object_gone VALUES('x:post:gone','2026-01-03T00:00:00Z')`, `INSERT INTO archive_attachment VALUES('x:post:one','draft.txt','private draft')`, `INSERT INTO media VALUES('https://example.test/a','sha256:abc','image/png')`, `INSERT INTO activity(type,kind,actor,object,published_at,document) VALUES('Create','Create','x:user:alice','x:post:one','2026-01-01T00:00:00Z','{}')`, `INSERT INTO activity(type,kind,actor,object,document) VALUES('Like','Like','x:user:alice','x:post:gone','{}'),('Undo','Like','x:user:alice','x:post:gone','{}'),('Like','Like','x:user:alice','x:post:one','{}'),('Create','Create','x:user:alice','x:post:hidden','{}')`, `INSERT INTO activity_dropped VALUES(4,'2026-01-04T00:00:00Z'); INSERT INTO activity_hidden VALUES(5,'2026-01-04T00:00:00Z')`, `INSERT INTO activity_public VALUES(1,'2026-01-03T00:00:00Z'); INSERT INTO activity_alias VALUES(1,'hello')`}
+	for _, q := range sqls {
+		if _, e = db.Exec(q); e != nil {
+			t.Fatal(e)
+		}
+	}
+	db.Close()
+	before, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	files := filepath.Join(d, "files")
+	os.Mkdir(files, 0700)
+	os.WriteFile(filepath.Join(files, "abc"), []byte("image"), 0600)
+	s, e := store.Open(filepath.Join(d, "v2.db"), filepath.Join(d, "blobs"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	stats, e := MigrateV1(ctx, path, files, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	after, _ := os.ReadFile(path)
+	if sha256.Sum256(before) != sha256.Sum256(after) {
+		t.Fatal("v1 database changed")
+	}
+	if stats.Versions != 4 || stats.Blobs != 2 || stats.Publications != 1 {
+		t.Fatalf("%+v", stats)
+	}
+	cs, e := s.ListContainers(ctx, "admin", "feed", 10)
+	if e != nil || len(cs) != 1 {
+		t.Fatalf("%v %v", cs, e)
+	}
+	entries, e := s.ReadContainerEntries(ctx, "admin", cs[0].ID, true)
+	if e != nil || len(entries) != 4 {
+		t.Fatalf("%v %v", entries, e)
+	}
+	var gone, undone, post bool
+	for _, v := range entries {
+		if v.NativeID == "gone" && v.State == "gone" {
+			gone = true
+		}
+		if v.Kind == "like" && v.State == "undone" {
+			undone = true
+		}
+		if v.NativeID == "one" && v.Text == "second" {
+			post = true
+		}
+	}
+	if !gone || !undone || !post {
+		t.Fatalf("entries: %+v", entries)
+	}
+	check, e := sql.Open("sqlite", filepath.Join(d, "v2.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer check.Close()
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{`SELECT count(*) FROM entry_revision WHERE text='first'`, 1},
+		{`SELECT count(*) FROM entry_blob WHERE kind='draft'`, 1},
+		{`SELECT count(*) FROM entry_blob WHERE kind='image'`, 1},
+		{`SELECT count(*) FROM entry WHERE state='deleted' AND text='' AND attrs IS NULL`, 1},
+		{`SELECT count(*) FROM entry WHERE kind='like' AND state='undone'`, 2},
+		{`SELECT count(*) FROM account WHERE source='x' AND native_id='alice' AND is_self=1`, 1},
+	} {
+		var n int
+		if e = check.QueryRow(tc.query).Scan(&n); e != nil || n != tc.want {
+			t.Fatalf("%s: %d %v", tc.query, n, e)
+		}
+	}
+	pub, e := s.ListPublications(ctx)
+	if e != nil || len(pub) != 1 || pub[0].Alias == nil || *pub[0].Alias != "hello" {
+		t.Fatalf("%v %v", pub, e)
+	}
+}
