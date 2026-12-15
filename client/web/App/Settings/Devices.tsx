@@ -30,7 +30,7 @@ export default function Devices({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className="settings-section settings-section--list">
-      <p className="settings-note">查看各设备的采集状态。</p>
+      <p className="settings-note">查看各设备的数据源状态。</p>
       {failed && (
         <p className="settings-note" role="status">
           无法加载设备。
@@ -48,7 +48,7 @@ export default function Devices({ onLogin }: { onLogin: () => void }) {
                 在线
               </span>
             </div>
-            <ul className="owner-chips" aria-label="采集器">
+            <ul className="owner-chips" aria-label="数据源">
               {device.collectors.map((collector) => (
                 <li
                   key={collector.name}
@@ -65,7 +65,7 @@ export default function Devices({ onLogin }: { onLogin: () => void }) {
                   {collector.state ? ` · ${collector.state}` : ''}
                 </li>
               ))}
-              {device.collectors.length === 0 && <li>没有采集器</li>}
+              {device.collectors.length === 0 && <li>没有数据源</li>}
             </ul>
           </li>
         ))}

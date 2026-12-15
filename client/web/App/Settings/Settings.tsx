@@ -8,7 +8,7 @@ import Website from './Website'
 const pages = [
   { path: '/settings/site/', title: '网站', description: '标题和页脚', icon: Globe },
   { path: '/settings/people/', title: '人物', description: '平台账号归属与人物顺序', icon: Users },
-  { path: '/settings/devices/', title: '设备', description: '在线设备与采集状态', icon: Laptop },
+  { path: '/settings/devices/', title: '设备', description: '在线设备与数据源状态', icon: Laptop },
   {
     path: '/settings/password/',
     title: '修改密码',

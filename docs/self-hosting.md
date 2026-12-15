@@ -7,7 +7,7 @@
 (cd server && mkdir -p build && CGO_ENABLED=0 go build -trimpath -o build/atrace-server .)
 ```
 
-在同一个终端生成采集令牌，初始化主人密码并启动服务。请保存生成的采集令牌，供之后启动采集器时使用。
+在同一个终端生成数据源令牌，初始化主人密码并启动服务。请保存生成的数据源令牌，供之后启动数据源时使用。
 
 ```bash
 export ATRACE_COLLECT_TOKEN="$(bun -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
@@ -31,9 +31,9 @@ bun scripts/import-demo.mjs
 
 首页页脚默认隐藏。主人可以在「设置 → 网站」填写页脚 HTML，例如 `<a href="https://example.org">站点信息</a>`。支持文本、链接和简单格式。清空并保存即可隐藏。
 
-## 采集器
+## 数据源
 
-采集器用 `ATRACE_COLLECT_TOKEN` 提交数据。浏览器采集示例依赖已安装的 Ego Browser 和你自己的已登录会话，可用 `ATRACE_EGO` 指定可执行文件。采集器目录和提交协议见[采集器说明](../client/cli/collector-examples/AGENTS.md)。
+数据源用 `ATRACE_COLLECT_TOKEN` 提交数据。浏览器类的数据源示例依赖已安装的 Ego Browser 和你自己的已登录会话，可用 `ATRACE_EGO` 指定可执行文件。数据源目录和提交协议见[数据源说明](../client/cli/collector-examples/AGENTS.md)。
 
 ## 构建镜像和桌面 App
 
