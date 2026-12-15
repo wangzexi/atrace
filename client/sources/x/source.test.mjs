@@ -1,0 +1,27 @@
+import { test, expect, setSystemTime, spyOn } from "bun:test";
+import { recordsFor } from "./convert.mjs";
+import { writer, exitCode } from "./sync.mjs";
+import data from "./testdata/responses.json";
+
+test("synthetic responses produce the golden contract", async () => {
+  setSystemTime(new Date("2026-12-01T00:00:00Z"));
+  const lines = [];
+  const log = spyOn(console, "log").mockImplementation(line => lines.push(line));
+  try {
+    const r = recordsFor("x", data.me, "alex");
+    const put = writer({ dry: true }, () => { throw Error("unexpected request"); }, async () => {}, async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }));
+    await put(r.start);
+    await put(...r.post(data.post));
+    await put(...r.post(data.reply));
+    await put(...r.reaction(data.other, "like"));
+    await put(...r.reaction(data.other, "bookmark"));
+    await put(...r.post({ ...data.post, rest_id: "104", legacy: { ...data.post.legacy, retweeted_status_result: { result: data.other } } }));
+  } finally { log.mockRestore(); setSystemTime(); }
+  const actual = lines.join("\n") + "\n";
+  if (process.env.UPDATE_GOLDEN === "1") await Bun.write(import.meta.dir + "/testdata/golden.ndjson", actual);
+  expect(actual).toBe(await Bun.file(import.meta.dir + "/testdata/golden.ndjson").text());
+});
+test("classifies platform failures", () => {
+  expect(exitCode("HTTP 429")).toBe(11);
+  expect(exitCode("not logged in")).toBe(10);
+});
