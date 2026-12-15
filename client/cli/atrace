@@ -303,7 +303,7 @@ async function main([name, ...args]) {
     const bundledExamples = join(import.meta.dir, 'examples');
     const examples = fs.existsSync(bundledExamples)
       ? bundledExamples
-      : join(import.meta.dir, 'source-examples');
+      : join(import.meta.dir, '..', 'sources');
     const sources = sourceRoot();
     console.log(`用法：atrace COMMAND [ARGS]
 
@@ -318,7 +318,7 @@ ${list.join('\n')}
 编写数据源：
   参考目录：${examples}
   数据源目录：${sources}
-  按参考目录里的 AGENTS.md 编写数据源。现有平台脚本仍使用 v1。
+  按参考目录里的 AGENTS.md 编写数据源，复制最接近的一个再改。
   App 自动读取各数据源目录的 config.json，不需要注册或重启。
   atrace source <数据源> [--full | --target=ID]  手动运行本机已安装的数据源
 
