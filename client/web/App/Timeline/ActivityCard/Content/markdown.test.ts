@@ -13,7 +13,6 @@ function post(
     author: '',
     title: '',
     content,
-    markdown: true,
     published: '',
     url: '',
     images,
@@ -108,7 +107,7 @@ describe('Pictures in a Markdown text', () => {
       '/files/aaaaaaaa',
       '/files/cccccccc',
     ])
-    expect(galleryOf(article).images).toEqual(['/files/aaaaaaaa'])
+    expect(galleryOf(article, 'example', 'Create').images).toEqual(['/files/aaaaaaaa'])
   })
 })
 

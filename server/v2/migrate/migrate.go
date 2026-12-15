@@ -234,7 +234,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		}
 		lastObserved[id] = observed
 		attrs := map[string]any{}
-		for _, key := range []string{"type", "name", "url", "summary", "mediaType"} {
+		for _, key := range []string{"type", "name", "url", "summary"} {
 			if v, ok := d[key]; ok {
 				attrs[key] = v
 			}

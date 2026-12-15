@@ -1,8 +1,7 @@
 // Text of a post, cut after six lines with a 显示更多 button.
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Post } from '../../../api'
-import Default, { html as defaultHTML, type TextProps } from './Default'
-import { renderMarkdown } from './markdown'
+import { pickRenderer } from '../Renderers'
 
 const EXCERPT_HEIGHT = 120 // six lines of 20px
 
@@ -13,14 +12,17 @@ export default function Content({
   post,
   clamp,
   more = true,
+  source,
+  kind,
 }: {
   post: Post
   clamp: boolean
   more?: boolean
+  source: string
+  kind: string
 }) {
-  const renderer = useRenderer(post.id)
-  const Text = renderer.default
-  const html = post.markdown ? renderer.html(renderMarkdown(post).html) : null
+  const renderer = pickRenderer(source, kind)
+  const content = renderer.text(post)
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [excerpt, setExcerpt] = useState<number | null>(null)
@@ -43,12 +45,12 @@ export default function Content({
     <>
       <div
         ref={ref}
-        className={'entry-text' + (post.markdown ? ' entry-md' : '')}
+        className={'entry-text' + (renderer.html ? ' entry-md' : '')}
         data-clamped={clamp && !open}
         style={clamp && !open && excerpt !== null ? { maxHeight: excerpt } : undefined}
-        {...(html === null
-          ? { children: <Text text={post.content} /> }
-          : { dangerouslySetInnerHTML: { __html: html } })}
+        {...(renderer.html
+          ? { dangerouslySetInnerHTML: { __html: content as string } }
+          : { children: content })}
       />
       {more && clamp && excerpt !== null && !open && (
         <button className="show-more" type="button" onClick={() => setOpen(true)}>
@@ -59,38 +61,8 @@ export default function Content({
   )
 }
 
-interface Renderer {
-  default: ComponentType<TextProps>
-  html: (html: string) => string
-}
-const fallback: Renderer = { default: Default, html: defaultHTML }
-const loaders: Record<string, () => Promise<Renderer>> = {
-  weibo: () => import('./Weibo/Weibo'),
-  xhs: () => import('./Xiaohongshu/Xiaohongshu'),
-  xiaohongshu: () => import('./Xiaohongshu/Xiaohongshu'),
-}
-const loaded: Record<string, Renderer> = {}
-function useRenderer(id: string): Renderer {
-  const platform = id.split(':')[0]
-  const [, redraw] = useState(0)
-  useEffect(() => {
-    const load = loaders[platform]
-    if (!load || loaded[platform]) return
-    let active = true
-    void load()
-      .then((renderer) => {
-        loaded[platform] = renderer
-        if (active) redraw((count) => count + 1)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [platform])
-  return loaded[platform] ?? fallback
-}
-
-export function ContentText({ source, text }: { source: string; text: string }) {
-  const Text = useRenderer(source).default
-  return <Text text={text} />
+export function ContentText({ source, kind, text }: { source: string; kind: string; text: string }) {
+  const renderer = pickRenderer(source, kind)
+  const content = renderer.text({ content: text } as Post)
+  return renderer.html ? <div className="entry-md" dangerouslySetInnerHTML={{ __html: content as string }} /> : <>{content}</>
 }

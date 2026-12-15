@@ -5,6 +5,7 @@ import { ChatCard, Transcript, dayTarget, stamp, workSummary } from './ChatRende
 
 const ts = '2026-12-14T16:08:00Z'
 const entry: Entry = {
+  source: "example",
   ref: 'd22-20261215',
   id: 'd22-20261215',
   type: 'Chat',

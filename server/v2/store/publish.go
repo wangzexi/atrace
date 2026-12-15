@@ -17,11 +17,12 @@ type PublicBlob struct {
 	Kind   string `json:"kind"`
 }
 type PublicEntry struct {
-	ID    int64        `json:"id"`
-	Kind  string       `json:"kind"`
-	TS    int64        `json:"ts"`
-	Text  string       `json:"text"`
-	Blobs []PublicBlob `json:"blobs"`
+	Source string       `json:"source"`
+	ID     int64        `json:"id"`
+	Kind   string       `json:"kind"`
+	TS     int64        `json:"ts"`
+	Text   string       `json:"text"`
+	Blobs  []PublicBlob `json:"blobs"`
 }
 type Snapshot struct {
 	EntryIDs []int64       `json:"entry_ids"`
@@ -65,7 +66,7 @@ func (s *Store) publish(ctx context.Context, id int64, alias string, container b
 			return err
 		}
 		for _, x := range entries {
-			p := PublicEntry{ID: x.ID, Kind: x.Kind, TS: x.TS, Text: x.Text, Blobs: []PublicBlob{}}
+			p := PublicEntry{Source: x.Source, ID: x.ID, Kind: x.Kind, TS: x.TS, Text: x.Text, Blobs: []PublicBlob{}}
 			rows, e := tx.QueryContext(ctx, `SELECT sha256,name,mime,kind FROM entry_blob WHERE entry_id=? AND kind<>'draft' AND sha256 IS NOT NULL ORDER BY idx`, x.ID)
 			if e != nil {
 				return e

@@ -1,4 +1,3 @@
-import { ChatCard } from '../../Chats/ChatRenderer'
 // One entry of the timeline or of a post's own page.
 import { formatWhen } from './time'
 import { CloudExclamationPoint, Globe, GlobeOff, Share, Trash2 } from 'lucide-react'
@@ -37,9 +36,6 @@ export default function ActivityCard({
   detail,
   onOpen,
 }: { entry: EntryData } & Actions) {
-  if (entry.type === 'Chat') {
-    return <ChatCard entry={entry} onOpen={onOpen} />
-  }
   const canManage = entry.activityId > 0
   const visibilityAction = entry.public ? '已公开' : '未公开'
   const quote = entry.quote
@@ -47,7 +43,7 @@ export default function ActivityCard({
   const post = entry.post
   const title = titleOf(entry)
   const time = timeOf(entry)
-  const gallery = entry.type === 'Create' && post ? galleryOf(post) : null
+  const gallery = entry.type === 'Create' && post ? galleryOf(post, entry.source, entry.type) : null
   return (
     <>
       <article
@@ -62,7 +58,7 @@ export default function ActivityCard({
       >
         {/* The post answered is a block of its own on top, then the owner's reply under it, as in a thread on X. */}
         {entry.replyTo && (
-          <PostCard post={entry.replyTo} onImage={onImage} onPerson={onPerson} reply />
+          <PostCard source={entry.source} kind={entry.type} post={entry.replyTo} onImage={onImage} onPerson={onPerson} reply />
         )}
         <div className="entry-rest">
           <div className="entry-more">
@@ -140,15 +136,14 @@ export default function ActivityCard({
             <p
               className={
                 'entry-title' +
-                (post?.content ? '' : ' entry-title--only') +
-                (post?.markdown ? ' entry-title--article' : '')
+                (post?.content ? '' : ' entry-title--only')
               }
             >
               {title}
             </p>
           )}
-          {post && <Content post={post} clamp={!detail} />}
-          {quote && <PostCard post={quote} onImage={onImage} onPerson={onPerson} />}
+          {post && <Content post={post} source={entry.source} kind={entry.type} clamp={!detail} />}
+          {quote && <PostCard source={entry.source} kind={entry.type} post={quote} onImage={onImage} onPerson={onPerson} />}
           {gallery && (
             <Media
               images={gallery.images}
@@ -166,7 +161,8 @@ export default function ActivityCard({
             <ReplyThread
               key={index}
               reply={reply}
-              source={entry.id}
+              source={entry.source}
+              kind={entry.type}
               onDelete={(gone) => onDeleteComment(entry, gone)}
               onPublic={canManage ? (reply) => onPublicComment(entry, reply) : undefined}
               onPerson={onPerson}

@@ -8,7 +8,6 @@ const post = (extra: Partial<Post> = {}): Post => ({
   author: 'a',
   title: '',
   content: 'text',
-  markdown: false,
   published: '',
   url: '',
   images: null,
@@ -16,6 +15,7 @@ const post = (extra: Partial<Post> = {}): Post => ({
   ...extra,
 })
 const entry = (extra: Partial<Entry>): Entry => ({
+  source: "example",
   activityId: 1,
   ref: 'r',
   gone: false,
@@ -90,7 +90,7 @@ it('keeps Live Photo motion in its image slot rather than repeating it as a stan
       images: ['/still.jpg'],
       videos: ['/motion.mov', '/ordinary.mp4'],
       livePhotos: { '/still.jpg': '/motion.mov' },
-    }),
+    }), "example", "Create",
   )
   expect(gallery.images).toEqual(['/still.jpg'])
   expect(gallery.videos).toEqual(['/ordinary.mp4'])
@@ -99,7 +99,7 @@ it('keeps Live Photo motion in its image slot rather than repeating it as a stan
 
 it('keeps a motion clip accessible when its still image is absent from the gallery', () => {
   expect(
-    galleryOf(post({ videos: ['/motion.mov'], livePhotos: { '/still.jpg': '/motion.mov' } }))
+    galleryOf(post({ videos: ['/motion.mov'], livePhotos: { '/still.jpg': '/motion.mov' } }), 'example', 'Create')
       .videos,
   ).toEqual(['/motion.mov'])
 })

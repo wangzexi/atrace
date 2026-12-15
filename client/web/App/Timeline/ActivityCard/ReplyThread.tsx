@@ -15,6 +15,7 @@ import { formatDate } from './time'
 export default function ReplyThread({
   reply,
   source,
+  kind,
   onDelete,
   onPublic,
   onPerson,
@@ -22,6 +23,7 @@ export default function ReplyThread({
 }: {
   reply: ReplyData
   source: string
+  kind: string
   onDelete: (reply: ReplyData) => void
   // The owner's own reply has its own entry, so it can be made public or private on its own.
   onPublic?: (reply: ReplyData) => void
@@ -100,9 +102,9 @@ export default function ReplyThread({
         )}
       </p>
       {reply.content && (
-        <p className="reply-text">
-          <ContentText source={source} text={reply.content} />
-        </p>
+        <div className="reply-text">
+          <ContentText source={source} kind={kind} text={reply.content} />
+        </div>
       )}
       {reply.images && <Media images={reply.images} videos={null} onImage={onImage} />}
     </div>

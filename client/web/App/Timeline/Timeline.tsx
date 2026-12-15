@@ -2,8 +2,8 @@ import { ArrowUpRight, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOAD_FAILED, personOfAccount, readEntry, wantPost, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
-import ActivityCard from './ActivityCard/ActivityCard'
-import Chats from '../Chats/Chats'
+import { chatKind, postKind, pickKind } from './kindRegistry'
+import type { Actions } from './ActivityCard/ActivityCard'
 import Share from './Share'
 import { useEntryActions } from './useEntryActions'
 import { DEFAULT_CHOICE, useTimeline } from './useTimeline'
@@ -36,6 +36,7 @@ export default function Timeline({
   onBack: () => void
   onTitleClick: (event: React.MouseEvent) => boolean
 }) {
+  const ConversationDetail = chatKind.detail
   const subpage = postId !== null || !!chat
   const markdownHref = chat
     ? `/c${String(chat.id).padStart(2, '0')}.md`
@@ -92,7 +93,7 @@ export default function Timeline({
     setDetail(entry)
     setDetailError('')
     // A card of a conversation is one day of it: the page is the whole conversation, at that day.
-    const day = entry.type === 'Chat' ? /^d\d+-(\d{8})$/.exec(entry.ref)?.[1] : undefined
+    const day = pickKind(entry.type).conversation ? /^d\d+-(\d{8})$/.exec(entry.ref)?.[1] : undefined
     navigate(day ? `${entry.url}#${day}` : `/${entry.ref}`)
   }
 
@@ -233,7 +234,7 @@ export default function Timeline({
       </PageHeader>
 
       {chat ? (
-        <Chats key={path} id={chat.id} targetDay={chat.day} />
+        <ConversationDetail key={path} id={chat.id} targetDay={chat.day} />
       ) : postId === null ? (
         <>
           <section className="feed" aria-label="个人时间线">
@@ -243,7 +244,7 @@ export default function Timeline({
               </button>
             )}
             {entries.map((entry) => (
-              <ActivityCard
+              <EntryCard
                 key={entry.ref}
                 entry={entry}
                 onImage={(images, index) => setViewing({ images, index })}
@@ -282,7 +283,7 @@ export default function Timeline({
         <>
           <section className="feed" aria-label="帖子详情">
             {detail && (
-              <ActivityCard
+              <EntryCard
                 key={detail.ref}
                 entry={detail}
                 detail
@@ -333,4 +334,9 @@ export default function Timeline({
       <ImageViewer viewing={viewing} onClose={() => setViewing(null)} onStep={step} />
     </>
   )
+}
+
+function EntryCard({ entry, ...actions }: { entry: EntryData } & Actions) {
+  const Card = actions.detail && !pickKind(entry.type).conversation ? postKind.detail : pickKind(entry.type).card
+  return <Card entry={entry} {...actions} />
 }
