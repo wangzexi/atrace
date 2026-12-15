@@ -142,6 +142,18 @@ func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string
 			}
 			return
 		}
+		if path == "/v1/refresh/stream" && r.Method == "GET" {
+			streamRefresh(w, r, st, scope)
+			return
+		}
+		if id, ok := strings.CutPrefix(path, "/v1/refresh/"); ok && r.Method == "POST" {
+			if err := answerRefresh(r, st, scope, id); err != nil {
+				fail(err)
+				return
+			}
+			w.WriteHeader(204)
+			return
+		}
 		if path == "/v1/put" && r.Method == "POST" {
 			data, e := io.ReadAll(io.LimitReader(r.Body, (4<<20)+1))
 			if e != nil || len(data) > 4<<20 {

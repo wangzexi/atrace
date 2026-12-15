@@ -59,7 +59,7 @@ chmod +x build/runtime/bin/atrace
 python3 - <<'PY'
 import shutil
 shutil.rmtree('build/runtime/examples')
-shutil.copytree('../cli/collector-examples','build/runtime/examples',ignore=shutil.ignore_patterns('.DS_Store'))
+shutil.copytree('../cli/source-examples','build/runtime/examples',ignore=shutil.ignore_patterns('.DS_Store'))
 PY
 (unset MYGO_UPDATER_PRIVATE_KEY; CGO_ENABLED=0 go tool mygo build -platform darwin/arm64 -skip-dmg -sign -)
 app="$PWD/build/darwin-arm64/Atrace.app"

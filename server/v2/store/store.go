@@ -21,6 +21,7 @@ var schema string
 // Store owns a single writer and a separate pool of readers. All mutations of
 // the database and blob directory must hold mu for their entire duration.
 type Store struct {
+	Refresh  RefreshHub
 	revision atomic.Uint64
 	writer   *sql.DB
 	reader   *sql.DB

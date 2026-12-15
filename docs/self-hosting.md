@@ -33,7 +33,7 @@ bun scripts/import-demo.mjs
 
 ## 数据源
 
-数据源用 `ATRACE_COLLECT_TOKEN` 提交数据。浏览器类的数据源示例依赖已安装的 Ego Browser 和你自己的已登录会话，可用 `ATRACE_EGO` 指定可执行文件。数据源目录和提交协议见[数据源说明](../client/cli/collector-examples/AGENTS.md)。
+数据源用 `ATRACE_COLLECT_TOKEN` 提交数据。浏览器类的数据源示例依赖已安装的 Ego Browser 和你自己的已登录会话，可用 `ATRACE_EGO` 指定可执行文件。这些示例仍使用 v1 协议。新版运行器使用 [v2 数据源协议](../client/cli/source-examples/AGENTS.md)。
 
 ## 构建镜像和桌面 App
 

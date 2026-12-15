@@ -1,0 +1,42 @@
+# 编写 Atrace 数据源
+
+每个平台、每种角色各建一个独立数据源。例如，归档自己的内容用 `notes`，归档另一个人的内容用 `notes-user`。每个数据源自行处理平台格式、权限、限速和同步游标。各数据源之间不共享代码。纯展示映射可交给 Web 服务中的可选渲染器。
+
+这里的示例脚本仍使用 v1，移植到下述协议后再运行。
+
+## 安装和运行
+
+在 `~/.atrace/sources/` 或 `ATRACE_SOURCES` 指定的目录中建一个文件夹。文件夹名就是 `source`。每个文件夹包含以下文件。
+
+- `config.json` 必须有设备本地时区的五段 `cron`。可选的 `paused` 为真时暂停运行和刷新。其他键由数据源自行读取。
+- 入口是可执行文件 `run` 或 `index.mjs`。两者同时存在时优先执行 `./run`，否则执行 `bun index.mjs`。工作目录是该文件夹。
+
+```json
+{"cron":"15 */6 * * *","paused":false,"account":"alex"}
+```
+
+App 自动发现变化，定时任务和刷新任务共用一个先进先出的串行队列。每次最多运行 60 分钟。手动运行可用 `atrace source notes`，按需加 `--target=abc` 或 `--full`。
+
+| 环境变量 | 含义 |
+| --- | --- |
+| `ATRACE_SERVER` | 核心地址 |
+| `ATRACE_TOKEN` | 具有 `write:<source>` 或 `write:*` 权限的 Bearer 令牌。开发环境关闭认证时可为空 |
+| `ATRACE_SOURCE` | 文件夹名，用作每条记录的来源 |
+| `ATRACE_DEVICE` | 设备显示名，默认本机名 |
+| `ATRACE_TARGET` | 可选，逗号分隔的原生 ID。只同步这些目标 |
+| `ATRACE_FULL` | 手动请求全量同步时为 `1` |
+
+## 写入和刷新
+
+用 `POST /v1/put` 写入 NDJSON，每行一条记录，单批最多 1,000 条且不超过 4 MiB。保持 `(source, native_id)` 稳定，先写容器再写条目。收到成功响应后再推进游标。提交前过滤密钥和思考过程，工具调用只保留工具名。写入与附件规则见[架构设计第三节](../../../docs/v2-architecture.md)。
+
+常驻程序可选支持刷新。App 已为每个运行中的数据源维护 `GET /v1/refresh/stream?source=<source>` SSE 连接。收到 `refresh` 事件后，App 向 `POST /v1/refresh/{id}` 回复 `{"status":"queued"}`，相同目标只排一次。脚本读取 `ATRACE_TARGET` 并通过 `put` 写入。任务结束后 App 回复 `updated` 或 `error`，刷新答复仅含状态。
+
+| 退出码 | App 行为 |
+| --- | --- |
+| 0 | 成功，按计划继续 |
+| 10 | 显示未登录，停止重试。登录后更新数据源文件或重启 App |
+| 11 | 显示平台限制，停止调度，直到数据源文件变化或 App 重启 |
+| 其他 | 错误，按指数退避重试 |
+
+测试只用小型合成样本，不抓取完整历史。

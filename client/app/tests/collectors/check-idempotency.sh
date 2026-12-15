@@ -14,7 +14,7 @@ platform=${1:?usage: client/app/tests/collectors/check-idempotency.sh <platform>
 database=${2:-${ATRACE_DATABASE:-./data/atrace.db}}
 database=${database#sqlite:}
 here="$(cd "$(dirname "$0")" && pwd)"
-[ -f "$here/../../../cli/collector-examples/$platform/index.mjs" ] || { echo "no collector for $platform" >&2; exit 2; }
+[ -f "$here/../../../cli/source-examples/$platform/index.mjs" ] || { echo "no data source for $platform" >&2; exit 2; }
 
 counts() {
   sqlite3 "$database" "SELECT (SELECT count(*) FROM object_version) || ' versions, ' || (SELECT count(*) FROM activity) || ' activities'"
@@ -26,7 +26,7 @@ counts() {
 # non-empty line.
 run() {
   local label=$1 output status=0
-  output=$(ATRACE_COLLECTORS="$here/../../../cli/collector-examples" bun "$here/../../../cli/atrace" collect "$platform" 2>&1) || status=$?
+  output=$(ATRACE_SOURCES="$here/../../../cli/source-examples" bun "$here/../../../cli/atrace" source "$platform" 2>&1) || status=$?
   if [ "$status" -ne 0 ]; then
     echo "FAIL $platform: the $label run exited with $status" >&2
     echo "$output" | grep -v '^$' | tail -n 4 >&2

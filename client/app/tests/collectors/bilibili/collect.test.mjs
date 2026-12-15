@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const c = loadConversion(`${here}../../../../cli/collector-examples/bilibili/index.mjs`, [
+const c = loadConversion(`${here}../../../../cli/source-examples/bilibili/index.mjs`, [
   "videoDocuments", "dynamicDocuments", "collectionDocument", "likeDocument", "coinDocument", "coinsCollectionDocument", "addDocument", "isVideoMedia", "imageOf", "seconds", "targetOf",
 ]);
 const fixture = name => JSON.parse(readFileSync(`${here}testdata/${name}.json`, "utf8"));
@@ -130,7 +130,7 @@ test("times are read as seconds, and zero or junk is no time", () => {
 });
 
 test("bilibili: whoever wrote a post made it", () => {
-  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/collector-examples/bilibili/index.mjs`, ["authorshipOf"]);
+  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/source-examples/bilibili/index.mjs`, ["authorshipOf"]);
   assert.deepEqual(authorship({ type: "Note", id: "bilibili:dynamic:1", attributedTo: "bilibili:user:2", published: "2026-11-01T00:00:00Z" }), { type: "Create", actor: "bilibili:user:2", object: "bilibili:dynamic:1", published: "2026-11-01T00:00:00Z" });
   assert.deepEqual(authorship({ type: "Video", id: "bilibili:dynamic:1", attributedTo: "bilibili:user:2" }), { type: "Create", actor: "bilibili:user:2", object: "bilibili:dynamic:1" });
   assert.equal(authorship({ type: "Person", id: "bilibili:user:2", name: "someone" }), undefined, "a person is not a post");

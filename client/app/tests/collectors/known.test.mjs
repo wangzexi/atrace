@@ -11,7 +11,7 @@ const here = new URL(".", import.meta.url).pathname;
 // Blog is not here: it reads one archive and stores what changed by content, and has no list to walk.
 // Each folder is a collector; weibo-user and xiaohongshu-user read another account and walk lists the same way.
 const PLATFORMS = ["weibo", "weibo-user", "x", "xiaohongshu", "xiaohongshu-user", "bilibili", "zhihu", "douyin", "github"];
-const rule = Object.fromEntries(PLATFORMS.map(platform => [platform, loadConversion(`${here}../../../cli/collector-examples/${platform}/index.mjs`, ["activityKey", "newestFirst", "takeUnknown", "KNOWN_RUN"], { uncloned: ["KNOWN_RUN", "newestFirst", "takeUnknown"], ...(platform.startsWith("weibo") ? { assign: { WEIBO_UID: "1000000001" } } : {}) })]));
+const rule = Object.fromEntries(PLATFORMS.map(platform => [platform, loadConversion(`${here}../../../cli/source-examples/${platform}/index.mjs`, ["activityKey", "newestFirst", "takeUnknown", "KNOWN_RUN"], { uncloned: ["KNOWN_RUN", "newestFirst", "takeUnknown"], ...(platform.startsWith("weibo") ? { assign: { WEIBO_UID: "1000000001" } } : {}) })]));
 
 for (const platform of PLATFORMS) {
   const { activityKey, newestFirst } = rule[platform];
@@ -51,7 +51,7 @@ for (const platform of PLATFORMS) {
     assert.equal(fresh.done, false);
   });
 
-  test(`${platform}: the key of an item is its activity, as /collect/known asks`, () => {
+  test(`${platform}: the key of an item is its activity`, () => {
     const entries = [
       { role: "author", document: { type: "Person", id: `${platform}:user:1` } },
       { role: "post", document: { type: "Note", id: `${platform}:post:1` } },
@@ -75,7 +75,7 @@ function keyOfExpected(activityKey, entries) {
 }
 
 test("weibo: the key of a post and of a like is the activity its synthetic documents hold", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/weibo/index.mjs`, ["statusKey", "reactionKey", "likeDocument", "addDocument", "activityKey"], { assign: { WEIBO_UID: "1000000001" } });
+  const c = loadConversion(`${here}../../../cli/source-examples/weibo/index.mjs`, ["statusKey", "reactionKey", "likeDocument", "addDocument", "activityKey"], { assign: { WEIBO_UID: "1000000001" } });
   let checked = 0;
   for (const file of readdirSync(`${here}weibo/testdata`)) {
     const fixture = synthetic(`${here}weibo/testdata/${file}`);
@@ -101,7 +101,7 @@ test("weibo: the key of a post and of a like is the activity its synthetic docum
 });
 
 test("x: the key of a tweet is the activity its synthetic documents hold; context and follow-ups have none", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/x/index.mjs`, ["tweetKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
+  const c = loadConversion(`${here}../../../cli/source-examples/x/index.mjs`, ["tweetKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
   let keyed = 0;
   for (const file of readdirSync(`${here}x/testdata`)) {
     const fixture = synthetic(`${here}x/testdata/${file}`);
@@ -119,7 +119,7 @@ test("x: the key of a tweet is the activity its synthetic documents hold; contex
 });
 
 test("xiaohongshu: the key of an own note, a like and a favorite is the activity its synthetic documents hold", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/xiaohongshu/index.mjs`, ["ownCardKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
+  const c = loadConversion(`${here}../../../cli/source-examples/xiaohongshu/index.mjs`, ["ownCardKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
   let checked = 0;
   for (const file of readdirSync(`${here}xhs/testdata`)) {
     const { kind, input, expected } = synthetic(`${here}xhs/testdata/${file}`);
@@ -132,7 +132,7 @@ test("xiaohongshu: the key of an own note, a like and a favorite is the activity
 });
 
 test("bilibili: the key of a coin, a like, a favorite and a dynamic is the activity its synthetic documents hold", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/bilibili/index.mjs`, ["keyOfDocument", "dynamicKey", "addDocument", "coinDocument", "likeDocument", "activityKey"]);
+  const c = loadConversion(`${here}../../../cli/source-examples/bilibili/index.mjs`, ["keyOfDocument", "dynamicKey", "addDocument", "coinDocument", "likeDocument", "activityKey"]);
   let checked = 0;
   for (const file of readdirSync(`${here}bilibili/testdata`)) {
     const { kind, input, expected } = synthetic(`${here}bilibili/testdata/${file}`);
@@ -154,7 +154,7 @@ test("bilibili: the key of a coin, a like, a favorite and a dynamic is the activ
 });
 
 test("zhihu: the object of an answer, an article or a pin is the one its documents are stored under", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/zhihu/index.mjs`, ["objectOf", "createKey", "likeKey", "addKey", "contentDocuments"]);
+  const c = loadConversion(`${here}../../../cli/source-examples/zhihu/index.mjs`, ["objectOf", "createKey", "likeKey", "addKey", "contentDocuments"]);
   let checked = 0;
   for (const file of readdirSync(`${here}zhihu/testdata`)) {
     const { kind, input } = synthetic(`${here}zhihu/testdata/${file}`);
@@ -173,7 +173,7 @@ test("zhihu: the object of an answer, an article or a pin is the one its documen
 });
 
 test("douyin: the key of a work, a like and a favorite is the activity its synthetic documents hold", () => {
-  const c = loadConversion(`${here}../../../cli/collector-examples/douyin/index.mjs`, ["workKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
+  const c = loadConversion(`${here}../../../cli/source-examples/douyin/index.mjs`, ["workKey", "reactionKey", "likeDocument", "addDocument", "activityKey"]);
   let checked = 0;
   for (const file of readdirSync(`${here}douyin/testdata`)) {
     const { kind, input, expected } = synthetic(`${here}douyin/testdata/${file}`);

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const c = loadConversion(`${here}../../../../cli/collector-examples/github/index.mjs`, [
+const c = loadConversion(`${here}../../../../cli/source-examples/github/index.mjs`, [
   "cardOf", "repoOfHref", "repoDocuments", "addDocument", "personDocument", "activityKey", "authorshipOf", "targetRepoOf",
 ]);
 

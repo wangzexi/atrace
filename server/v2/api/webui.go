@@ -461,6 +461,13 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		respond(w, out)
 	})
+	openConversation := func(r *http.Request, id int64) (store.BrowserItem, error) {
+		item, err := st.WebConversation(r.Context(), id)
+		if err == nil && refreshItem(r, st, item) {
+			return st.WebConversation(r.Context(), id)
+		}
+		return item, err
+	}
 	mux.HandleFunc("GET /api/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !owner(r) {
 			http.Error(w, "unauthorized", 401)
@@ -471,7 +478,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			http.NotFound(w, r)
 			return
 		}
-		item, e := st.WebConversation(r.Context(), id)
+		item, e := openConversation(r, id)
 		if e != nil {
 			http.NotFound(w, r)
 			return
@@ -650,8 +657,14 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				http.NotFound(w, r)
 				return
 			}
-			item.Day = day
 			turns, e := st.WebDayEntries(r.Context(), id, day, -1)
+			if e == nil && len(turns) > 0 && refreshItem(r, st, item) {
+				item, e = st.WebConversation(r.Context(), id)
+				if e == nil {
+					turns, e = st.WebDayEntries(r.Context(), id, day, -1)
+				}
+			}
+			item.Day = day
 			if e != nil || len(turns) == 0 {
 				http.NotFound(w, r)
 				return
@@ -686,7 +699,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			}
 		}
 		if typ == "container" {
-			item, err := st.WebConversation(r.Context(), id)
+			item, err := openConversation(r, id)
 			if err != nil {
 				http.NotFound(w, r)
 				return
@@ -702,6 +715,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		if id > 0 {
 			items, err := st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
+			if err == nil && len(items) > 0 && refreshItem(r, st, items[0]) {
+				items, err = st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
+			}
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return

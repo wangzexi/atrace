@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const file = `${here}collector.mjs`;
+const file = `${here}conversion.mjs`;
 const globals = { ATRACE_CONFIG: {"repository":"example/blog","branch":"main","authorId":"github:user:example","authorName":"Example Author","authorUrl":"https://example.com/"} };
 const c = loadConversion(file, ["articleDocuments", "parseArticle", "timeOf", "encodePath", "readmePaths", "authorDocument"], { globals });
 const { parseTar } = loadConversion(file, ["parseTar"], { uncloned: ["parseTar"], globals });

@@ -57,3 +57,7 @@ func (s *Store) RevokeToken(id int64) error {
 		return e
 	})
 }
+
+func CanWrite(scope, source string) bool {
+	return scope == "admin" || scope == "write:*" || scope == "write:"+source
+}

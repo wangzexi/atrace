@@ -16,10 +16,9 @@ type settings struct {
 }
 
 type appConfig struct {
-	DevHost            string `json:"devHost,omitempty"`
-	Server             string `json:"server"`
-	CollectToken       string `json:"collectToken,omitempty"`
-	RemoteCollectToken string `json:"remoteCollectToken,omitempty"`
+	DevHost string `json:"devHost,omitempty"`
+	Server  string `json:"server"`
+	Token   string `json:"token,omitempty"`
 }
 
 func loadSettings() (settings, error) {
@@ -35,12 +34,20 @@ func loadSettings() (settings, error) {
 	if err != nil {
 		return settings{}, err
 	}
-	for _, dir := range []string{root, filepath.Join(root, "collectors"), filepath.Join(root, "logs")} {
+	directory := os.Getenv("ATRACE_SOURCES")
+	if directory == "" {
+		directory = filepath.Join(root, "sources")
+	}
+	directory, err = filepath.Abs(directory)
+	if err != nil {
+		return settings{}, err
+	}
+	for _, dir := range []string{directory, filepath.Join(root, "logs")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return settings{}, err
 		}
 	}
-	cfg := settings{home: home, file: filepath.Join(root, "config.json"), directory: filepath.Join(root, "collectors"), env: map[string]string{}}
+	cfg := settings{home: home, file: filepath.Join(root, "config.json"), directory: directory, env: map[string]string{}}
 	var stored appConfig
 	raw, err := os.ReadFile(cfg.file)
 	if err == nil {
@@ -51,16 +58,13 @@ func loadSettings() (settings, error) {
 		return settings{}, err
 	}
 
-	cfg.env["ATRACE_COLLECT_TOKEN"] = stored.CollectToken
-	cfg.env["ATRACE_REMOTE_COLLECT_TOKEN"] = stored.RemoteCollectToken
+	cfg.env["ATRACE_TOKEN"] = stored.Token
+
 	for _, pair := range os.Environ() {
 		k, v, _ := strings.Cut(pair, "=")
 		cfg.env[k] = v
 	}
-	if directory := cfg.env["ATRACE_COLLECTORS"]; directory != "" {
-		cfg.directory = directory
-	}
-	for _, candidate := range []string{cfg.env["ATRACE_URL"], stored.Server, "http://127.0.0.1:8183"} {
+	for _, candidate := range []string{cfg.env["ATRACE_SERVER"], stored.Server, "http://127.0.0.1:8183"} {
 		if address, err := serverAddress(candidate); err == nil {
 			cfg.server = address
 			break
@@ -75,6 +79,9 @@ func loadSettings() (settings, error) {
 	executable, _ := os.Executable()
 	cfg.bin = filepath.Dir(executable)
 	cfg.env["ATRACE_HOME"] = root
+	if cfg.env["ATRACE_DEVICE"] == "" {
+		cfg.env["ATRACE_DEVICE"], _ = os.Hostname()
+	}
 	return cfg, nil
 }
 
@@ -93,14 +100,6 @@ func localServer(u *url.URL) bool {
 		return true
 	}
 	return false
-}
-
-func (s settings) token() string {
-	u, _ := url.Parse(s.server)
-	if localServer(u) {
-		return s.env["ATRACE_COLLECT_TOKEN"]
-	}
-	return s.env["ATRACE_REMOTE_COLLECT_TOKEN"]
 }
 
 func (s settings) saveServer(server string) error {

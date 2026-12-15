@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const c = loadConversion(`${here}../../../../cli/collector-examples/zhihu/index.mjs`, [
+const c = loadConversion(`${here}../../../../cli/source-examples/zhihu/index.mjs`, [
   "contentDocuments", "collectionDocument", "pinBody", "voteRows", "likeDocument", "addDocument", "createDocument", "highlightDocument", "highlightCollectionDocument", "timestamp", "platformID", "canonicalImage", "targetOf",
 ]);
 const fixture = name => JSON.parse(readFileSync(`${here}testdata/${name}.json`, "utf8"));
@@ -116,7 +116,7 @@ test("an underlined sentence is a Note quoting its answer, in one collection of 
 
 // A source that cannot be had is skipped; a refusal is not, so a block is not taken for a few deleted answers.
 test("a source that went away is told from Zhihu refusing", () => {
-  const { sourceUnavailable } = loadConversion(`${here}../../../../cli/collector-examples/zhihu/index.mjs`, ["sourceUnavailable"]);
+  const { sourceUnavailable } = loadConversion(`${here}../../../../cli/source-examples/zhihu/index.mjs`, ["sourceUnavailable"]);
   for (const gone of [
     'page.fetch uses window.fetch and obeys browser CORS. Request "https://www.zhihu.com/api/v4/answers/1?include=content" from "https://www.zhihu.com" failed: TypeError: Failed to fetch',
     "Zhihu /api/v4/answers/1: HTTP 404",
@@ -128,7 +128,7 @@ test("a source that went away is told from Zhihu refusing", () => {
 });
 
 test("zhihu: whoever wrote a post made it", () => {
-  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/collector-examples/zhihu/index.mjs`, ["authorshipOf"]);
+  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/source-examples/zhihu/index.mjs`, ["authorshipOf"]);
   assert.deepEqual(authorship({ type: "Note", id: "zhihu:answer:1", attributedTo: "zhihu:user:2", published: "2026-11-01T00:00:00Z" }), { type: "Create", actor: "zhihu:user:2", object: "zhihu:answer:1", published: "2026-11-01T00:00:00Z" });
   assert.deepEqual(authorship({ type: "Video", id: "zhihu:answer:1", attributedTo: "zhihu:user:2" }), { type: "Create", actor: "zhihu:user:2", object: "zhihu:answer:1" });
   assert.equal(authorship({ type: "Person", id: "zhihu:user:2", name: "someone" }), undefined, "a person is not a post");

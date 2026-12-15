@@ -2,7 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +53,7 @@ func TestGolden(t *testing.T) {
 	if e := os.WriteFile(filepath.Join(sessions, "session.jsonl"), b, 0600); e != nil {
 		t.Fatal(e)
 	}
-	rs, e := parse(filepath.Join(sessions, "session.jsonl"), "codex-mini-eu", "laptop")
+	rs, e := parse(filepath.Join(sessions, "session.jsonl"), "codex-mini-eu", "laptop", nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -74,12 +77,58 @@ func TestGolden(t *testing.T) {
 	}
 }
 func TestStableIDs(t *testing.T) {
-	a, _ := parse("testdata/session.jsonl", "source", "device")
-	b, _ := parse("testdata/session.jsonl", "source", "device")
+	a, _ := parse("testdata/session.jsonl", "source", "device", nil)
+	b, _ := parse("testdata/session.jsonl", "source", "device", nil)
 	if string(canonical(a)) != string(canonical(b)) {
 		t.Fatal("unstable output")
 	}
 	if !strings.Contains(string(canonical(a)), "environment_context") || len(a) != 6 {
 		t.Fatal("envelope should be container metadata only")
+	}
+}
+
+func TestTarget(t *testing.T) {
+	dir := t.TempDir()
+	data, err := os.ReadFile("testdata/session.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "session-codex"
+	header, _, _ := bytes.Cut(data, []byte("\n"))
+	other := append(bytes.ReplaceAll(header, []byte(id), []byte("other")), []byte("\ninvalid body")...)
+	for file, raw := range map[string][]byte{"a.jsonl": other, "b.jsonl": data, "c.jsonl": []byte("unread")} {
+		if err := os.WriteFile(filepath.Join(dir, file), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	received := make(chan string, 3)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/put" {
+			t.Error(r.Method, r.URL.Path)
+		}
+		scan := bufio.NewScanner(r.Body)
+		for scan.Scan() {
+			var rec struct {
+				Type      string
+				ID        string `json:"native_id"`
+				Container string `json:"container_native_id"`
+			}
+			if err := json.Unmarshal(scan.Bytes(), &rec); err != nil {
+				t.Error(err)
+			}
+			if rec.Type == "container" {
+				received <- rec.ID
+			}
+			if rec.Type == "entry" && rec.Container != id {
+				t.Error(rec.Container)
+			}
+		}
+	}))
+	defer srv.Close()
+	if err := syncDir(t.Context(), dir, "notes", "desktop", srv.URL, "", id); err != nil {
+		t.Fatal(err)
+	}
+	if len(received) != 1 || <-received != id {
+		t.Fatal("wrong session")
 	}
 }
