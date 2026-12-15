@@ -19,11 +19,9 @@
 
 运行 `atrace sh` 浏览档案目录。主人从 `/atrace` 按人物和月份进入条目目录，访客按月份浏览默认人物的公开记录。用 `grep` 找正文和文本附件，用 `cat` 读 `entry.md` 或 `entry.json`，用 `atrace download` 保存附件。站点时间线 Markdown 的尾部介绍只读档案 API，`atrace sh --help` 列出 CLI 可用命令。
 
-Blog 成稿采集后，可以用 `atrace blog-drafts <本地 Blog 目录>` 同步各篇文章 `refs/drafts/` 下的 Markdown 和纯文本。同步的草稿归档在对应文章的附件目录，仅主人可见。
-
 ## 开始使用
 
-[自托管说明](docs/self-hosting.md)包含构建、初始化和导入样例的步骤。
+[自托管说明](docs/self-hosting.md)包含构建和启动的步骤，[边界说明](docs/boundaries.md)讲核心、数据源和渲染器各管什么。
 
 ## 许可证
 

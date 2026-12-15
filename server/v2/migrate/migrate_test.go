@@ -20,7 +20,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	schema, e := os.ReadFile("../../core/schema.sqlite.sql")
+	schema, e := os.ReadFile("testdata/v1-schema.sql")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -119,7 +119,7 @@ func TestBatchVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema, err := os.ReadFile("../../core/schema.sqlite.sql")
+	schema, err := os.ReadFile("testdata/v1-schema.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
