@@ -152,7 +152,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 		for _, r := range records {
 			switch r.Type {
 			case "account":
-				_, err := tx.ExecContext(ctx, `INSERT INTO account(source,native_id,name,is_self,person_id) VALUES(?,?,?,?,?) ON CONFLICT(source,native_id) DO UPDATE SET name=excluded.name,is_self=excluded.is_self,person_id=excluded.person_id`, r.Source, r.NativeID, r.Name, r.IsSelf, r.PersonID)
+				_, err := tx.ExecContext(ctx, `INSERT INTO account(source,native_id,name,is_self,person_id) VALUES(?,?,?,?,?) ON CONFLICT(source,native_id) DO UPDATE SET name=excluded.name,is_self=excluded.is_self,person_id=COALESCE(excluded.person_id,account.person_id)`, r.Source, r.NativeID, r.Name, r.IsSelf, r.PersonID)
 				if err != nil {
 					return err
 				}
