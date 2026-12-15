@@ -116,3 +116,33 @@ func TestWebDaySummaryBoundary(t *testing.T) {
 		t.Fatalf("count=%d text=%q at=%d err=%v", count, text, at, err)
 	}
 }
+
+func TestWebChatNamesUsesWhatTheSourceReported(t *testing.T) {
+	d := t.TempDir()
+	s, err := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	records := []PutRecord{
+		{Type: "container", Source: "example", NativeID: "chat", Kind: "ai"},
+		{Type: "container", Source: "example", NativeID: "quiet", Kind: "ai"},
+		{Type: "account", Source: "example", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "account", Source: "example", NativeID: "bot", Name: "Helper"},
+		{Type: "entry", Source: "example", NativeID: "a", ContainerNativeID: "chat", ActorNativeID: "me", Kind: "message", Text: "hi", TS: 1},
+		{Type: "entry", Source: "example", NativeID: "b", ContainerNativeID: "chat", ActorNativeID: "bot", Kind: "message", Text: "hello", TS: 2},
+		{Type: "entry", Source: "example", NativeID: "c", ContainerNativeID: "quiet", ActorNativeID: "bot", Kind: "message", Text: "alone", TS: 3},
+	}
+	if err := s.PutBatch(ctx, "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	// The reported name stands, even a plain "Me": nothing is guessed from other accounts.
+	if self, peer, err := s.WebChatNames(ctx, 1); err != nil || self != "Me" || peer != "Helper" {
+		t.Fatalf("%q %q %v", self, peer, err)
+	}
+	// With no self side in the conversation only the plain default is left.
+	if self, peer, err := s.WebChatNames(ctx, 2); err != nil || self != "我" || peer != "Helper" {
+		t.Fatalf("%q %q %v", self, peer, err)
+	}
+}
