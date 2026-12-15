@@ -1,0 +1,197 @@
+{
+  "post": {
+    "idstr": "9304330510355219",
+    "created_at": "Sun Nov 08 01:47:45 +0800 2026",
+    "mblogid": "fixture0176",
+    "user": {
+      "id": 1000000001,
+      "idstr": "1000000001",
+      "screen_name": "示例文本示例文本示"
+    },
+    "text_raw": "示例文本 [微笑]",
+    "pic_infos": {
+      "fixture": {
+        "largest": {
+          "url": "https://example.com/image.png?signature=temporary"
+        }
+      }
+    },
+    "comments_count": 1
+  },
+  "comment": {
+    "created_at": "Sun Nov 08 23:50:42 +0800 2026",
+    "id": 9950592922295404,
+    "rootidstr": "9950592922295404",
+    "text": "示例文本示例文本示例文本示例文本示例文本示例",
+    "source": "示例 示例",
+    "user": {
+      "id": 9284305051,
+      "idstr": "9284305051",
+      "screen_name": "示例文本_示例",
+      "url": ""
+    },
+    "idstr": "9950592922295404",
+    "pic_num": 0,
+    "comments": [
+      {
+        "created_at": "Sun Nov 08 23:51:33 +0800 2026",
+        "id": 9805875551348176,
+        "rootidstr": "9950592922295404",
+        "text": "示例文本示例文本示例",
+        "source": "示例 示例",
+        "user": {
+          "id": 1000000001,
+          "idstr": "1000000001",
+          "screen_name": "示例文本示例文本示",
+          "url": ""
+        },
+        "idstr": "9805875551348176",
+        "reply_comment": {
+          "created_at": "Sun Nov 08 23:50:42 +0800 2026",
+          "id": 9950592922295404,
+          "rootidstr": "9950592922295404",
+          "text": "示例文本示例文本示例文本示例文本示例文本示例",
+          "user": {
+            "id": 9284305051,
+            "idstr": "9284305051",
+            "screen_name": "示例文本_示例",
+            "url": ""
+          },
+          "idstr": "9950592922295404",
+          "pic_num": 0
+        },
+        "pic_num": 0,
+        "text_raw": "示例文本示例文本示例"
+      },
+      {
+        "created_at": "Sun Nov 08 23:51:05 +0800 2026",
+        "id": 9319865240516032,
+        "rootidstr": "9950592922295404",
+        "text": "示例文本示例文本示例",
+        "source": "示例 示例",
+        "user": {
+          "id": 9284305051,
+          "idstr": "9284305051",
+          "screen_name": "示例文本_示例",
+          "url": ""
+        },
+        "idstr": "9319865240516031",
+        "reply_comment": {
+          "created_at": "Sun Nov 08 23:50:42 +0800 2026",
+          "id": 9950592922295404,
+          "rootidstr": "9950592922295404",
+          "text": "示例文本示例文本示例文本示例文本示例文本示例",
+          "user": {
+            "id": 9284305051,
+            "idstr": "9284305051",
+            "screen_name": "示例文本_示例",
+            "url": ""
+          },
+          "idstr": "9950592922295404",
+          "pic_num": 0
+        },
+        "pic_num": 0,
+        "text_raw": "示例文本示例文本示例"
+      }
+    ],
+    "fixture71aae3f9bee0b": false,
+    "text_raw": "示例文本示例文本示例文本示例文本示例文本示例"
+  },
+  "quote": {
+    "idstr": "9817684227975304",
+    "created_at": "Wed Oct 07 11:44:14 +0800 2026",
+    "mblogid": "fixture49fc",
+    "user": {
+      "id": 1000000001,
+      "idstr": "1000000001",
+      "screen_name": "示例文本示例文本示"
+    },
+    "text_raw": "示例文本示例文，示例文本示例文本，示例文本，示例文本示例文本示。",
+    "retweeted_status": {
+      "created_at": "Wed Oct 07 01:09:09 +0800 2026",
+      "id": 9449300047988076,
+      "idstr": "9449300047988075",
+      "mblogid": "fixturea852",
+      "user": {
+        "id": 9818842783,
+        "idstr": "9818842783",
+        "screen_name": "-示例文本示例文本"
+      },
+      "source": "示例文本示例文本示",
+      "pic_num": 0,
+      "fixturef0303e74ba": false,
+      "fixture622cb90eef": false,
+      "fixturea4a41b3d8": false,
+      "text_raw": "示例文本示例 示例文本示例文本示例文本示 示例文本示例文本 示例文本示 示例文本示 示例文本示例文本示例[示] ​​​"
+    }
+  },
+  "plain": {
+    "idstr": "9817684227975305",
+    "created_at": "Wed Oct 07 11:44:14 +0800 2026",
+    "mblogid": "fixturePlain",
+    "user": {
+      "id": 1000000001,
+      "idstr": "1000000001",
+      "screen_name": "示例文本示例文本示"
+    },
+    "text_raw": "转发微博",
+    "retweeted_status": {
+      "created_at": "Wed Oct 07 01:09:09 +0800 2026",
+      "id": 9449300047988076,
+      "idstr": "9449300047988075",
+      "mblogid": "fixturea852",
+      "user": {
+        "id": 9818842783,
+        "idstr": "9818842783",
+        "screen_name": "-示例文本示例文本"
+      },
+      "source": "示例文本示例文本示",
+      "pic_num": 0,
+      "fixturef0303e74ba": false,
+      "fixture622cb90eef": false,
+      "fixturea4a41b3d8": false,
+      "text_raw": "示例文本示例 示例文本示例文本示例文本示 示例文本示例文本 示例文本示 示例文本示 示例文本示例文本示例[示] ​​​"
+    }
+  },
+  "like": {
+    "idstr": "9857836571263846",
+    "created_at": "Mon Aug 17 11:44:16 +0800 2026",
+    "mblogid": "fixture99e4",
+    "user": {
+      "id": 9651126337,
+      "idstr": "9651126337",
+      "screen_name": "示例文本示例"
+    },
+    "text_raw": "示例文本示例文✅ ​​​"
+  },
+  "favorite": {
+    "idstr": "9808788481797742",
+    "created_at": "Mon Jun 21 10:37:22 +0800 2021",
+    "mblogid": "fixture2a12",
+    "user": {
+      "id": 9122648573,
+      "idstr": "9122648573",
+      "screen_name": "示例文本示"
+    },
+    "text_raw": "示例文本示例文 ​​​"
+  },
+  "long": {
+    "idstr": "9561016451869416",
+    "created_at": "Fri Nov 13 16:41:34 +0800 2026",
+    "mblogid": "fixtureb119",
+    "user": {
+      "id": 1000000001,
+      "idstr": "1000000001",
+      "screen_name": "示例文本示例文本示"
+    },
+    "text_raw": "示例文本，示例文本示例文本示例，示例文《示例文：示例文本示》。\n\n示例文本示例文本，示例文本示例文本示。\n\n示例文本示例：示例文本示例。\n\n示例文：\n\n示例文本示例文、示例文本示例，示例文本示、示例文本示例、示例文本示例，示例文本示例文本示例文本。\n\n示例文本示例文，示例文本示例文、示例文本  ​​​",
+    "isLongText": true
+  },
+  "longtext": {
+    "ok": 1,
+    "data": {
+      "longTextContent": "示例文本，示例文本示例文本示例，示例文《示例文：示例文本示》。\n\n示例文本示例文本，示例文本示例文本示。\n\n示例文本示例：示例文本示例。\n\n示例文：\n\n示例文本示例文、示例文本示例，示例文本示、示例文本示例、示例文本示例，示例文本示例文本示例文本。\n\n示例文本示例文，示例文本示例文、示例文本 示例文本示例、示例文本示例 示例文本，示例 示例文本示例 示例文本示例文本示例…\n\n示例文本示，示例文本示 示例文本示例、示例文本示。\n\n示《示例文本示》示例文 示例文本 示例文本示。\n\n示例文本 示例文本示例文 示例文本 示 示，示例 示例文本示例文 示例文本 示例 示。",
+      "url_struct": []
+    }
+  }
+}
