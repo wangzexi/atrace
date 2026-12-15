@@ -13,4 +13,4 @@ codex-source sync --server http://127.0.0.1:8184 --source codex-mini-eu --device
 pi-source sync --server http://127.0.0.1:8184 --source pi-mini-eu --device desktop
 ```
 
-Use `sync --target <native_id>` to sync one session by its container ID. Both programs also read `ATRACE_TARGET` from the runner, which can include several comma-separated IDs. They check session headers and skip unrelated session bodies. Install each program with an executable `run` that invokes its `sync` command and a `config.json` as described in [the data source guide](../client/cli/source-examples/AGENTS.md).
+Use `sync --target <native_id>` to sync one session by its container ID. Both programs also read `ATRACE_TARGET` from the runner, which can include several comma-separated IDs. They check session headers and skip unrelated session bodies. Install each program with an executable `run` that invokes its `sync` command and a `config.json` as described in [the data source guide](../client/sources/AGENTS.md).
