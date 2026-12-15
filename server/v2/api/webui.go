@@ -461,6 +461,13 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		respond(w, out)
 	})
+	openConversation := func(r *http.Request, id int64) (store.BrowserItem, error) {
+		item, err := st.WebConversation(r.Context(), id)
+		if err == nil && refreshItem(r, st, item) {
+			return st.WebConversation(r.Context(), id)
+		}
+		return item, err
+	}
 	mux.HandleFunc("GET /api/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !owner(r) {
 			http.Error(w, "unauthorized", 401)
@@ -471,7 +478,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			http.NotFound(w, r)
 			return
 		}
-		item, e := st.WebConversation(r.Context(), id)
+		item, e := openConversation(r, id)
 		if e != nil {
 			http.NotFound(w, r)
 			return
@@ -645,7 +652,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			id, err := strconv.ParseInt(m[1], 10, 64)
 			day := m[2][:4] + "-" + m[2][4:6] + "-" + m[2][6:]
 			_, dateErr := time.Parse("2006-01-02", day)
-			item, e := st.WebConversation(r.Context(), id)
+			item, e := openConversation(r, id)
 			if err != nil || dateErr != nil || e != nil {
 				http.NotFound(w, r)
 				return
@@ -686,7 +693,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			}
 		}
 		if typ == "container" {
-			item, err := st.WebConversation(r.Context(), id)
+			item, err := openConversation(r, id)
 			if err != nil {
 				http.NotFound(w, r)
 				return
@@ -702,6 +709,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		if id > 0 {
 			items, err := st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
+			if err == nil && len(items) > 0 && refreshItem(r, st, items[0]) {
+				items, err = st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
+			}
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return

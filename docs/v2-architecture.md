@@ -229,11 +229,11 @@ END;
   - AI 编程会话（Pi / Codex）剥离 `thinking` 与大块 `tool_result` 输出，关键工具调用留一条极简 `entry(kind='event')` 保留因果。
 
 ### 2. 可选：`refresh` 控制通道（仅常驻数据源按需实现）
-- 常驻数据源维护长连接（SSE 或 WebSocket）接收 `refresh`；在线状态由最近心跳判定。
-- **路由规则唯一**：永远按 `source` 路由给在线的对应数据源连接（多机共享同一个 `source` 时任选在线连接，通过内存态原子认领与短租约防重复执行）。
-- **触发范围**：全文搜索、`grep`、递归遍历只查归档，不触发 `refresh`；仅打开具体条目、显式刷新或有界列表触发，按目标短窗口去重合并。
-- **新鲜度由读端控制**：默认 0ms 返回归档并异步触发 `refresh`；需要尽量拿最新时由读请求传总等待预算（如 `wait=2s`）。
-- **调度权归数据源**：数据源通过 `POST /v1/refresh/{id}` 返回轻量状态 `updated | not_modified | gone | inaccessible | queued | error`；所有数据更新只走 `put`。
+- 常驻数据源通过 `GET /v1/refresh/stream?source=<source>` 保持 SSE 连接。连接打开即在线，Core 定期发送心跳注释。两个控制端点与 `put` 使用相同的写权限。
+- Core 只按条目或容器自身的 `source` 任选一个在线连接，发送 `event: refresh` 和 `data: {"id":"请求 ID","targets":["原生 ID"]}`。无在线连接时只读归档。
+- 仅主人打开单个会话（`/api/conversations/{id}`）或条目（`/api/entry`）时触发，同一来源和目标在 5 秒内合并。搜索、列表和 Markdown 索引只读归档。
+- 默认立即返回归档。可用 `wait=2` 等待答复（整数秒，上限 5 秒），超时或收到 `queued` 时返回归档。
+- 数据源通过 `POST /v1/refresh/{id}` 回答 `{"status":"updated"}`，可用状态为 `updated | not_modified | gone | inaccessible | queued | error`。未知 ID 返回 404。运行器先答 `queued`，执行后答 `updated` 或 `error`。所有数据更新只走 `put`。
 
 ---
 
@@ -257,8 +257,8 @@ END;
 ## 五、MVP 落地路径与测试围栏
 
 ### 分阶段实施
-- **Phase 1（MVP 闭环）**：单 Go Core + `archive.sqlite` + 本地 `blobs/` + `POST /v1/put` + `HEAD/PUT /v1/blobs/{sha256}` + 中文 FTS5 + `atrace sh` + 擦除/删除 + `publish` 单向导出 + Online Backup 脚本；先接 **Pi / Codex** 和 **1 个动态源（或邮件）**。
-- **Phase 2（按需扩展）**：上线内存态 `refresh` 控制面；接微信、飞书（`topic` 子容器）、ChatGPT/Gemini；接入 S3/R2 私有/公开对象存储。
+- **Phase 1（MVP 闭环）**：单 Go Core + 内存态 `refresh` 控制面 + `archive.sqlite` + 本地 `blobs/` + `POST /v1/put` + `HEAD/PUT /v1/blobs/{sha256}` + 中文 FTS5 + `atrace sh` + 擦除/删除 + `publish` 单向导出 + Online Backup 脚本；先接 **Pi / Codex** 和 **1 个动态源（或邮件）**。
+- **Phase 2（按需扩展）**：接微信、飞书（`topic` 子容器）、ChatGPT/Gemini；接入 S3/R2 私有/公开对象存储。
 
 ### 测试围栏
 1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整段 `ai` `container` 后可在公开站展示（对外走随机 `ref`），禁止整体发布 `feed` 广场容器，发布后再删除/擦除重建即彻底消失。

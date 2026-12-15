@@ -143,7 +143,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 		if r.Source == "" || r.NativeID == "" {
 			return fmt.Errorf("source and native_id required")
 		}
-		if scope != "admin" && scope != "write:*" && scope != "write:"+r.Source {
+		if !CanWrite(scope, r.Source) {
 			return ErrForbidden
 		}
 	}
