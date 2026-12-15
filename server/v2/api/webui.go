@@ -652,13 +652,19 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			id, err := strconv.ParseInt(m[1], 10, 64)
 			day := m[2][:4] + "-" + m[2][4:6] + "-" + m[2][6:]
 			_, dateErr := time.Parse("2006-01-02", day)
-			item, e := openConversation(r, id)
+			item, e := st.WebConversation(r.Context(), id)
 			if err != nil || dateErr != nil || e != nil {
 				http.NotFound(w, r)
 				return
 			}
-			item.Day = day
 			turns, e := st.WebDayEntries(r.Context(), id, day, -1)
+			if e == nil && len(turns) > 0 && refreshItem(r, st, item) {
+				item, e = st.WebConversation(r.Context(), id)
+				if e == nil {
+					turns, e = st.WebDayEntries(r.Context(), id, day, -1)
+				}
+			}
+			item.Day = day
 			if e != nil || len(turns) == 0 {
 				http.NotFound(w, r)
 				return

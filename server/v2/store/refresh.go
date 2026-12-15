@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"sync"
@@ -45,12 +46,12 @@ func (h *RefreshHub) Subscribe(source string) (<-chan RefreshEvent, func()) {
 func (h *RefreshHub) trigger(key target) *pendingRefresh {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if p := h.recent[key]; p != nil {
-		return p
-	}
 	for ch, source := range h.streams {
 		if source != key.source {
 			continue
+		}
+		if p := h.recent[key]; p != nil {
+			return p
 		}
 		id := rand.Text()
 		select {
@@ -69,7 +70,7 @@ func (h *RefreshHub) trigger(key target) *pendingRefresh {
 }
 
 // Trigger reports whether the caller should reload its archived item.
-func (h *RefreshHub) Trigger(source, native string, wait time.Duration, canceled <-chan struct{}) bool {
+func (h *RefreshHub) Trigger(ctx context.Context, source, native string, wait time.Duration) bool {
 	p := h.trigger(target{source, native})
 	if p == nil || wait <= 0 {
 		return false
@@ -79,7 +80,7 @@ func (h *RefreshHub) Trigger(source, native string, wait time.Duration, canceled
 		return p.updated
 	case <-time.After(wait):
 		return false
-	case <-canceled:
+	case <-ctx.Done():
 		return false
 	}
 }

@@ -226,7 +226,7 @@ END;
     - 附件按 `idx` 合并，禁止写入接口对 `text` 或 `sha256` 发送显式清空（确保 `text-only` 设备重放不会抹掉 `full` 设备归档好的附件）；
     - 乱序写入时：缺失 `account` 由 Core 自动补占位账号（`name = ''`）；缺失 `container` 或 `blob` 返回 `422` 并附 `missing_containers` / `missing_blobs`。
   - 数据源自行管理本地同步游标，收到 `200` ACK 后推进；提交前运行轻量密钥扫描。
-  - AI 编程会话（Pi / Codex）剥离 `thinking` 与大块 `tool_result` 输出，关键工具调用留一条极简 `entry(kind='event')` 保留因果。
+  - AI 编程会话（Pi / Codex）剥离 `thinking` 与工具输出。工具调用仅在 `attrs.tools` 保存工具名，不保存命令或参数；没有正文的工具调用使用 `entry(kind='event')`。
 
 ### 2. 可选：`refresh` 控制通道（仅常驻数据源按需实现）
 - 常驻数据源通过 `GET /v1/refresh/stream?source=<source>` 保持 SSE 连接。连接打开即在线，Core 定期发送心跳注释。两个控制端点与 `put` 使用相同的写权限。

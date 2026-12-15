@@ -63,8 +63,8 @@ func refreshItem(r *http.Request, st *store.Store, item store.BrowserItem) bool 
 	seconds, _ := strconv.Atoi(r.URL.Query().Get("wait"))
 	wait := time.Duration(min(5, max(0, seconds))) * time.Second
 	if e := item.Entry; e != nil {
-		return st.Refresh.Trigger(e.Source, e.NativeID, wait, r.Context().Done())
+		return st.Refresh.Trigger(r.Context(), e.Source, e.NativeID, wait)
 	}
 	c := item.Container
-	return st.Refresh.Trigger(c.Source, c.NativeID, wait, r.Context().Done())
+	return st.Refresh.Trigger(r.Context(), c.Source, c.NativeID, wait)
 }
