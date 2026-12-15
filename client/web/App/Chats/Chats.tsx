@@ -1,6 +1,6 @@
-import { Transcript, dayTarget, archiveDay, sourceInfo, isContext } from './ChatRenderer'
+import { Transcript, dayTarget, archiveDay, sourceInfo } from './ChatRenderer'
 import { useEffect, useState, useLayoutEffect, useRef } from 'react'
-import { Check, ChevronRight, Ellipsis, Globe, GlobeOff, Info } from 'lucide-react'
+import { Check, Ellipsis, Globe, GlobeOff, Info } from 'lucide-react'
 import Verb from '../Timeline/ActivityCard/Verb'
 import { readConversation, setPublic, type ConversationDetail } from '../api'
 
@@ -78,7 +78,7 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
   // messages and the answer to it) are rendered as the reader scrolls up to them.
   const [rounds, setRounds] = useState(ROUNDS)
   const turns = detail?.turns ?? []
-  const starts = turns.flatMap((t, i) => (t.isSelf && !isContext(t) ? [i] : []))
+  const starts = turns.flatMap((t, i) => (t.isSelf ? [i] : []))
   const needed = target
     ? starts.length - starts.filter((i) => i <= turns.indexOf(target)).length + 1
     : 0
@@ -145,10 +145,6 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
       setBusy(false)
     }
   }
-  const env = detail?.turns
-    .filter(isContext)
-    .map((t) => t.text.trim())
-    .join('\n\n')
   return (
     <>
       <section ref={section} className="chats" aria-label="对话">
@@ -174,6 +170,12 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
                         <dd className={label === '工作目录' ? 'mono' : undefined}>{value}</dd>
                       </div>
                     ))}
+                    {typeof detail.container.meta.environment === 'string' && detail.container.meta.environment && (
+                      <div>
+                        <dt>运行环境</dt>
+                        <dd><pre>{detail.container.meta.environment}</pre></dd>
+                      </div>
+                    )}
                     <div>
                       <dt>消息</dt>
                       <dd>{detail.container.messageCount} 条</dd>
@@ -189,15 +191,6 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
                       <dt>会话 ID</dt>
                       <dd className="mono">{detail.container.nativeId}</dd>
                     </div>
-                    {env && (
-                      <details>
-                        <summary>
-                          <ChevronRight size={14} aria-hidden="true" />
-                          运行环境
-                        </summary>
-                        <pre>{env}</pre>
-                      </details>
-                    )}
                   </dl>
                 )}
               </div>

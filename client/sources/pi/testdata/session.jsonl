@@ -1,0 +1,5 @@
+{"type":"session","id":"session-pi","cwd":"/Users/alex/work","timestamp":"2026-01-02T00:00:00Z"}
+{"type":"session_info","id":"info","parentId":null,"name":"Pi task"}
+{"type":"message","id":"env","parentId":"info","timestamp":"2026-01-02T00:00:01Z","message":{"role":"user","content":"<environment_context>OS: synthetic</environment_context>"}}
+{"type":"message","id":"ask","parentId":"env","timestamp":"2026-01-02T00:00:02Z","message":{"role":"user","content":"Check status"}}
+{"type":"message","id":"answer","parentId":"ask","timestamp":"2026-01-02T00:00:03Z","message":{"role":"assistant","content":[{"type":"text","text":"Status is good."}]}}

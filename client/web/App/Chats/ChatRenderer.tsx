@@ -47,13 +47,8 @@ const clock = new Intl.DateTimeFormat('zh-CN', {
 
 // The rows of the info card: what the data source said about where the conversation ran.
 export function sourceInfo(meta: ConversationDetail['container']['meta']): [string, string][] {
-  const platform = /^codex$/i.test(meta.platform ?? '')
-    ? 'Codex'
-    : /^pi$/i.test(meta.platform ?? '')
-      ? 'Pi'
-      : meta.platform
   return [
-    ['平台', platform],
+    ['平台', meta.platform],
     ['设备', meta.device],
     ['工作目录', meta.cwd],
   ].filter((row): row is [string, string] => !!row[1])
@@ -64,18 +59,8 @@ function speaker(turn: Turn) {
   return turn.actorName === 'Assistant' ? '助手' : turn.actorName || '对方'
 }
 
-// Recognize only known machine envelopes. Keep the original text available on demand.
-function context(turn: Turn) {
-  return (
-    /^<(environment_context|permissions instructions|user_instructions|system-reminder)>[\s\S]*<\/\1>$/.test(
-      turn.text.trim(),
-    ) || turn.text.startsWith('The following is the Codex agent history whose')
-  )
-}
-export const isContext = context
 function excerpt(text: string) {
   return text
-    .replace(/^In `?\/(?:Users|home)\/[^\n,]+`?(?: \(branch [^)]+\))?,\s*/i, '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s*\|?[-:| ]{3,}\|?\s*$/gm, '')
@@ -93,7 +78,7 @@ export function archiveDay(ts: string) {
 export function dayTarget(turns: Turn[], day?: string) {
   if (!day) return undefined
   const matching = turns.filter((t) => archiveDay(t.ts) === day)
-  return matching.find((t) => t.kind !== 'event' && !context(t) && t.text.trim()) ?? matching[0]
+  return matching.find((t) => t.kind !== 'event' && t.text.trim()) ?? matching[0]
 }
 
 // What a turn of work did, counted from the tool names: commands run, files read, files written.
@@ -174,7 +159,6 @@ function groupTurns(turns: Turn[], ai: boolean) {
     run = []
   }
   for (const t of turns) {
-    if (context(t)) continue
     if (t.isSelf) {
       flush()
       groups.push({ type: 'message', items: [t] })

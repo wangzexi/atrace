@@ -1,0 +1,5 @@
+{"type":"account","source":"pi-mini-eu","native_id":"user","name":"Alex","is_self":true}
+{"type":"account","source":"pi-mini-eu","native_id":"assistant","name":"Pi"}
+{"type":"container","source":"pi-mini-eu","native_id":"session-pi","kind":"ai","title":"Pi task","head_native_id":"session-pi/answer","meta":{"cwd":"/Users/alex/work","device":"desktop","environment":"<environment_context>OS: synthetic</environment_context>","platform":"Pi"},"created_at":1767312000000,"updated_at":1767312000000}
+{"type":"entry","source":"pi-mini-eu","native_id":"session-pi/ask","kind":"message","container_native_id":"session-pi","actor_native_id":"user","ts":1767312002000,"seq":4,"text":"Check status","observed_at":1767312002000}
+{"type":"entry","source":"pi-mini-eu","native_id":"session-pi/answer","kind":"message","container_native_id":"session-pi","actor_native_id":"assistant","ref_native_id":"session-pi/ask","ts":1767312003000,"seq":5,"text":"Status is good.","observed_at":1767312003000}

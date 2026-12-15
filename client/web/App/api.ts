@@ -248,7 +248,7 @@ export interface ConversationSummary {
   kind: string
   title: string
   // What the data source said about the conversation, as it said it.
-  meta: { platform?: string; device?: string; cwd?: string }
+  meta: { platform?: string; device?: string; cwd?: string; environment?: unknown }
   messageCount: number
   createdAt: string
   updatedAt: string

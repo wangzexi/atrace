@@ -236,9 +236,10 @@ type webConversation struct {
 		Kind     string `json:"kind"`
 		Title    string `json:"title"`
 		Meta     struct {
-			Platform string `json:"platform"`
-			Device   string `json:"device"`
-			Cwd      string `json:"cwd"`
+			Platform    string `json:"platform"`
+			Device      string `json:"device"`
+			Cwd         string `json:"cwd"`
+			Environment string `json:"environment"`
 		} `json:"meta"`
 		Count     int    `json:"messageCount"`
 		CreatedAt string `json:"createdAt"`
@@ -256,17 +257,6 @@ type webConversation struct {
 	ChatPeer string `json:"chatPeer"`
 }
 
-// webPlatformName is how a platform the source names is written.
-func webPlatformName(platform string) string {
-	switch strings.ToLower(platform) {
-	case "codex":
-		return "Codex"
-	case "pi":
-		return "Pi"
-	}
-	return platform
-}
-
 var webBlankRun = regexp.MustCompile(`\n[ \t]*(?:\n[ \t]*){2,}`)
 
 // webUser wraps the owner's words in a <user> tag: the boundary is explicit for a model that reads
@@ -277,17 +267,6 @@ func webUser(text string) string {
 	return "<user>\n" + text + "\n</user>"
 }
 
-// webMachineContext reports whether a turn is the runtime's own envelope, not something said.
-func webMachineContext(text string) bool {
-	text = strings.TrimSpace(text)
-	for _, tag := range []string{"environment_context", "permissions instructions", "user_instructions", "system-reminder"} {
-		if strings.HasPrefix(text, "<"+tag+">") && strings.HasSuffix(text, "</"+tag+">") {
-			return true
-		}
-	}
-	return strings.HasPrefix(text, "The following is the Codex agent history whose")
-}
-
 // webBlockStart is a first line that would not stay a line of its own after a speaker's name.
 var webBlockStart = regexp.MustCompile("^(?:#{1,6} |[-*+] |\\d+[.)] |>|```|\\||---)")
 
@@ -296,7 +275,7 @@ var webBlockStart = regexp.MustCompile("^(?:#{1,6} |[-*+] |\\d+[.)] |>|```|\\||-
 // said once for a stretch of talk, after a pause of ten minutes or on a new day, as in a chat app.
 // Runs of tool calls fold into one line and the runtime's own envelopes are left out.
 func webConversationMarkdown(c webConversation) string {
-	platform, device, cwd := webPlatformName(c.Container.Meta.Platform), c.Container.Meta.Device, c.Container.Meta.Cwd
+	platform, device, cwd := c.Container.Meta.Platform, c.Container.Meta.Device, c.Container.Meta.Cwd
 	self := c.ChatSelf
 	if self == "" {
 		self = "我"
@@ -325,9 +304,6 @@ func webConversationMarkdown(c webConversation) string {
 		tools, names = 0, nil
 	}
 	for _, t := range c.Turns {
-		if webMachineContext(t.Text) {
-			continue
-		}
 		at, _ := time.Parse(time.RFC3339, t.TS)
 		if t.Kind == "event" {
 			tools += max(len(t.Tools), 1)

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS person (
 
 CREATE TABLE IF NOT EXISTS account (
   id INTEGER PRIMARY KEY,
-  source TEXT NOT NULL,                     -- 数据源名（如 'wechat'、'x'、'pi-air'、'gmail-work'）
+  source TEXT NOT NULL,                     -- 数据源名（如 'wechat'、'x'、'source-air'、'gmail-work'）
   native_id TEXT NOT NULL,                  -- 平台账号 ID
   name TEXT NOT NULL DEFAULT '',
   is_self INTEGER NOT NULL DEFAULT 0 CHECK (is_self IN (0, 1)),
@@ -121,7 +121,7 @@ BEGIN
   END;
 END;
 
--- 7. 访问令牌（scope 如 'admin'、'write:*'、'write:pi-air'、'read:feed'）
+-- 7. 访问令牌（scope 如 'admin'、'write:*'、'write:source-air'、'read:feed'）
 CREATE TABLE IF NOT EXISTS access_token (
   id INTEGER PRIMARY KEY,
   token_hash BLOB NOT NULL UNIQUE,

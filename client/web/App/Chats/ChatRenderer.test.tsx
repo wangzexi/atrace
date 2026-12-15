@@ -8,10 +8,10 @@ const entry: Entry = {
   ref: 'd22-20261215',
   id: 'd22-20261215',
   type: 'Chat',
-  actor: 'codex-mini-eu',
+  actor: 'assistant-source',
   chatKind: 'ai',
   chatSelf: 'Alex',
-  chatPeer: 'Codex',
+  chatPeer: 'Assistant',
   messageCount: 2,
   published: ts,
   observed: ts,
@@ -25,12 +25,6 @@ const entry: Entry = {
   quote: null,
   replyTo: null,
   replies: [
-    {
-      author: 'Me',
-      isSelf: true,
-      published: ts,
-      content: '<environment_context>secret cwd</environment_context>',
-    },
     { author: 'Me', isSelf: true, published: ts, content: '看看这个网页' },
     { author: 'Assistant', published: ts, kind: 'event', tools: ['exec'], content: '' },
     { author: 'Assistant', published: ts, kind: 'event', tools: ['read'], content: '' },
@@ -52,7 +46,7 @@ const turns = (entry.replies ?? []).map((t) => ({
 describe('conversation rendering', () => {
   it('locates the first readable turn at the archive day boundary', () => {
     const earlier = { ...turns[1], ts: '2026-12-14T15:59:59Z' }
-    expect(dayTarget([earlier, ...turns], '20261215')).toBe(turns[1])
+    expect(dayTarget([earlier, ...turns], '20261215')).toBe(turns[0])
     expect(dayTarget([earlier, ...turns], '20261214')).toBe(earlier)
     expect(dayTarget([turns[2]], '20261215')).toBe(turns[2])
     expect(dayTarget(turns, '20261213')).toBeUndefined()
@@ -75,9 +69,8 @@ describe('conversation rendering', () => {
     expect(html).toMatch(/<strong>Alex<\/strong>.*<svg.*对话.*chat-card-when"[^>]*>12月/)
     expect(html).not.toContain('class="entry-when"')
     expect(html).not.toContain('条消息')
-    expect(html).not.toContain('Codex')
+    expect(html).not.toContain('Assistant')
     expect(html).not.toContain('mini-eu')
-    expect(html).not.toContain('secret cwd')
     expect(html).not.toContain('exec')
   })
   it('does not say a title made from the first words twice', () => {
@@ -130,7 +123,7 @@ describe('card excerpt', () => {
   it('leaves Markdown links, tables and fences out of the line', () => {
     const post = {
       title: '',
-      content: 'Created [a.mjs](/Users/x/a.mjs).\n\n| 包 | 新 |\n|---|---|\n| pi | 1.8 |',
+        content: 'Created [a.mjs](https://example.com/a.mjs).\n\n| 包 | 新 |\n|---|---|\n| tool | 1.8 |',
       id: 'd1',
       author: '',
       published: ts,
@@ -138,8 +131,8 @@ describe('card excerpt', () => {
     const html = renderToStaticMarkup(
       <ChatCard entry={{ ...entry, post: post as Entry['post'] }} />,
     )
-    expect(html).toContain('Created a.mjs. 包 新 pi 1.8')
-    expect(html).not.toContain('/Users/x')
+    expect(html).toContain('Created a.mjs. 包 新 tool 1.8')
+    expect(html).not.toContain('https://example.com')
     expect(html).not.toContain('---')
   })
 })
