@@ -34,7 +34,7 @@ test('设置菜单进入子页面，支持返回、刷新和清空未提交密�
   await page.getByRole('button', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL('/settings/')
   await expect(menu).toBeVisible()
-  await menu.getByRole('link', { name: '设备 在线设备与采集状态' }).click()
+  await menu.getByRole('link', { name: '设备 在线设备与数据源状态' }).click()
   await expect(page.getByRole('heading', { name: '设备', exact: true })).toBeVisible()
   await page.goBack()
   await expect(menu).toBeVisible()
