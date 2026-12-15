@@ -1,0 +1,7 @@
+{
+  "user": {"mid": 1, "uname": "alex", "isLogin": true},
+  "video": {"bvid": "BV1234567890", "title": "Example", "desc": "Description", "pubdate": 1700000000, "owner": {"mid": 2, "name": "alex"}, "pic": "https://i.hdslb.com/image.png?signature=temporary", "fav_time": 1700000100},
+  "dynamic": {"id_str": "101", "type": "DYNAMIC_TYPE_DRAW", "modules": {"module_author": {"mid": 1, "name": "alex", "pub_ts": 1700000000}, "module_dynamic": {"desc": {"text": "Example [微笑]"}, "major": {"draw": {"items": [{"src": "https://i.hdslb.com/image.png?signature=temporary"}]}}}}},
+  "forward": {"id_str": "102", "type": "DYNAMIC_TYPE_FORWARD", "modules": {"module_author": {"mid": 1, "name": "alex", "pub_ts": 1700000001}, "module_dynamic": {"desc": {"text": "转发动态"}}}, "orig": {"id_str": "103", "modules": {"module_author": {"mid": 2, "name": "alex", "pub_ts": 1700000000}, "module_dynamic": {"desc": {"text": "Original"}}}}},
+  "quote": {"id_str": "104", "type": "DYNAMIC_TYPE_FORWARD", "modules": {"module_author": {"mid": 1, "name": "alex", "pub_ts": 1700000002}, "module_dynamic": {"desc": {"text": "Quote"}}}, "orig": {"id_str": "103", "modules": {"module_author": {"mid": 2, "name": "alex", "pub_ts": 1700000000}, "module_dynamic": {"desc": {"text": "Original"}}}}}
+}
