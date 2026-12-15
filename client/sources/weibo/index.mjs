@@ -25,7 +25,7 @@ if (!options.dry && !options.server) throw new Error("Set ATRACE_SERVER");
 const build = await Bun.build({ entrypoints: [import.meta.dir + "/ego.mjs"], target: "browser" });
 if (!build.success) throw new AggregateError(build.logs);
 const script = await build.outputs[0].text();
-const child = spawn(env.ATRACE_EGO || "ego-browser", ["nodejs"], { detached: true, stdio: ["pipe", "pipe", "inherit"] });
+const child = spawn(env.ATRACE_EGO || "ego-browser", ["nodejs"], { detached: true, stdio: ["pipe", "pipe", "pipe"] });
 const closed = new Promise((resolve, reject) => {
   child.on("error", reject);
   child.on("close", resolve);
@@ -44,17 +44,19 @@ function stop() {
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 let result;
-const output = createInterface({ input: child.stdout });
-output.on("line", line => {
+// Ego's Node runtime writes console output to either stream, so both are read the same way.
+function handle(line) {
   if (line.startsWith("ATRACE_RESULT ")) result = JSON.parse(line.slice("ATRACE_RESULT ".length));
   else if (options.dry && line.startsWith("{")) console.log(line);
   else console.error(line);
-});
+}
+createInterface({ input: child.stdout }).on("line", handle);
+createInterface({ input: child.stderr }).on("line", handle);
 child.stdin.on("error", error => { if (error.code !== "EPIPE") console.error(error.message); });
 child.stdin.end("globalThis.options = " + JSON.stringify(options) + ";\n" + script);
 const code = await closed;
 clearTimeout(escalation);
-process.exitCode = result?.code || code || (result && code === 0 && !escalation ? 0 : 1);
+process.exitCode = result ? result.code : code || 1;
 if (!process.exitCode && result.state && !options.dry) {
   await Bun.write(statePath + ".tmp", JSON.stringify(result.state) + "\n");
   await rename(statePath + ".tmp", statePath);
