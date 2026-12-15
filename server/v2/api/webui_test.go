@@ -108,8 +108,9 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	records := []store.PutRecord{
-		{Type: "container", Source: "ai", NativeID: "chat", Kind: "ai", Title: "Example", HeadNativeID: "b", Meta: json.RawMessage(`{"cwd":"/work"}`)},
-		{Type: "account", Source: "ai", NativeID: "user", Name: "User", IsSelf: true},
+		{Type: "container", Source: "ai", NativeID: "chat", Kind: "ai", Title: "Example", HeadNativeID: "b", Meta: json.RawMessage(`{"cwd":"/Users/alex/project","platform":"Example","custom":"value"}`)},
+		{Type: "account", Source: "ai", NativeID: "user", Name: "alex", IsSelf: true},
+		{Type: "account", Source: "ai", NativeID: "bot", Name: "Helper"},
 		{Type: "entry", Source: "ai", NativeID: "a", ContainerNativeID: "chat", ActorNativeID: "user", Kind: "message", Text: "first question", TS: 1767628800000},
 		{Type: "entry", Source: "ai", NativeID: "b", ContainerNativeID: "chat", ActorNativeID: "bot", Kind: "message", Text: "answer", RefNativeID: "a", TS: 1797206400000},
 		{Type: "entry", Source: "ai", NativeID: "branch", ContainerNativeID: "chat", ActorNativeID: "bot", Kind: "event", Text: "branch", TS: 1797206400001},
@@ -138,12 +139,20 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	if page.Entries[0].Ref != "d1-20261214" || page.Entries[1].Ref != "d1-20260106" || page.Entries[1].Post.Content != "first question" {
 		t.Fatal(w.Body.String())
 	}
+	if page.Entries[0].Post.Content != "answer" || page.Entries[0].Published != "2026-12-14T00:00:00Z" || len(page.Entries[0].Replies) != 0 {
+		t.Fatal(w.Body.String())
+	}
 	w = get("/api/entry?ref=d1-20261214")
 	var entry webEntry
 	if err = json.Unmarshal(w.Body.Bytes(), &entry); err != nil || len(entry.Replies) != 2 {
 		t.Fatal(err, w.Body.String())
 	}
 	w = get("/api/conversations/1?branches=false")
+	for _, want := range []string{`"custom":"value"`, `"cwd":"/Users/alex/project"`, `"chatSelf":"alex"`, `"chatPeer":"Helper"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("missing %s: %s", want, w.Body.String())
+		}
+	}
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hasMultipleBranches":true`) || strings.Contains(w.Body.String(), `"text":"branch"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}

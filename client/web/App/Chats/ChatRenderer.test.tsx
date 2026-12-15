@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { ChatCard, Transcript, dayTarget } from './ChatRenderer'
+import { ChatCard, Transcript, dayTarget, stamp, workSummary } from './ChatRenderer'
 
 const ts = '2026-12-14T16:08:00Z'
 const entry: Entry = {
@@ -134,5 +134,39 @@ describe('card excerpt', () => {
     expect(html).toContain('Created a.mjs. 包 新 tool 1.8')
     expect(html).not.toContain('https://example.com')
     expect(html).not.toContain('---')
+  })
+})
+
+
+describe('work and timing', () => {
+  const turn = (text: string, kind = 'message', tools: string[] = [], time = ts, isSelf = false) =>
+    ({ actorName: 'alex', isSelf, ts: time, text, kind, tools })
+  it('counts each category and falls back to record count', () => {
+    expect(workSummary([turn('', 'event', ['exec', 'shell', 'read', 'write', 'other'])])).toBe('运行了 2 个命令、读取了 1 个文件、修改了 1 个文件、使用了 1 个其他工具')
+    expect(workSummary([turn('note'), turn('', 'event')])).toBe('2 条运行记录')
+  })
+  it('folds an AI run with tools and aggregates consecutive steps', () => {
+    const html = renderToStaticMarkup(<Transcript ai turns={[turn('earlier'), turn('', 'event', ['exec', 'shell', 'bash', 'wait']), turn('final')]} />)
+    expect(html.match(/<details/g)).toHaveLength(1)
+    expect(html).toMatch(/<details[^>]*>.*earlier.*<\/details>.*final/s)
+    expect(html).toContain('Shell</span><span class="chat-work-count">×4')
+    const plain = renderToStaticMarkup(<Transcript ai turns={[turn('one'), turn('two')]} />)
+    expect(plain).not.toContain('<details')
+    const group = renderToStaticMarkup(<Transcript ai={false} turns={[turn('one'), turn('', 'event', ['read']), turn('two')]} />)
+    expect(group).toMatch(/one.*<details[^>]*>.*<\/details>.*two/)
+  })
+  it('shows times after a pause or archive day, and only a clock today', () => {
+    const now = new Date('2026-12-15T12:00:00Z')
+    expect(stamp(now.toISOString(), now)).toMatch(/^\d{2}:\d{2}$/)
+    const html = renderToStaticMarkup(<Transcript ai turns={[turn('a', 'message', [], '2026-12-14T15:50:00Z'), turn('b', 'message', [], '2026-12-14T16:00:00Z'), turn('c', 'message', [], '2026-12-14T16:10:00Z'), turn('d', 'message', [], '2026-12-14T16:21:00Z')]} />)
+    expect(html.match(/class="chat-day"/g)).toHaveLength(2)
+    expect(html).not.toContain('dateTime="2026-12-14T15:50:00Z"')
+    expect(renderToStaticMarkup(<Transcript ai atStart={false} turns={[turn('a')]} />)).toContain('class="chat-day"')
+  })
+  it('summarizes long user messages and collapses blank lines', () => {
+    const html = renderToStaticMarkup(<Transcript ai turns={[turn('hello\n\n\n\nworld' + 'x'.repeat(1400), 'message', [], ts, true)]} />)
+    expect(html).toContain('展开全文')
+    expect(html).toContain('hello\n\nworld')
+    expect(html).not.toContain('hello\n\n\n')
   })
 })

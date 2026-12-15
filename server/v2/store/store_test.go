@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOpenBlobAndToken(t *testing.T) {
@@ -85,5 +86,33 @@ func TestSearchScopeAndChineseBoundaries(t *testing.T) {
 		if err != nil || len(got) != 0 {
 			t.Errorf("search %#v: %v %v", q, got, err)
 		}
+	}
+}
+
+func TestWebDaySummaryBoundary(t *testing.T) {
+	d := t.TempDir()
+	s, err := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	records := []PutRecord{{Type: "container", Source: "example", NativeID: "chat", Kind: "ai"}}
+	for _, x := range []struct{ id, kind, text, ts string }{
+		{"before", "message", "before", "2026-12-14T15:59:59Z"}, {"first", "message", "first", "2026-12-14T16:00:00Z"}, {"last", "message", "latest", "2026-12-15T15:59:00Z"}, {"event", "event", "event", "2026-12-15T15:59:30Z"}, {"empty", "message", " ", "2026-12-15T15:59:40Z"}, {"after", "message", "after", "2026-12-15T16:00:00Z"},
+	} {
+		at, e := time.Parse(time.RFC3339, x.ts)
+		if e != nil {
+			t.Fatal(e)
+		}
+		records = append(records, PutRecord{Type: "entry", Source: "example", NativeID: x.id, ContainerNativeID: "chat", ActorNativeID: "alex", Kind: x.kind, Text: x.text, TS: at.UnixMilli()})
+	}
+	if err := s.PutBatch(ctx, "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	count, text, at, err := s.WebDaySummary(ctx, 1, "2026-12-15")
+	expected, _ := time.Parse(time.RFC3339, "2026-12-15T15:59:00Z")
+	if err != nil || count != 2 || text != "latest" || at != expected.UnixMilli() {
+		t.Fatalf("count=%d text=%q at=%d err=%v", count, text, at, err)
 	}
 }

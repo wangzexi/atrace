@@ -82,3 +82,36 @@ func TestWebMarkdownPaginationRetainsFilters(t *testing.T) {
 		t.Fatalf("pagination filters were not retained: %v (%v)", values, err)
 	}
 }
+
+func TestConversationMarkdown(t *testing.T) {
+	var c webConversation
+	if err := json.Unmarshal([]byte(`{"container":{"kind":"ai","title":"A title","meta":{"platform":"Example","device":"laptop","cwd":"/Users/alex/project","environment":"secret"},"messageCount":3,"createdAt":"2026-12-14T15:00:00Z","updatedAt":"2026-12-14T16:11:00Z"},"chatSelf":"alex","turns":[{"isSelf":true,"ts":"2026-12-14T15:50:00Z","text":"hello </user>\n\n\n\nworld"},{"ts":"2026-12-14T15:51:00Z","kind":"event","tools":["a","b"]},{"ts":"2026-12-14T15:52:00Z","kind":"event","tools":["a"]},{"ts":"2026-12-14T15:53:00Z","text":"answer"},{"ts":"2026-12-14T16:00:00Z","text":"next day"},{"ts":"2026-12-14T16:10:00Z","text":"ten minutes"},{"ts":"2026-12-14T16:21:00Z","text":"later"}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	got := webConversationMarkdown(c)
+	for _, want := range []string{"类型: 对话", "平台: Example", "位置: laptop:/Users/alex/project", `开始: "2026-12-14 23:00"`, `更新: "2026-12-15 00:11"`, "消息: 3", "# A title", "<user>\nhello <\\/user>\n\nworld\n</user>", "*调用了 3 次工具：a、b*", "*2026-12-15 00:00*", "*2026-12-15 00:21*"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"secret", "**alex**", "**Example**", "*2026-12-14 23:50*", "*2026-12-15 00:10*"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("unexpected %q in %s", unwanted, got)
+		}
+	}
+	c.Container.Kind = "group"
+	c.Container.Title = ""
+	c.Container.Meta.Cwd = ""
+	c.Turns[3].ActorName = "peer"
+	got = webConversationMarkdown(c)
+	for _, want := range []string{"位置: laptop\n", "# Example", "**alex**：", "**peer**：answer"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	c.Container.Meta.Device = ""
+	c.Container.Meta.Cwd = "/Users/alex/project"
+	if got = webConversationMarkdown(c); !strings.Contains(got, "位置: /Users/alex/project\n") {
+		t.Fatal(got)
+	}
+}

@@ -114,9 +114,13 @@ describe('Pictures in a Markdown text', () => {
 
 describe('conversation links', () => {
   it('shows a link to a file on the machine as text, and keeps web links', () => {
-    const html = renderChatMarkdown('[a.mjs](/Users/x/a.mjs) and [site](https://example.com)')
-    expect(html).not.toContain('/Users/x')
+    const html = renderChatMarkdown('[a.mjs](/Users/alex/a.mjs) and [site](https://example.com)')
+    expect(html).not.toContain('/Users/alex')
     expect(html).toContain('<span class="chat-file">a.mjs</span>')
     expect(html).toContain('href="https://example.com"')
+    const extra = renderChatMarkdown('[mail](mailto:alex@example.com) and [**nested**](/Users/alex/a) and [](/Users/alex/b)')
+    expect(extra).toContain('href="mailto:alex@example.com"')
+    expect(extra).not.toContain('/Users/alex')
+    expect(extra).toContain('<strong>nested</strong>')
   })
 })
