@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { contractProblems, loadConversion } from "../testlib.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const c = loadConversion(`${here}../../../../cli/collector-examples/douyin/index.mjs`, [
+const c = loadConversion(`${here}../../../../cli/source-examples/douyin/index.mjs`, [
   "videoDocuments", "coverCandidates", "createDocument", "likeDocument", "addDocument", "stableImageUrl", "imageCandidates", "seconds", "awemeIdOf",
 ]);
 const fixture = name => JSON.parse(readFileSync(`${here}testdata/${name}.json`, "utf8"));
@@ -73,7 +73,7 @@ test("times are read as seconds, and zero or junk is no time", () => {
 });
 
 test("douyin: whoever wrote a post made it", () => {
-  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/collector-examples/douyin/index.mjs`, ["authorshipOf"]);
+  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/source-examples/douyin/index.mjs`, ["authorshipOf"]);
   assert.deepEqual(authorship({ type: "Note", id: "douyin:video:1", attributedTo: "douyin:user:2", published: "2026-11-01T00:00:00Z" }), { type: "Create", actor: "douyin:user:2", object: "douyin:video:1", published: "2026-11-01T00:00:00Z" });
   assert.deepEqual(authorship({ type: "Video", id: "douyin:video:1", attributedTo: "douyin:user:2" }), { type: "Create", actor: "douyin:user:2", object: "douyin:video:1" });
   assert.equal(authorship({ type: "Person", id: "douyin:user:2", name: "someone" }), undefined, "a person is not a post");

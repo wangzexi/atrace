@@ -20,7 +20,7 @@ import (
 )
 
 type app struct {
-	collectors       *collectors
+	sources          *sources
 	status           *mygo.MenuItem
 	window           *mygo.Window
 	address, message string
@@ -41,7 +41,7 @@ func (a *app) settings() {
 			}
 		})
 	}
-	a.address = a.collectors.config().server
+	a.address = a.sources.config().server
 	a.message = ""
 	a.window.Update(func() {})
 	a.window.Center()
@@ -55,7 +55,7 @@ func (a *app) settingsView(c *ui.Context) {
 	theme := c.Theme()
 	ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
 		ui.Text(c, "Atrace 服务器").FontSize(18)
-		ui.TextInput(c.Key("server"), &a.address).Label("服务器地址").Placeholder("https://zexi.me")
+		ui.TextInput(c.Key("server"), &a.address).Label("服务器地址").Placeholder("https://example.com")
 		if a.message != "" {
 			ui.Text(c, a.message).FontSize(12).TextColor(theme.TextMuted)
 		}
@@ -72,7 +72,7 @@ func (a *app) settingsView(c *ui.Context) {
 				}
 				a.message = "正在保存…"
 				go func() {
-					err := a.collectors.setServer(address)
+					err := a.sources.setServer(address)
 					mygo.RunOnMain(func() {
 						if err != nil {
 							a.message = err.Error()
@@ -97,29 +97,29 @@ func (a *app) ready() {
 	}
 	log.SetOutput(output)
 	a.status = &mygo.MenuItem{Label: "正在连接… · " + cfg.server, Click: func(*mygo.MenuItem, *mygo.Window) { a.settings() }}
-	a.collectors = newCollectors(cfg, func(label string) {
+	a.sources = newSources(cfg, func(label string) {
 		// A worker must never wait on the UI while shutdown is reaping workers.
 		go mygo.RunOnMain(func() {
 			if !a.quitting {
-				a.status.SetLabel(label + " · " + a.collectors.config().server)
+				a.status.SetLabel(label + " · " + a.sources.config().server)
 			}
 		})
 	})
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		a.status,
 		{Label: "打开 Atrace", Click: func(*mygo.MenuItem, *mygo.Window) {
-			if err := mygo.Shell.OpenExternal(a.collectors.config().server); err != nil {
+			if err := mygo.Shell.OpenExternal(a.sources.config().server); err != nil {
 				mygo.Dialog.Error("打开 Atrace", err.Error())
 			}
 		}},
-		{Label: "打开采集器目录", Click: func(*mygo.MenuItem, *mygo.Window) {
-			directory := a.collectors.config().directory
+		{Label: "打开数据源目录", Click: func(*mygo.MenuItem, *mygo.Window) {
+			directory := a.sources.config().directory
 			if err := os.MkdirAll(directory, 0700); err != nil {
-				mygo.Dialog.Error("采集器目录", err.Error())
+				mygo.Dialog.Error("数据源目录", err.Error())
 				return
 			}
 			if err := mygo.Shell.OpenPath(directory); err != nil {
-				mygo.Dialog.Error("采集器目录", err.Error())
+				mygo.Dialog.Error("数据源目录", err.Error())
 			}
 		}},
 		{Label: "复制 CLI 说明", Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -143,11 +143,11 @@ func (a *app) ready() {
 			return
 		}
 		a.quitting = true
-		go func() { a.collectors.stop(); mygo.RunOnMain(func() { a.stopped = true; mygo.App.Quit() }) }()
+		go func() { a.sources.stop(); mygo.RunOnMain(func() { a.stopped = true; mygo.App.Quit() }) }()
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { tray.Destroy() })
-	a.collectors.start()
-	// Route process-manager shutdown through the same graceful collector cleanup.
+	a.sources.start()
+	// Route process-manager shutdown through the same graceful source cleanup.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	go func() { <-sig; mygo.App.Quit() }()

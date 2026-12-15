@@ -16,14 +16,14 @@ const here = new URL(".", import.meta.url).pathname;
 const NAMES = [
   "postDocuments", "commentDocuments", "reactionDocuments", "likeDocument", "addDocument", "longTextOf", "textOf", "replyParent", "commentText", "postNumberOf",
 ];
-const conversionOf = dir => loadConversion(`${here}../../../../cli/collector-examples/${dir}/index.mjs`, NAMES, RECORDED_FOR);
+const conversionOf = dir => loadConversion(`${here}../../../../cli/source-examples/${dir}/index.mjs`, NAMES, RECORDED_FOR);
 const c = conversionOf("weibo");
 
 for (const dir of ["weibo", "weibo-user"]) {
   test(`${dir} reads only the first 20 comments and keeps pictures in paged replies`, async () => {
     const filename = process.env.ATRACE_WEIBO_TEST_ROOT
       ? `${process.env.ATRACE_WEIBO_TEST_ROOT}/${dir === "weibo-user" ? "weibo-user2" : dir}/index.mjs`
-      : `${here}../../../../cli/collector-examples/${dir}/index.mjs`;
+      : `${here}../../../../cli/source-examples/${dir}/index.mjs`;
     const source = readFileSync(filename, "utf8");
     const start = source.indexOf("async function commentRequest(");
     const end = source.indexOf("\n  return count;\n}", source.indexOf("async function importComments("))
@@ -186,7 +186,7 @@ test("a comment archives photos supplied inside the picture link", () => {
 });
 
 // Who is signed in: the x-log-uid of Weibo's answer, and the name from that user's profile.
-const who = loadConversion(`${here}../../../../cli/collector-examples/weibo/index.mjs`, ["loggedInWeiboAccount"], RECORDED_FOR);
+const who = loadConversion(`${here}../../../../cli/source-examples/weibo/index.mjs`, ["loggedInWeiboAccount"], RECORDED_FOR);
 const profile = (uid, name, headers = { "x-log-uid": uid }) => ({ ok: true, status: 200, headers, body: JSON.stringify({ ok: 1, data: { user: { idstr: uid, screen_name: name } } }) });
 const page = answers => ({
   fetch: async path => {
@@ -223,7 +223,7 @@ test("an HTTP error is not taken for a missing login", async () => {
 });
 
 // Weibo's image host answers a picture it will not hand out with a placeholder GIF; it must not be kept as the picture.
-const imageType = loadConversion(`${here}../../../../cli/collector-examples/weibo/index.mjs`, ["imageTypeProblem"], RECORDED_FOR);
+const imageType = loadConversion(`${here}../../../../cli/source-examples/weibo/index.mjs`, ["imageTypeProblem"], RECORDED_FOR);
 
 test("an image is the format its address names; the placeholder GIF for a .jpg is not the picture", () => {
   for (const [url, mime] of [
@@ -245,7 +245,7 @@ test("a type nobody synthetic, or an address with no known extension, is not tak
 });
 
 test("weibo: whoever wrote a post made it", () => {
-  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/collector-examples/weibo/index.mjs`, ["authorshipOf"], RECORDED_FOR);
+  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/source-examples/weibo/index.mjs`, ["authorshipOf"], RECORDED_FOR);
   assert.deepEqual(authorship({ type: "Note", id: "weibo:post:1", attributedTo: "weibo:user:2", published: "2026-11-01T00:00:00Z" }), { type: "Create", actor: "weibo:user:2", object: "weibo:post:1", published: "2026-11-01T00:00:00Z" });
   assert.deepEqual(authorship({ type: "Video", id: "weibo:post:1", attributedTo: "weibo:user:2" }), { type: "Create", actor: "weibo:user:2", object: "weibo:post:1" });
   assert.equal(authorship({ type: "Person", id: "weibo:user:2", name: "someone" }), undefined, "a person is not a post");
@@ -258,7 +258,7 @@ test("the post to read again is named by the target the device gives, and by not
 });
 
 test("Live Photos retain still-motion pairs and use signed download sources", () => {
-  const live = loadConversion(`${here}../../../../cli/collector-examples/weibo/index.mjs`, ["attachmentsOf", "livePhotosOf", "motionMime"]);
+  const live = loadConversion(`${here}../../../../cli/source-examples/weibo/index.mjs`, ["attachmentsOf", "livePhotosOf", "motionMime"]);
   const still = "https://wx1.sinaimg.cn/large/live.jpg";
   const motion = "https://us.sinaimg.cn/motion.mov";
   const source = `https://video.weibo.com/media/play?livephoto=${encodeURIComponent(motion)}&Expires=123&ssig=signature`;

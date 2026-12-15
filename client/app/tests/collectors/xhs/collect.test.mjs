@@ -11,7 +11,7 @@ const here = new URL(".", import.meta.url).pathname;
 const NAMES = [
   "ownNoteDocuments", "reactionDocuments", "likeDocument", "addDocument", "commentDocuments", "stableImageUrl", "imageOf", "commentTimes", "timeOfComment", "timeOfDateText", "threadTargets", "noteIdOf", "videoOf",
 ];
-const conversionOf = dir => loadConversion(`${here}../../../../cli/collector-examples/${dir}/index.mjs`, NAMES);
+const conversionOf = dir => loadConversion(`${here}../../../../cli/source-examples/${dir}/index.mjs`, NAMES);
 const c = conversionOf("xiaohongshu");
 const fixture = name => JSON.parse(readFileSync(`${here}testdata/${name}.json`, "utf8"));
 
@@ -173,7 +173,7 @@ for (const dir of ["xiaohongshu", "xiaohongshu-user"]) {
 
 // A topic is written into a note's text as #name[话题]#; the mark is the platform's, and the topic is also a tag of the note.
 test("a topic in the text of a note is #name, with its mark taken away, and is still a tag", async () => {
-  const { withoutTopicMarks } = loadConversion(`${here}../../../../cli/collector-examples/xiaohongshu/index.mjs`, ["withoutTopicMarks"]);
+  const { withoutTopicMarks } = loadConversion(`${here}../../../../cli/source-examples/xiaohongshu/index.mjs`, ["withoutTopicMarks"]);
   assert.equal(withoutTopicMarks("#Claude[话题]#"), "#Claude");
   assert.equal(withoutTopicMarks("#蒙太奇[话题]# #天津工业大学游泳馆[话题]#"), "#蒙太奇 #天津工业大学游泳馆");
   assert.equal(withoutTopicMarks("#随手拍[话题]"), "#随手拍");
@@ -188,7 +188,7 @@ test("a topic in the text of a note is #name, with its mark taken away, and is s
 });
 
 test("xiaohongshu: whoever wrote a post made it", () => {
-  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/collector-examples/xiaohongshu/index.mjs`, ["authorshipOf"]);
+  const { authorshipOf: authorship } = loadConversion(`${here}../../../../cli/source-examples/xiaohongshu/index.mjs`, ["authorshipOf"]);
   assert.deepEqual(authorship({ type: "Note", id: "xiaohongshu:note:1", attributedTo: "xiaohongshu:user:2", published: "2026-11-01T00:00:00Z" }), { type: "Create", actor: "xiaohongshu:user:2", object: "xiaohongshu:note:1", published: "2026-11-01T00:00:00Z" });
   assert.deepEqual(authorship({ type: "Video", id: "xiaohongshu:note:1", attributedTo: "xiaohongshu:user:2" }), { type: "Create", actor: "xiaohongshu:user:2", object: "xiaohongshu:note:1" });
   assert.equal(authorship({ type: "Person", id: "xiaohongshu:user:2", name: "someone" }), undefined, "a person is not a post");

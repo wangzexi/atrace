@@ -7,18 +7,18 @@ import (
 	"time"
 )
 
-// runs.log is the one history of what the collectors did: a line when a collector is
+// runs.log is the one history of what the sources did: a line when a source is
 // loaded, changed, ignored or removed, and a line for every run. Newest at the end;
 // past runLogLimit bytes it moves to runs.log.1 (the older one is dropped), so a few
-// months of one-line runs fit. The full output of a collector's latest run stays in
+// months of one-line runs fit. The full output of a source's latest run stays in
 // its own <name>.log.
 const (
 	runLogName  = "runs.log"
 	runLogLimit = 1 << 20
 )
 
-// logEvent appends one line: time, kind (load or run), the collector, the text.
-// It is best effort: a log that cannot be written never stops a collector.
+// logEvent appends one line: time, kind (load or run), the source, the text.
+// It is best effort: a log that cannot be written never stops a source.
 func logEvent(cfg settings, kind, name, text string) {
 	if cfg.file == "" {
 		return
@@ -40,7 +40,7 @@ func logEvent(cfg settings, kind, name, text string) {
 }
 
 // runSummary is what a run leaves in the history: its last JSON line when it
-// worked (the collector prints its counts there), else the last lines of its output.
+// worked (the source prints its counts there), else the last lines of its output.
 func runSummary(output string, ok bool) string {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	if ok {

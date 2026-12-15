@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { createInterface } = require('node:readline');
-const { homedir } = require('node:os');
+const { homedir, hostname } = require('node:os');
 const { basename, extname, join, resolve } = require('node:path');
 
 const commands = {
@@ -29,37 +29,42 @@ function number(id) {
 function activity(id) { return { activity_id: number(id) }; }
 
 const localRoot = () => resolve(process.env.ATRACE_HOME || join(homedir(), '.atrace'));
-const collectorRoot = () => resolve(process.env.ATRACE_COLLECTORS || join(localRoot(), 'collectors'));
+const sourceRoot = () => resolve(process.env.ATRACE_SOURCES || join(localRoot(), 'sources'));
 
-async function runCollector([name, ...flags]) {
-  const usage = '用法：atrace collect <采集器> [--full | --target=ID] [--script=名称]';
-  if (!name || !/^[\w-]+$/.test(name)) throw Error(usage);
-  let script = 'index', target = '', full = false;
+async function runSource([name, ...flags]) {
+  const usage = '用法：atrace source <数据源> [--full | --target=ID]';
+  if (!name || name.startsWith('.') || name.includes('/')) throw Error(usage);
+  let target = '', full = false;
   for (const flag of flags) {
     if (flag === '--full') full = true;
-    else if (flag.startsWith('--target=')) target = flag.slice(9);
-    else if (flag.startsWith('--script=')) script = flag.slice(9);
+    else if (flag.startsWith('--target=') && flag.slice(9)) target = flag.slice(9);
     else throw Error(usage);
   }
-  if ((target && full) || !/^[\w-]+$/.test(script)) throw Error(usage);
-  const folder = join(collectorRoot(), name);
-  if (!fs.existsSync(join(folder, 'config.json')) || !fs.existsSync(join(folder, script + '.mjs')))
-    throw Error('采集器或脚本不存在：' + name + '/' + script);
+  if (target && full) throw Error(usage);
+  const folder = join(sourceRoot(), name);
+  const settings = JSON.parse(fs.readFileSync(join(folder, 'config.json'), 'utf8'));
+  if (!settings.cron) throw Error('数据源缺少 cron 设置');
+  const run = fs.statSync(join(folder, 'run'), { throwIfNoEntry: false });
+  const executable = run?.isFile() && (run.mode & 0o111);
+  if (!executable && !fs.statSync(join(folder, 'index.mjs'), { throwIfNoEntry: false })?.isFile())
+    throw Error('数据源缺少可执行的 run 或 index.mjs');
   let config = {};
   try { config = JSON.parse(fs.readFileSync(join(localRoot(), 'config.json'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const server = process.env.ATRACE_SERVER || process.env.ATRACE_URL || config.server || 'http://127.0.0.1:8183';
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(server).hostname);
+  const server = process.env.ATRACE_SERVER || config.server || 'http://127.0.0.1:8183';
   const env = {
     ...process.env,
     ATRACE_SERVER: server,
     ATRACE_HOME: localRoot(),
-    ATRACE_COLLECT_TOKEN: process.env.ATRACE_COLLECT_TOKEN || (local ? config.collectToken : config.remoteCollectToken) || '',
-    ATRACE_TARGET: target,
-    ATRACE_FULL: full ? '1' : '',
+    ATRACE_TOKEN: process.env.ATRACE_TOKEN ?? config.token ?? '',
+    ATRACE_SOURCE: name,
+    ATRACE_DEVICE: process.env.ATRACE_DEVICE || hostname(),
   };
-  delete env.ATRACE_REMOTE_COLLECT_TOKEN;
-  const child = spawn(process.execPath, ['run', script + '.mjs'], { cwd: folder, env, stdio: 'inherit', detached: true });
+  delete env.ATRACE_TARGET;
+  delete env.ATRACE_FULL;
+  if (target) env.ATRACE_TARGET = target;
+  if (full) env.ATRACE_FULL = '1';
+  const child = spawn(executable ? join(folder, 'run') : process.execPath, executable ? [] : ['index.mjs'], { cwd: folder, env, stdio: 'inherit', detached: true });
   let stopped;
   let escalation;
   const signalGroup = (signal) => {
@@ -74,7 +79,7 @@ async function runCollector([name, ...flags]) {
     escalation = setTimeout(() => signalGroup('SIGKILL'), 5_000);
   };
   const timeout = setTimeout(() => {
-    console.error('atrace: 采集超过 60 分钟，任务已停止。');
+    console.error('atrace: 数据源运行超过 60 分钟，任务已停止。');
     stop(124);
   }, 60 * 60 * 1_000);
   const interrupt = () => stop(130);
@@ -281,7 +286,7 @@ async function runEdit(args) {
 }
 
 async function main([name, ...args]) {
-  if (name === 'collect') return runCollector(args);
+  if (name === 'source') return runSource(args);
   if (name === 'edit') return runEdit(args);
   if (name === 'person') {
     // person add|set|rm: the same as person-add, person-set, person-rm.
@@ -298,11 +303,11 @@ async function main([name, ...args]) {
     const bundledExamples = join(import.meta.dir, 'examples');
     const examples = fs.existsSync(bundledExamples)
       ? bundledExamples
-      : join(import.meta.dir, 'collector-examples');
-    const collectors = collectorRoot();
+      : join(import.meta.dir, 'source-examples');
+    const sources = sourceRoot();
     console.log(`用法：atrace COMMAND [ARGS]
 
-直接连接 Atrace Server，无需启动 App 或采集器。App 内置 CLI 已携带运行环境；独立脚本需要 Bun 1.4.2+。
+直接连接 Atrace Server，无需启动 App 或数据源。App 内置 CLI 已携带运行环境；独立脚本需要 Bun 1.4.2+。
 
 命令：
 ${list.join('\n')}
@@ -310,16 +315,19 @@ ${list.join('\n')}
   download </atrace/文件> [--out=目录]  下载虚拟档案里的文件
   blog-drafts <本地 Blog 目录>         同步已采集文章的私人草稿
 
-编写采集器：
+编写数据源：
   参考目录：${examples}
-  采集器目录：${collectors}
-  先读参考目录里的 AGENTS.md，复制最接近的示例到采集器目录再修改。
-  App 自动读取各采集器目录的 config.json，不需要注册或重启。
-  atrace collect <采集器> [--full | --target=ID] [--script=名称]  手动运行本机已安装的采集器
+  数据源目录：${sources}
+  按参考目录里的 AGENTS.md 编写数据源。现有平台脚本仍使用 v1。
+  App 自动读取各数据源目录的 config.json，不需要注册或重启。
+  atrace source <数据源> [--full | --target=ID]  手动运行本机已安装的数据源
 
 连接与认证：
   ATRACE_HOME              本机工作目录，默认 ~/.atrace
   ATRACE_SERVER            服务端地址，默认 http://127.0.0.1:8183
+  ATRACE_SOURCES           数据源目录，默认 ~/.atrace/sources
+  ATRACE_TOKEN             数据源写入令牌
+  ATRACE_DEVICE            设备显示名，默认本机名
   ATRACE_PASSWORD       网页登录密码，同时用于管理接口
   ATRACE_PASSWORD_FILE  密码文件，默认 ~/.atrace/password
 
