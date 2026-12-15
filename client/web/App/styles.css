@@ -1854,11 +1854,6 @@ a.entry-quote:hover {
   color: var(--secondary);
   flex-shrink: 0;
 }
-
-/* Conversations use the same quiet dividers and type as the settings and timeline. */
-.chats .side-types {
-  margin: 16px 0;
-}
 .chat-heading,
 .chat-byline {
   display: flex;
@@ -1878,50 +1873,6 @@ a.entry-quote:hover {
 }
 .chat-heading time {
   white-space: nowrap;
-}
-.chat-title {
-  margin-top: 10px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.chat-preview {
-  margin: 12px 0 8px;
-}
-.chat-preview > div {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  line-height: 22px;
-  overflow-wrap: anywhere;
-}
-.chat-preview > div + div {
-  margin-top: 6px;
-  color: var(--secondary);
-}
-.chat-preview span {
-  flex: 0 0 32px;
-  font-size: 13px;
-  color: var(--secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chat-preview > div > div {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.chat-count {
-  color: var(--accent);
-  font-size: 13px;
-  width: fit-content;
-}
-.chat-count {
-  margin-left: 42px;
-}
-.chat-count:hover {
-  text-decoration: underline;
 }
 .chat-turns {
   margin-top: 20px;
@@ -1968,26 +1919,8 @@ a.entry-quote:hover {
 .chat-card .entry-rest {
   padding-block: 16px;
 }
-.chat-card a:not(:hover) {
-  text-decoration: none;
-}
-.chat-card .chat-count {
-  color: var(--secondary);
-}
-.chat-card .chat-count:hover {
-  color: var(--accent);
-}
 .chat-long summary::marker {
   color: var(--secondary);
-}
-.chat-context {
-  margin: 8px 0;
-  padding: 4px 0;
-  overflow-wrap: anywhere;
-}
-.chat-context > div {
-  padding: 6px 12px;
-  border-left: 2px solid var(--divider);
 }
 .chat-day {
   text-align: center;
@@ -2011,15 +1944,6 @@ a.entry-quote:hover {
     gap: 5px;
   }
 }
-
-/* AI roles are conveyed by placement. Keep author names on regular conversations. */
-.chat-card[data-ai='true'] .chat-preview > div + div {
-  margin-top: 12px;
-  color: var(--ink);
-}
-.chat-card[data-ai='true'] .chat-count {
-  margin-left: 0;
-}
 .chat-turn[data-ai='true'] {
   padding: 10px 0;
 }
@@ -2032,20 +1956,6 @@ a.entry-quote:hover {
   border-radius: 18px 18px 5px 18px;
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
-.chat-card[data-ai='true'] .chat-preview > [data-self='true'] {
-  padding: 8px 14px;
-}
-.chat-time {
-  display: block;
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--secondary);
-}
-.chat-turn[data-self='true'] .chat-time {
-  text-align: right;
-  padding-right: 4px;
-}
 @media (prefers-color-scheme: dark) {
   .chat-card[data-ai='true'] .chat-preview > [data-self='true'],
   .chat-turn[data-ai='true'][data-self='true'] > :is(.chat-plain, .chat-long) {
@@ -2053,26 +1963,337 @@ a.entry-quote:hover {
   }
 }
 
-.chat-arrival {
-  margin-inline: -8px;
-  padding-inline: 8px;
-  border-radius: 12px;
-  animation: chat-arrival 2.4s ease-out;
+/* The menu under the conversation header's more button. */
+.chat-menu {
+  position: relative;
 }
-@keyframes chat-arrival {
-  0%,
-  32% {
-    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: -3px 0 var(--accent);
-  }
-  100% {
-    background-color: transparent;
-    box-shadow: -3px 0 transparent;
-  }
+.chat-menu .entry-menu {
+  top: calc(100% + 6px);
+  min-width: 140px;
+}
+.chat-menu .entry-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.filter-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Tool calls and run context are a quiet, collapsed line in the margin of the conversation. */
+.chat-work {
+  margin: 2px 0;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.chat-work > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px 0 0;
+  border-radius: 999px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.chat-work > summary::-webkit-details-marker {
+  display: none;
+}
+.chat-work > summary:hover {
+  background: var(--hover);
+}
+.chat-work-tools {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.chat-work-chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+.chat-work[open] .chat-work-chevron {
+  transform: rotate(90deg);
+}
+.chat-work-body {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px 14px;
+  padding-left: 12px;
+  border-left: 1px solid var(--divider);
+}
+.chat-work-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  line-height: 22px;
+}
+.chat-work-row time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.chat-work-names {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chat-work-names code {
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 20px;
+}
+.chat-work-row pre {
+  flex: 1 1 100%;
+  margin: 2px 0 4px;
+  padding: 8px 12px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-arrival {
-    animation-timing-function: step-end;
-    animation-duration: 1.5s;
+  .chat-work-chevron {
+    transition: none;
   }
+}
+.chat-work-path {
+  font-size: 12px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.chat-long > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.chat-long > summary::-webkit-details-marker {
+  display: none;
+}
+.entry-verb--chat svg {
+  color: var(--accent);
+}
+
+/* The conversation's source and facts live behind the info button, not in the page. */
+.chat-info {
+  display: grid;
+  gap: 10px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.chat-info dt {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.chat-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chat-info .mono,
+.chat-info pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.chat-info summary {
+  color: var(--secondary);
+  cursor: pointer;
+}
+.chat-info pre {
+  max-height: 200px;
+  overflow: auto;
+  /* The block runs to the card's edge, so its scrollbar sits at the edge; the card's inset is padding. */
+  margin: 6px -14px 0;
+  padding: 0 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-menu .chat-info {
+  right: -40px;
+}
+
+/* Icon buttons in a header sit together, as they do on a card; the open one wears the same ring as a hovered one. */
+.intro-actions {
+  display: flex;
+  align-items: center;
+}
+.intro .filter-button[aria-expanded='true'] {
+  box-shadow: 0 0 0 4px var(--hover);
+}
+.intro > .md-link + .intro-actions {
+  margin-inline-start: -12px;
+}
+
+/* The conversation opens with a head like a card's: who, what, when, and the actions of this one conversation. */
+.chat-head {
+  position: relative;
+  padding: 12px 0 0;
+}
+.chat-head .entry-more {
+  top: 4px;
+  right: -8px;
+}
+.chat-head .chat-heading {
+  min-height: 24px;
+}
+
+/* A narration of work between two answers: smaller and quieter than the answer itself. */
+.chat-work-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+.chat-work-note > :first-child {
+  margin-top: 0;
+}
+.chat-work-note > :last-child {
+  margin-bottom: 0;
+}
+.chat-work > summary:hover {
+  background: none;
+  color: var(--ink);
+}
+
+/* Expanded work, as in Paseo: the line turns into a soft pill, and every step is an icon and a name. */
+.chat-work > summary {
+  margin-left: 0;
+  padding: 0 10px 0 0;
+  transition: none;
+}
+.chat-work .chat-work-down {
+  display: none;
+}
+.chat-work[open] > summary {
+  margin-left: -10px;
+  padding: 0 12px 0 10px;
+  min-height: 32px;
+  border-radius: 12px;
+  background: var(--hover);
+  color: var(--ink);
+}
+.chat-work[open] .chat-work-list {
+  display: none;
+}
+.chat-work[open] .chat-work-down {
+  display: block;
+}
+.chat-work-body {
+  gap: 0;
+  margin: 2px 0 8px 6px;
+  padding-left: 14px;
+}
+.chat-work-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.chat-work-row svg {
+  flex: none;
+}
+.chat-work-note {
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.chat-work > summary {
+  font-size: 14px;
+}
+
+.chat-info summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+}
+.chat-info summary::-webkit-details-marker {
+  display: none;
+}
+.chat-info summary svg {
+  transition: transform 0.15s;
+}
+.chat-info details[open] summary svg {
+  transform: rotate(90deg);
+}
+.chat-work-count {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+/* Open or shut, the line is the same box, so nothing moves when it opens: only the colour changes. */
+.chat-work > summary,
+.chat-work[open] > summary {
+  box-sizing: border-box;
+  min-height: 32px;
+  margin-left: -10px;
+  padding: 0 12px 0 10px;
+  border-radius: 12px;
+}
+
+/* Rounds are added above the reader; the page keeps its place by itself. */
+.chats {
+  overflow-anchor: none;
+}
+
+.chat-file {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  color: var(--ink);
+}
+
+.chat-day {
+  display: block;
+  margin: 18px 0 6px;
+  font-size: 12px;
+}
+
+.chat-card-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-topic {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+
+.chat-card-when {
+  display: block;
+  margin-top: 4px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.chat-title {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
 }

@@ -52,6 +52,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	files := f.String("files", "", "v1 files")
 	dir := f.String("dir", "", "sessions")
 	source := f.String("source", "", "source")
+	device := f.String("device", "", "device the sessions come from, shown with them")
 	server := f.String("server", "", "server")
 	token := f.String("token", "", "token")
 	outDir := f.String("out", "", "output")
@@ -80,9 +81,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 				return fmt.Errorf("specify server and token or db and blobs")
 			}
 			if cmd == "sync-codex" {
-				return syncer.SyncCodexHTTP(ctx, *dir, *source, *server, *token)
+				return syncer.SyncCodexHTTP(ctx, *dir, *source, *device, *server, *token)
 			}
-			return syncer.SyncPiHTTP(ctx, *dir, *source, *server, *token)
+			return syncer.SyncPiHTTP(ctx, *dir, *source, *device, *server, *token)
 		}
 	}
 	s, e := store.Open(*db, *blobs)
@@ -112,9 +113,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return e
 	case "sync-codex":
-		return syncer.SyncCodexToStore(ctx, *dir, *source, s)
+		return syncer.SyncCodexToStore(ctx, *dir, *source, *device, s)
 	case "sync-pi":
-		return syncer.SyncPiToStore(ctx, *dir, *source, s)
+		return syncer.SyncPiToStore(ctx, *dir, *source, *device, s)
 	case "backup":
 		return s.Backup(ctx, *to)
 	case "publish":

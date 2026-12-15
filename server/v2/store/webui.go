@@ -220,7 +220,7 @@ func (s *Store) WebOrderPeople(ctx context.Context, ids []int64) error {
 func (s *Store) WebConversation(ctx context.Context, id int64) (BrowserItem, error) {
 	var c Container
 	var x BrowserItem
-	err := s.reader.QueryRowContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c WHERE c.id=? AND c.kind<>'feed'`, id).Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD)
+	err := s.reader.QueryRowContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(c.meta,'{}') FROM container c WHERE c.id=? AND c.kind<>'feed'`, id).Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.Meta)
 	x.Container = &c
 	return x, err
 }
@@ -251,7 +251,7 @@ func (s *Store) WebConversations(ctx context.Context, source, query string, limi
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	sqlText := `SELECT ` + containerCols + `,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE(p.ref,''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c LEFT JOIN publication p ON p.container_id=c.id WHERE c.kind<>'feed'`
+	sqlText := `SELECT ` + containerCols + `,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE(p.ref,''),COALESCE(c.meta,'{}') FROM container c LEFT JOIN publication p ON p.container_id=c.id WHERE c.kind<>'feed'`
 	args := []any{}
 	if source != "" {
 		sqlText += ` AND c.source=?`
@@ -278,7 +278,7 @@ func (s *Store) WebConversations(ctx context.Context, source, query string, limi
 	for rows.Next() {
 		var c Container
 		var x BrowserItem
-		if err = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD); err != nil {
+		if err = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.Meta); err != nil {
 			return nil, err
 		}
 		x.Container = &c
@@ -296,18 +296,16 @@ func (s *Store) WebPreview(ctx context.Context, id int64) (string, error) {
 	return text, err
 }
 
-func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (int, string, error) {
-	var count int
-	var preview string
+func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (count int, latest string, latestAt int64, err error) {
 	start := dayStart(day)
-	err := s.reader.QueryRowContext(ctx, `
+	err = s.reader.QueryRowContext(ctx, `
  WITH messages AS (
- SELECT e.text,e.ts,e.seq,e.id,a.is_self FROM entry e JOIN account a ON a.id=e.actor_id
+ SELECT e.text,e.ts,e.seq,e.id FROM entry e
  WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<?
  AND e.kind<>'event' AND trim(e.text)<>'' AND trim(e.text) NOT LIKE '<environment_context>%</environment_context>'
  )
- SELECT count(*),COALESCE((SELECT text FROM messages ORDER BY is_self DESC,ts,seq,id LIMIT 1),'') FROM messages`, id, start, start+86400000).Scan(&count, &preview)
-	return count, preview, err
+ SELECT count(*),COALESCE((SELECT text FROM messages ORDER BY ts DESC,seq DESC,id DESC LIMIT 1),''),COALESCE(max(ts),0) FROM messages`, id, start, start+86400000).Scan(&count, &latest, &latestAt)
+	return count, latest, latestAt, err
 }
 
 // WebSetHidden leaves the archived entry, its attachments and its publication intact.

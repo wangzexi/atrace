@@ -247,7 +247,8 @@ export interface ConversationSummary {
   nativeId: string
   kind: string
   title: string
-  cwd: string
+  // What the data source said about the conversation, as it said it.
+  meta: { platform?: string; device?: string; cwd?: string }
   messageCount: number
   createdAt: string
   updatedAt: string
@@ -258,8 +259,16 @@ export interface ConversationSummary {
 }
 export interface ConversationDetail {
   container: ConversationSummary
-  turns: { actorName: string; isSelf: boolean; ts: string; kind: string; text: string; tools: string[] }[]
+  turns: {
+    actorName: string
+    isSelf: boolean
+    ts: string
+    kind: string
+    text: string
+    tools: string[]
+  }[]
   hasMultipleBranches: boolean
+  chatSelf?: string
 }
 export async function readConversation(id: number, branches = false): Promise<ConversationDetail> {
   return (await ownerFetch(`/api/conversations/${id}?branches=${branches}`)).json()

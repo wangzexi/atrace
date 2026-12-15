@@ -4,17 +4,10 @@ import Timeline from './Timeline/Timeline'
 import Login from './Login'
 import Settings from './Settings/Settings'
 import PageHeader from './PageHeader'
-import Chats from './Chats/Chats'
 
 const POST_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9])$/
 export default function App() {
   const [path, setPath] = useState(() => location.pathname)
-  useEffect(() => {
-    if (path === '/chats/' || path === '/chats') {
-      history.replaceState(null, '', '/')
-      setPath('/')
-    }
-  }, [path])
   const [owner, setOwner] = useState(false)
   const [title, setTitle] = useState(document.title)
   const [footer, setFooter] = useState<string>()
@@ -22,15 +15,14 @@ export default function App() {
   const titleClicks = useRef({ count: 0, at: 0 })
   const onLogin = path === '/login'
   const onSettings = path.startsWith('/settings/')
-  const slice = /^\/d([1-9]\d*)-(\d{8})$/.exec(path)
-  const chatId = Number(slice?.[1] ?? /^\/chats\/(\d+)\/?$/.exec(path)?.[1])
+  const chatId = Number(/^\/c([1-9]\d*)$/.exec(path)?.[1])
   const onChats = chatId > 0
-  const active = !onLogin && !onSettings && !onChats
-  const postId = active ? (POST_PATH.exec(path)?.[1] ?? null) : null
+  const active = !onLogin && !onSettings
+  const postId = active && !onChats ? (POST_PATH.exec(path)?.[1] ?? null) : null
   const navigate = useCallback((to: string, replace = false) => {
     if (replace) history.replaceState(history.state, '', to)
     else history.pushState({ atraceBack: true, atraceFrom: location.pathname }, '', to)
-    setPath(to)
+    setPath(to.split('#')[0])
     window.scrollTo(0, 0)
   }, [])
   function back() {
@@ -54,7 +46,9 @@ export default function App() {
       }
     }
     if (path !== '/') {
-      back()
+      // On a page below the list the first click goes to its top, the next one goes back.
+      if (window.scrollY > 0) window.scrollTo(0, 0)
+      else back()
       return true
     }
     return false
@@ -106,6 +100,7 @@ export default function App() {
           owner={owner}
           setOwner={setOwner}
           sessionVersion={sessionVersion}
+          chat={onChats ? { id: chatId, day: location.hash.slice(1) } : undefined}
           onNavigate={navigate}
           onBack={back}
           onTitleClick={titleClick}
@@ -120,9 +115,7 @@ export default function App() {
                 <span className="intro-spacer" aria-hidden="true" />
               </PageHeader>
             )}
-            {onChats ? (
-              <Chats key={path} id={chatId} targetDay={slice?.[2]} onBack={back} />
-            ) : onLogin ? (
+            {onLogin ? (
               <Login
                 onSuccess={() => {
                   setOwner(true)

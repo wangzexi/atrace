@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Post } from '../../../api'
 import { galleryOf } from '../activity'
-import { renderMarkdown } from './markdown'
+import { renderChatMarkdown, renderMarkdown } from './markdown'
 
 function post(
   content: string,
@@ -109,5 +109,14 @@ describe('Pictures in a Markdown text', () => {
       '/files/cccccccc',
     ])
     expect(galleryOf(article).images).toEqual(['/files/aaaaaaaa'])
+  })
+})
+
+describe('conversation links', () => {
+  it('shows a link to a file on the machine as text, and keeps web links', () => {
+    const html = renderChatMarkdown('[a.mjs](/Users/x/a.mjs) and [site](https://example.com)')
+    expect(html).not.toContain('/Users/x')
+    expect(html).toContain('<span class="chat-file">a.mjs</span>')
+    expect(html).toContain('href="https://example.com"')
   })
 })

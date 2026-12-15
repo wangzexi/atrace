@@ -142,13 +142,9 @@ func TestWebChatRegexSearchIncludesLaterTurnsAndKeepsSourcesSeparate(t *testing.
 		}
 		source := card.Post.Author
 		seen[source] = true
-		if len(card.Replies) == 0 {
-			t.Fatalf("%s card has no turns", source)
-		}
-		for _, reply := range card.Replies {
-			if !strings.HasPrefix(reply.Content, source+" turn ") {
-				t.Errorf("%s card contains another source's turn: %q", source, reply.Content)
-			}
+		// The card shows the latest word of its own session, never another source's.
+		if !strings.HasPrefix(card.Post.Content, source+" turn ") {
+			t.Errorf("%s card shows another source's turn: %q", source, card.Post.Content)
 		}
 	}
 	if !seen["alpha"] || !seen["beta"] {

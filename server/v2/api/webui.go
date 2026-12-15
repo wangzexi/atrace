@@ -390,25 +390,17 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 
 	buildSlice := func(r *http.Request, item store.BrowserItem, full bool) (webEntry, error) {
 		c := item.Container
-		limit := 10
-		if full {
-			limit = -1
-		}
-		turns, err := st.WebDayEntries(r.Context(), c.ID, item.Day, limit)
+		ref := fmt.Sprintf("d%d-%s", c.ID, strings.ReplaceAll(item.Day, "-", ""))
+		count, latest, latestAt, err := st.WebDaySummary(r.Context(), c.ID, item.Day)
 		if err != nil {
 			return webEntry{}, err
 		}
-		if len(turns) == 0 {
+		if count == 0 {
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
-		ref := fmt.Sprintf("d%d-%s", c.ID, strings.ReplaceAll(item.Day, "-", ""))
-		count, preview, err := st.WebDaySummary(r.Context(), c.ID, item.Day)
-		if err != nil {
-			return webEntry{}, err
-		}
-		url := fmt.Sprintf("/chats/%d", c.ID)
-		x := webEntry{Ref: ref, ID: ref, Type: "Chat", ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(item.TS), Observed: webTime(item.TS), URL: url,
-			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: preview, Published: webTime(item.TS), URL: url}}
+		url := fmt.Sprintf("/c%d", c.ID)
+		x := webEntry{Ref: ref, ID: ref, Type: "Chat", ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
 		if err != nil {
 			return x, err
@@ -416,12 +408,19 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		if c.Kind == "group" || c.Kind == "topic" {
 			x.ChatPeer = c.Title
 		}
-		for _, t := range turns {
-			name, account, self, _, e := st.WebActor(r.Context(), t.ActorID)
-			if e != nil {
-				return x, e
+		// The timeline shows the title and the latest word; only the whole day reads every turn.
+		if full {
+			turns, err := st.WebDayEntries(r.Context(), c.ID, item.Day, -1)
+			if err != nil {
+				return x, err
 			}
-			x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text, IsSelf: self, Kind: t.Kind, Tools: webTools(t)})
+			for _, t := range turns {
+				name, account, self, _, e := st.WebActor(r.Context(), t.ActorID)
+				if e != nil {
+					return x, e
+				}
+				x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text, IsSelf: self, Kind: t.Kind, Tools: webTools(t)})
+			}
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""
@@ -438,7 +437,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		if e != nil {
 			return nil, e
 		}
-		return map[string]any{"id": c.ID, "source": c.Source, "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "cwd": item.CWD, "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
+		return map[string]any{"id": c.ID, "source": c.Source, "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "meta": json.RawMessage(item.Meta), "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
 	}
 	mux.HandleFunc("GET /api/conversations", func(w http.ResponseWriter, r *http.Request) {
 		if !owner(r) {
@@ -505,7 +504,12 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			}
 			out = append(out, map[string]any{"actorName": name, "isSelf": self, "ts": webTime(t.TS), "kind": t.Kind, "text": t.Text, "tools": webTools(t)})
 		}
-		respond(w, map[string]any{"container": c, "turns": out, "hasMultipleBranches": len(all) > len(active)})
+		self, peer, e := st.WebChatNames(r.Context(), id)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		respond(w, map[string]any{"container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
 	})
 	list := func(r *http.Request) ([]webEntry, error) {
 		if !owner(r) {

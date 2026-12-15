@@ -44,7 +44,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(e)
 	}
 	for i := 0; i < 2; i++ {
-		if e = SyncPiToStore(ctx, logs, "pi", s); e != nil {
+		if e = SyncPiToStore(ctx, logs, "pi", "air", s); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -84,11 +84,56 @@ func TestSessions(t *testing.T) {
 {"type":"response_item","payload":{"type":"function_call_output","output":"giant"}}
 `
 	os.WriteFile(filepath.Join(logs, "c.jsonl"), []byte(data), 0600)
-	if e = SyncCodexHTTP(ctx, logs, "codex", "http://archive.test", tok); e != nil {
+	if e = SyncCodexHTTP(ctx, logs, "codex", "mini", "http://archive.test", tok); e != nil {
 		t.Fatal(e)
 	}
 	cs, e = s.ListContainers(ctx, "admin", "ai", 10)
 	if e != nil || len(cs) != 2 {
 		t.Fatalf("%v %v", cs, e)
+	}
+}
+
+func TestCodexTitles(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	s, e := store.Open(filepath.Join(d, "a.db"), filepath.Join(d, "blobs"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	sessions := filepath.Join(d, "sessions")
+	os.Mkdir(sessions, 0700)
+	session := func(id, ask string) string {
+		return `{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"` + id + `","cwd":"/tmp"}}
+{"timestamp":"2026-01-01T00:00:01Z","type":"response_item","payload":{"type":"message","id":"m","role":"user","content":[{"type":"input_text","text":"` + ask + `"}]}}
+`
+	}
+	for id, ask := range map[string]string{"named": "first words", "plain": "What is this?\\nmore"} {
+		if e = os.WriteFile(filepath.Join(sessions, id+".jsonl"), []byte(session(id, ask)), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	wrapped := session("wrapped", "<environment_context>x</environment_context>") +
+		`{"timestamp":"2026-01-01T00:00:02Z","type":"response_item","payload":{"type":"message","id":"n","role":"user","content":[{"type":"input_text","text":"the real words"}]}}` + "\n"
+	if e = os.WriteFile(filepath.Join(sessions, "wrapped.jsonl"), []byte(wrapped), 0600); e != nil {
+		t.Fatal(e)
+	}
+	index := `{"id":"named","thread_name":"Given name","updated_at":"2026-01-01T00:00:00Z"}` + "\n"
+	if e = os.WriteFile(filepath.Join(d, "session_index.jsonl"), []byte(index), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = SyncCodexToStore(ctx, sessions, "codex", "mac", s); e != nil {
+		t.Fatal(e)
+	}
+	cs, e := s.ListContainers(ctx, "admin", "ai", 10)
+	if e != nil || len(cs) != 3 {
+		t.Fatalf("%v %v", cs, e)
+	}
+	titles := map[string]string{}
+	for _, c := range cs {
+		titles[c.NativeID] = c.Title
+	}
+	if titles["named"] != "Given name" || titles["plain"] != "What is this?" || titles["wrapped"] != "the real words" {
+		t.Fatalf("%v", titles)
 	}
 }

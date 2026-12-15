@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOAD_FAILED, personOfAccount, readEntry, wantPost, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
 import ActivityCard from './ActivityCard/ActivityCard'
+import Chats from '../Chats/Chats'
 import Share from './Share'
 import { useEntryActions } from './useEntryActions'
 import { DEFAULT_CHOICE, useTimeline } from './useTimeline'
@@ -18,6 +19,7 @@ export default function Timeline({
   owner,
   setOwner,
   sessionVersion,
+  chat,
   onNavigate,
   onBack,
   onTitleClick,
@@ -29,12 +31,17 @@ export default function Timeline({
   owner: boolean
   setOwner: React.Dispatch<React.SetStateAction<boolean>>
   sessionVersion: number
+  chat?: { id: number; day?: string }
   onNavigate: (to: string, replace?: boolean) => void
   onBack: () => void
   onTitleClick: (event: React.MouseEvent) => boolean
 }) {
-  const subpage = postId !== null
-  const markdownHref = postId ? `/${postId}.md` : '/index.md'
+  const subpage = postId !== null || !!chat
+  const markdownHref = chat
+    ? `/c${String(chat.id).padStart(2, '0')}.md`
+    : postId
+      ? `/${postId}.md`
+      : '/index.md'
   const [detail, setDetail] = useState<EntryData | null>(null)
   const [detailError, setDetailError] = useState('')
   const scrollBefore = useRef(0)
@@ -84,7 +91,9 @@ export default function Timeline({
   function open(entry: EntryData) {
     setDetail(entry)
     setDetailError('')
-    navigate(`/${entry.ref}`)
+    // A card of a conversation is one day of it: the page is the whole conversation, at that day.
+    const day = entry.type === 'Chat' ? /^d\d+-(\d{8})$/.exec(entry.ref)?.[1] : undefined
+    navigate(day ? `${entry.url}#${day}` : `/${entry.ref}`)
   }
 
   // Browsing a name never creates or changes a configured person.
@@ -223,7 +232,9 @@ export default function Timeline({
         )}
       </PageHeader>
 
-      {postId === null ? (
+      {chat ? (
+        <Chats key={path} id={chat.id} targetDay={chat.day} />
+      ) : postId === null ? (
         <>
           <section className="feed" aria-label="个人时间线">
             {pending > 0 && (

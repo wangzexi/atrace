@@ -167,7 +167,7 @@ func TestBrowserEndpoints(t *testing.T) {
 	if err = json.Unmarshal(get("/v1/timeline?limit=1&offset=1").Body.Bytes(), &items); err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Container == nil || items[0].CWD != "/work" {
+	if len(items) != 1 || items[0].Container == nil || !strings.Contains(items[0].Meta, `"cwd":"/work"`) {
 		t.Fatalf("%+v", items)
 	}
 	if err = json.Unmarshal(get("/v1/timeline?source=x&kind=post").Body.Bytes(), &items); err != nil || len(items) != 1 || items[0].Entry.NativeID != "one" {

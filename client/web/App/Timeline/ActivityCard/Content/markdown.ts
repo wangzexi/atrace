@@ -8,6 +8,9 @@ import type { Post } from '../../../api'
 type Env = {
   attachments: Record<string, string>
   inlined: Set<string>
+  // In a conversation, a link to a file on the machine it ran on opens nothing: it shows as text.
+  chat?: boolean
+  local?: boolean[]
 }
 
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true }).use(mark)
@@ -17,10 +20,23 @@ md.linkify.set({ fuzzyLink: false, fuzzyEmail: false })
 const openLink =
   md.renderer.rules.link_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
-md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+const closeLink =
+  md.renderer.rules.link_close ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+md.renderer.rules.link_close = (tokens, idx, options, rendering, self) => {
+  const env = rendering as Env
+  return env.local?.pop() ? '</span>' : closeLink(tokens, idx, options, rendering, self)
+}
+md.renderer.rules.link_open = (tokens, idx, options, rendering, self) => {
+  const env = rendering as Env
+  if (env.chat) {
+    const local = !/^(?:https?:|mailto:)/i.test(String(tokens[idx].attrGet('href') ?? ''))
+    ;(env.local ??= []).push(local)
+    if (local) return '<span class="chat-file">'
+  }
   tokens[idx].attrSet('target', '_blank')
   tokens[idx].attrSet('rel', 'noopener noreferrer')
-  return openLink(tokens, idx, options, env, self)
+  return openLink(tokens, idx, options, rendering, self)
 }
 
 md.renderer.rules.image = (tokens, idx, _options, rendering) => {
@@ -61,7 +77,7 @@ function findLocal(src: string, attachments: Record<string, string>): string {
 }
 
 export function renderChatMarkdown(content: string): string {
-  return md.render(content, { attachments: Object.create(null), inlined: new Set() })
+  return md.render(content, { attachments: Object.create(null), inlined: new Set(), chat: true })
 }
 
 export interface Rendered {

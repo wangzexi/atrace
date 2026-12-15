@@ -18,7 +18,7 @@ type BrowserItem struct {
 	PublishedRef  string       `json:"published_ref,omitempty"`
 	TargetPreview string       `json:"target_preview,omitempty"`
 	Blobs         []PublicBlob `json:"blobs,omitempty"`
-	CWD           string       `json:"cwd,omitempty"`
+	Meta          string       `json:"meta,omitempty"`
 	MessageCount  int          `json:"message_count,omitempty"`
 	Day           string       `json:"day,omitempty"`
 }
@@ -217,7 +217,7 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 				out = append(out, item)
 				continue
 			}
-			err = s.reader.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry WHERE container_id=? AND state<>'deleted'),COALESCE((SELECT ref FROM publication WHERE container_id=?),''),COALESCE(json_extract((SELECT meta FROM container WHERE id=?),'$.cwd'),'')`, k.id, k.id, k.id).Scan(&item.MessageCount, &item.PublishedRef, &item.CWD)
+			err = s.reader.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry WHERE container_id=? AND state<>'deleted'),COALESCE((SELECT ref FROM publication WHERE container_id=?),''),COALESCE((SELECT meta FROM container WHERE id=?),'{}')`, k.id, k.id, k.id).Scan(&item.MessageCount, &item.PublishedRef, &item.Meta)
 			if err != nil {
 				return nil, err
 			}
@@ -275,7 +275,7 @@ func (s *Store) BrowserContainers(ctx context.Context, scope string) ([]BrowserI
 	if e != nil {
 		return nil, e
 	}
-	rows, e := s.reader.QueryContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(json_extract(c.meta,'$.cwd'),'') FROM container c WHERE c.kind<>'feed' AND `+f+` ORDER BY c.updated_at DESC,c.id DESC`, a...)
+	rows, e := s.reader.QueryContext(ctx, `SELECT `+containerCols+`,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE((SELECT ref FROM publication p WHERE p.container_id=c.id),''),COALESCE(c.meta,'{}') FROM container c WHERE c.kind<>'feed' AND `+f+` ORDER BY c.updated_at DESC,c.id DESC`, a...)
 	if e != nil {
 		return nil, e
 	}
@@ -284,7 +284,7 @@ func (s *Store) BrowserContainers(ctx context.Context, scope string) ([]BrowserI
 	for rows.Next() {
 		var c Container
 		var x BrowserItem
-		e = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.CWD)
+		e = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.Meta)
 		if e != nil {
 			return nil, e
 		}

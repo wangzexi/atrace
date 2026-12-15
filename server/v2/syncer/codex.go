@@ -18,17 +18,17 @@ import (
 
 type sink func(context.Context, []store.PutRecord) error
 
-func SyncCodexToStore(ctx context.Context, dir, source string, st *store.Store) error {
-	return syncDir(ctx, dir, source, false, func(ctx context.Context, r []store.PutRecord) error { return st.PutBatch(ctx, "admin", r) })
+func SyncCodexToStore(ctx context.Context, dir, source, device string, st *store.Store) error {
+	return syncDir(ctx, dir, source, device, false, func(ctx context.Context, r []store.PutRecord) error { return st.PutBatch(ctx, "admin", r) })
 }
-func SyncPiToStore(ctx context.Context, dir, source string, st *store.Store) error {
-	return syncDir(ctx, dir, source, true, func(ctx context.Context, r []store.PutRecord) error { return st.PutBatch(ctx, "admin", r) })
+func SyncPiToStore(ctx context.Context, dir, source, device string, st *store.Store) error {
+	return syncDir(ctx, dir, source, device, true, func(ctx context.Context, r []store.PutRecord) error { return st.PutBatch(ctx, "admin", r) })
 }
-func SyncCodexHTTP(ctx context.Context, dir, source, server, token string) error {
-	return syncDir(ctx, dir, source, false, httpSink(server, token))
+func SyncCodexHTTP(ctx context.Context, dir, source, device, server, token string) error {
+	return syncDir(ctx, dir, source, device, false, httpSink(server, token))
 }
-func SyncPiHTTP(ctx context.Context, dir, source, server, token string) error {
-	return syncDir(ctx, dir, source, true, httpSink(server, token))
+func SyncPiHTTP(ctx context.Context, dir, source, device, server, token string) error {
+	return syncDir(ctx, dir, source, device, true, httpSink(server, token))
 }
 func httpSink(server, token string) sink {
 	return func(ctx context.Context, rs []store.PutRecord) error {
@@ -57,9 +57,14 @@ func httpSink(server, token string) sink {
 		return nil
 	}
 }
-func syncDir(ctx context.Context, dir, source string, pi bool, put sink) error {
+func syncDir(ctx context.Context, dir, source, device string, pi bool, put sink) error {
 	if source == "" {
 		return fmt.Errorf("source required")
+	}
+	// Codex keeps the names of its sessions in an index beside the sessions directory.
+	var names map[string]string
+	if !pi {
+		names = codexNames(filepath.Join(filepath.Dir(filepath.Clean(dir)), "session_index.jsonl"))
 	}
 	return filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -68,7 +73,7 @@ func syncDir(ctx context.Context, dir, source string, pi bool, put sink) error {
 		if d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
-		rs, err := parse(path, source, pi)
+		rs, err := parse(path, source, device, names, pi)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -123,7 +128,7 @@ func blocks(v any) (string, []string) {
 	}
 	return strings.Join(texts, "\n"), names
 }
-func parse(path, source string, pi bool) ([]store.PutRecord, error) {
+func parse(path, source, device string, names map[string]string, pi bool) ([]store.PutRecord, error) {
 	f, e := os.Open(path)
 	if e != nil {
 		return nil, e
@@ -250,7 +255,32 @@ func parse(path, source string, pi bool) ([]store.PutRecord, error) {
 	if id == "" {
 		return nil, nil
 	}
-	meta, _ := json.Marshal(map[string]string{"cwd": cwd})
+	// What the source says about itself: the platform it reads, the device it runs on, the directory
+	// the session worked in. The page shows these as they are and never parses the source's name.
+	marks := map[string]string{"platform": "codex", "cwd": cwd}
+	if pi {
+		marks["platform"] = "pi"
+	}
+	if device != "" {
+		marks["device"] = device
+	}
+	meta, _ := json.Marshal(marks)
+	// A session without a name is called by what it began with: the first line of the owner's words.
+	if title == "" {
+		title = names[id]
+	}
+	if title == "" {
+		for _, r := range entries {
+			if r.Kind == "message" && r.ActorNativeID == "user" && !envelope(r.Text) {
+				first, _, _ := strings.Cut(strings.TrimSpace(r.Text), "\n")
+				if t := []rune(first); len(t) > 60 {
+					first = string(t[:60]) + "…"
+				}
+				title = first
+				break
+			}
+		}
+	}
 	selfName := strings.TrimSpace(os.Getenv("ATRACE_SELF_NAME"))
 	if selfName == "" {
 		selfName = "Me"
@@ -265,4 +295,36 @@ func parse(path, source string, pi bool) ([]store.PutRecord, error) {
 		{Type: "container", Source: source, NativeID: id, Kind: "ai", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created},
 	}
 	return append(header, entries...), nil
+}
+
+// codexNames reads the names Codex gave its sessions, by session id; no index means no names.
+func codexNames(path string) map[string]string {
+	names := map[string]string{}
+	f, err := os.Open(path)
+	if err != nil {
+		return names
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var m struct {
+			ID   string `json:"id"`
+			Name string `json:"thread_name"`
+		}
+		if json.Unmarshal(sc.Bytes(), &m) == nil && m.ID != "" && m.Name != "" {
+			names[m.ID] = redact(m.Name)
+		}
+	}
+	return names
+}
+
+// envelope reports whether a user turn is the runtime's own context and not the owner's words.
+func envelope(text string) bool {
+	text = strings.TrimSpace(text)
+	for _, tag := range []string{"environment_context", "permissions instructions", "user_instructions", "system-reminder"} {
+		if strings.HasPrefix(text, "<"+tag+">") {
+			return true
+		}
+	}
+	return strings.HasPrefix(text, "The following is the Codex agent history whose")
 }
