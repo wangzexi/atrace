@@ -22,14 +22,13 @@ export interface Reply {
   replyTo?: string
 }
 
-// A post, its text as it was written: plain text, or Markdown when markdown is set.
+// A post and its neutral fields.
 export interface Post {
   id: string
   author: string
   authorId?: string
   title: string
   content: string
-  markdown: boolean
   published: string
   url: string
   // The post this one answers, by ID; set even when that post was never collected.
@@ -42,6 +41,7 @@ export interface Post {
 }
 
 export interface Entry {
+  source: string
   messageCount?: number
   chatKind?: string
   chatSelf?: string

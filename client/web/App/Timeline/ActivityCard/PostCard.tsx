@@ -15,14 +15,18 @@ export default function PostCard({
   onImage,
   onPerson,
   reply,
+  source,
+  kind,
 }: {
   post: Post
   onImage: (images: string[], index: number) => void
   onPerson?: (account: string, name: string) => void
+  source: string
+  kind: string
   reply?: boolean
 }) {
   const when = formatWhen(post.published)
-  const gallery = galleryOf(post)
+  const gallery = galleryOf(post, source, kind)
   return (
     <div
       className={
@@ -52,7 +56,7 @@ export default function PostCard({
         {post.title && (
           <p className={'entry-title' + (post.content ? '' : ' entry-title--only')}>{post.title}</p>
         )}
-        <Content post={post} clamp more={!!reply} />
+        <Content post={post} source={source} kind={kind} clamp more={!!reply} />
         <Media
           images={gallery.images}
           videos={gallery.videos}

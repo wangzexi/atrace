@@ -6,7 +6,7 @@ const TOKEN = /\[([^[\]<>&"']{1,20})\]/g
 export function emojiRenderer(
   emojis: Emojis,
   aliases: Record<string, string> = {},
-): { text: (text: string) => ReactNode[]; html: (html: string) => string } {
+): { text: (text: string) => ReactNode[] } {
   return {
     text: (text) => {
       const nodes: ReactNode[] = []
@@ -21,14 +21,7 @@ export function emojiRenderer(
       nodes.push(text.slice(last))
       return nodes
     },
-    html: (html) => {
-      return html.replace(TOKEN, (token, name: string) => {
-        const src = emojis[name] ?? emojis[aliases[name]]
-        return src
-          ? `<img class="entry-emoji" src="/files/${src}" alt="${token}" title="${token}" width="20" height="20" loading="lazy">`
-          : token
-      })
-    },
+
   }
 }
 

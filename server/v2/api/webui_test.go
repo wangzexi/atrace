@@ -44,7 +44,7 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	w := get(mux, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	p, err := s.PublishContainer(ctx, 1, "")
@@ -68,7 +68,7 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 		}
 	}
 	var v webEntry
-	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Replies) != 1 {
+	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "ai" || len(v.Replies) != 1 {
 		t.Fatal(err, w.Body.String())
 	}
 }

@@ -23,7 +23,6 @@ type webPost struct {
 	AuthorID  string   `json:"authorId,omitempty"`
 	Title     string   `json:"title"`
 	Content   string   `json:"content"`
-	Markdown  bool     `json:"markdown"`
 	Published string   `json:"published"`
 	URL       string   `json:"url"`
 	Images    []string `json:"images"`
@@ -56,6 +55,7 @@ type webEntry struct {
 	Alias        string     `json:"alias"`
 	ID           string     `json:"id"`
 	Type         string     `json:"type"`
+	Source       string     `json:"source"`
 	Actor        string     `json:"actor"`
 	ActorID      string     `json:"actorId,omitempty"`
 	URL          string     `json:"url"`
@@ -70,13 +70,12 @@ type webEntry struct {
 func webFeedPost(e *store.Entry, name, account string) *webPost {
 	p := &webPost{ID: e.Source + ":" + e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: webTime(e.TS)}
 	if e.Attrs != nil {
-		var a struct{ Name, URL, MediaType string }
+		var a struct{ Name, URL string }
 		_ = json.Unmarshal([]byte(*e.Attrs), &a)
 		p.Title = a.Name
 		if strings.HasPrefix(a.URL, "https://") || strings.HasPrefix(a.URL, "http://") {
 			p.URL = a.URL
 		}
-		p.Markdown = a.MediaType == "text/markdown"
 	}
 	return p
 }
@@ -110,6 +109,7 @@ func publicEntry(p store.WebPublic) webEntry {
 	x := webEntry{Ref: ref, ID: ref, Type: "Create", Public: true, Alias: p.Alias, Published: webTime(p.PublishedAt), Observed: webTime(p.PublishedAt), Post: &webPost{ID: ref, Title: p.Snapshot.Title, Published: webTime(p.PublishedAt)}}
 	for i, e := range p.Snapshot.Entries {
 		if i == 0 {
+			x.Source = e.Source
 			x.Published = webTime(e.TS)
 			x.Post.Published = x.Published
 			x.Post.Content = e.Text
@@ -271,6 +271,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				return x, 0, err
 			}
 			person = pid
+			x.Source = e.Source
 			x.ActivityID = id
 			x.ID = e.Source + ":" + e.NativeID
 			x.Actor = name
@@ -346,6 +347,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			}
 		} else {
 			c := item.Container
+			x.Source = c.Source
 			id = c.ID
 			typ = "container"
 			x.ID = c.NativeID
@@ -399,7 +401,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
 		url := fmt.Sprintf("/c%d", c.ID)
-		x := webEntry{Ref: ref, ID: ref, Type: "Chat", ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+		x := webEntry{Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
 		if err != nil {
