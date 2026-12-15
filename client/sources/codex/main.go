@@ -114,7 +114,7 @@ func names(path string) map[string]string {
 	}
 	return out
 }
-func parse(path, source, device string) ([]record, error) {
+func parse(path, source, device string, targets map[string]bool) ([]record, error) {
 	f, e := os.Open(path)
 	if e != nil {
 		return nil, e
@@ -140,6 +140,10 @@ func parse(path, source, device string) ([]record, error) {
 		p := obj(m["payload"])
 		if typ == "session_meta" {
 			id = str(p["id"])
+			if len(targets) > 0 && !targets[id] {
+				return nil, nil
+			}
+			delete(targets, id)
 			cwd = redact(str(p["cwd"]))
 			created = millis(m["timestamp"])
 			continue
@@ -246,9 +250,15 @@ func put(ctx context.Context, server, token string, rs []record) error {
 	}
 	return nil
 }
-func syncDir(ctx context.Context, dir, source, device, server, token string) error {
+func syncDir(ctx context.Context, dir, source, device, server, token, target string) error {
 	if source == "" || server == "" {
 		return fmt.Errorf("server and source required")
+	}
+	targets := map[string]bool{}
+	if target != "" {
+		for _, id := range strings.Split(target, ",") {
+			targets[id] = true
+		}
 	}
 	return filepath.WalkDir(dir, func(path string, d os.DirEntry, e error) error {
 		if e != nil {
@@ -257,10 +267,14 @@ func syncDir(ctx context.Context, dir, source, device, server, token string) err
 		if d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
-		rs, e := parse(path, source, device)
+		rs, e := parse(path, source, device, targets)
 		if e != nil {
 			return e
 		}
+		if len(rs) == 0 {
+			return nil
+		}
+
 		for len(rs) > 0 {
 			n, size := 0, 0
 			for n < len(rs) && n < 1000 {
@@ -279,6 +293,9 @@ func syncDir(ctx context.Context, dir, source, device, server, token string) err
 			}
 			rs = rs[n:]
 		}
+		if target != "" && len(targets) == 0 {
+			return filepath.SkipAll
+		}
 		return nil
 	})
 }
@@ -293,9 +310,10 @@ func main() {
 	token := f.String("token", os.Getenv("ATRACE_TOKEN"), "token")
 	source := f.String("source", os.Getenv("ATRACE_SOURCE"), "source")
 	device := f.String("device", os.Getenv("ATRACE_DEVICE"), "device")
+	target := f.String("target", os.Getenv("ATRACE_TARGET"), "session native ID")
 	dir := f.String("dir", filepath.Join(home, ".codex", "sessions"), "sessions directory")
 	_ = f.Parse(os.Args[2:])
-	if e := syncDir(context.Background(), *dir, *source, *device, *server, *token); e != nil {
+	if e := syncDir(context.Background(), *dir, *source, *device, *server, *token, *target); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
