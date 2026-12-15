@@ -747,8 +747,21 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		case path == "/admin/fetch" && r.Method == "POST":
 			respond(w, map[string]bool{"asked": false})
 			return
-		case path == "/admin/devices" && r.Method == "GET":
-			respond(w, map[string]any{"devices": []any{}})
+		case path == "/admin/sources" && r.Method == "GET":
+			sources, e := st.WebSources(ctx)
+			if e != nil {
+				http.Error(w, e.Error(), 500)
+				return
+			}
+			online := map[string]bool{}
+			for _, name := range st.Refresh.Online() {
+				online[name] = true
+			}
+			out := make([]map[string]any, 0, len(sources))
+			for _, x := range sources {
+				out = append(out, map[string]any{"name": x.Name, "entries": x.Entries, "lastObserved": webTime(x.LastObserved), "online": online[x.Name]})
+			}
+			respond(w, map[string]any{"sources": out})
 			return
 		case path == "/admin/people" && r.Method == "GET":
 			p, a, e := st.WebPeople(ctx)

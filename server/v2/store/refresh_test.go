@@ -1,6 +1,7 @@
 package store
 
 import (
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -34,4 +35,23 @@ func TestRefreshWindowAndTimeout(t *testing.T) {
 			t.Fatal("offline read should return immediately")
 		}
 	})
+}
+
+func TestOnlineListsEachSourceOnce(t *testing.T) {
+	var h RefreshHub
+	_, closeA := h.Subscribe("pi-air")
+	_, closeB := h.Subscribe("pi-air")
+	_, closeC := h.Subscribe("codex-laptop")
+	defer closeC()
+	if got := h.Online(); !reflect.DeepEqual(got, []string{"codex-laptop", "pi-air"}) {
+		t.Fatalf("%v", got)
+	}
+	closeA()
+	if got := h.Online(); !reflect.DeepEqual(got, []string{"codex-laptop", "pi-air"}) {
+		t.Fatalf("one stream is still open: %v", got)
+	}
+	closeB()
+	if got := h.Online(); !reflect.DeepEqual(got, []string{"codex-laptop"}) {
+		t.Fatalf("%v", got)
+	}
 }

@@ -374,3 +374,28 @@ func (s *Store) WebChatNames(ctx context.Context, id int64) (string, string, err
  FROM participants`, id).Scan(&self, &peer)
 	return self, peer, err
 }
+
+// WebSource is one data source as the archive knows it: what it has written.
+type WebSource struct {
+	Name         string `json:"name"`
+	Entries      int    `json:"entries"`
+	LastObserved int64  `json:"lastObserved"`
+}
+
+// WebSources lists every source with entries, the most recently written first.
+func (s *Store) WebSources(ctx context.Context) ([]WebSource, error) {
+	rows, err := s.reader.QueryContext(ctx, `SELECT source,count(*),max(observed_at) FROM entry WHERE state<>'deleted' GROUP BY source ORDER BY max(observed_at) DESC,source`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WebSource{}
+	for rows.Next() {
+		var x WebSource
+		if err = rows.Scan(&x.Name, &x.Entries, &x.LastObserved); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +145,32 @@ func TestWebChatNamesUsesWhatTheSourceReported(t *testing.T) {
 	// With no self side in the conversation only the plain default is left.
 	if self, peer, err := s.WebChatNames(ctx, 2); err != nil || self != "我" || peer != "Helper" {
 		t.Fatalf("%q %q %v", self, peer, err)
+	}
+}
+
+func TestWebSourcesCountsEntriesAndSkipsDeleted(t *testing.T) {
+	d := t.TempDir()
+	s, err := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	records := []PutRecord{
+		{Type: "container", Source: "a", NativeID: "c", Kind: "feed"},
+		{Type: "container", Source: "b", NativeID: "c", Kind: "feed"},
+		{Type: "account", Source: "a", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "account", Source: "b", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "entry", Source: "a", NativeID: "1", ContainerNativeID: "c", ActorNativeID: "me", Kind: "post", Text: "one", TS: 1, ObservedAt: 100},
+		{Type: "entry", Source: "a", NativeID: "2", ContainerNativeID: "c", ActorNativeID: "me", Kind: "post", Text: "two", TS: 2, ObservedAt: 200},
+		{Type: "entry", Source: "b", NativeID: "1", ContainerNativeID: "c", ActorNativeID: "me", Kind: "post", Text: "three", TS: 3, ObservedAt: 300},
+	}
+	if err := s.PutBatch(ctx, "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.WebSources(ctx)
+	want := []WebSource{{Name: "b", Entries: 1, LastObserved: 300}, {Name: "a", Entries: 2, LastObserved: 200}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

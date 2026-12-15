@@ -1,6 +1,7 @@
-import { ChevronRight, Globe, Users, Laptop, LockKeyhole } from 'lucide-react'
+import { ChevronRight, Globe, Users, Database, Paintbrush, LockKeyhole } from 'lucide-react'
 import PageHeader from '../PageHeader'
-import Devices from './Devices'
+import Sources from './Sources'
+import Renderers from './Renderers'
 import People from './People'
 import Password from './Password'
 import Website from './Website'
@@ -8,7 +9,8 @@ import Website from './Website'
 const pages = [
   { path: '/settings/site/', title: '网站', description: '标题和页脚', icon: Globe },
   { path: '/settings/people/', title: '人物', description: '平台账号归属与人物顺序', icon: Users },
-  { path: '/settings/devices/', title: '设备', description: '在线设备与数据源状态', icon: Laptop },
+  { path: '/settings/sources/', title: '数据源', description: '写入过档案的数据源和在线状态', icon: Database },
+  { path: '/settings/renderers/', title: '渲染器', description: '内容怎么显示，可选', icon: Paintbrush },
   {
     path: '/settings/password/',
     title: '修改密码',
@@ -89,7 +91,8 @@ export default function Settings({
               />
             )}
             {path === '/settings/people/' && <People onLogin={onLogin} onOwner={onOwner} />}
-            {path === '/settings/devices/' && <Devices onLogin={onLogin} />}
+            {path === '/settings/sources/' && <Sources onLogin={onLogin} />}
+            {path === '/settings/renderers/' && <Renderers />}
             {path === '/settings/password/' && <Password />}
           </div>
         )}

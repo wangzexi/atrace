@@ -1,6 +1,6 @@
 import { ChevronRight, GripVertical } from 'lucide-react'
 // The people the owner has told apart: a name and the accounts, on any platform, that are theirs. One of them is the
-// owner: the timeline opens on what their accounts did. The accounts the devices report that nobody has yet are
+// owner: the timeline opens on what their accounts did. The accounts the data sources wrote that nobody has yet are
 // offered here, to give to whoever they belong to.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -61,7 +61,7 @@ export default function People({ onLogin, onOwner }: { onLogin: () => void; onOw
   useEffect(() => {
     void load()
   }, [load])
-  // The accounts on offer are what the devices report, which changes as they do.
+  // The accounts on offer are what the data sources wrote, which changes as they do.
   useEffect(() => subscribe('collectors', () => void load(), 500, 3000), [load])
 
   // Each change goes to the server and the list is read again, so what is shown is what is kept.

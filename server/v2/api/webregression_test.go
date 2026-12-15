@@ -169,3 +169,33 @@ func TestWebPlainSearchMatchesFeedTitleAndAuthor(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminSourcesShowsWhatEachSourceWroteAndWhoIsOnline(t *testing.T) {
+	s, h := webRegressionSetup(t, []store.PutRecord{
+		{Type: "container", Source: "pi-air", NativeID: "chat", Kind: "ai"},
+		{Type: "container", Source: "weibo", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "pi-air", NativeID: "user", Name: "Alex", IsSelf: true},
+		{Type: "account", Source: "weibo", NativeID: "alex", Name: "Alex", IsSelf: true},
+		{Type: "entry", Source: "pi-air", NativeID: "1", ContainerNativeID: "chat", ActorNativeID: "user", Kind: "message", Text: "hi", TS: 1, ObservedAt: 5000},
+		{Type: "entry", Source: "weibo", NativeID: "1", ContainerNativeID: "public", ActorNativeID: "alex", Kind: "post", Text: "hello", TS: 2, ObservedAt: 9000},
+	})
+	_, closeStream := s.Refresh.Subscribe("pi-air")
+	defer closeStream()
+	w := webRegressionRequest(h, http.MethodGet, "/admin/sources", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Sources []struct {
+			Name    string `json:"name"`
+			Entries int    `json:"entries"`
+			Online  bool   `json:"online"`
+		} `json:"sources"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Sources) != 2 || body.Sources[0].Name != "weibo" || body.Sources[0].Online || body.Sources[1].Name != "pi-air" || !body.Sources[1].Online || body.Sources[1].Entries != 1 {
+		t.Fatalf("%+v", body.Sources)
+	}
+}

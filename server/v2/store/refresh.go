@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"sort"
 	"sync"
 	"time"
 )
@@ -41,6 +42,22 @@ func (h *RefreshHub) Subscribe(source string) (<-chan RefreshEvent, func()) {
 	ch := make(chan RefreshEvent, 64)
 	h.streams[ch] = source
 	return ch, func() { h.mu.Lock(); delete(h.streams, ch); h.mu.Unlock() }
+}
+
+// Online lists the sources that hold a refresh stream open, each once.
+func (h *RefreshHub) Online() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, source := range h.streams {
+		if !seen[source] {
+			seen[source] = true
+			out = append(out, source)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (h *RefreshHub) trigger(key target) *pendingRefresh {

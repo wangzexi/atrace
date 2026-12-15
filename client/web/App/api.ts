@@ -137,7 +137,7 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-// The people, the owner first, and the accounts the devices report that belong to nobody yet.
+// The people, the owner first, and the accounts the data sources wrote that belong to nobody yet.
 export interface People {
   people: Person[]
   offered: { id: string; name: string }[]
@@ -166,23 +166,16 @@ export async function personOfAccount(account: string): Promise<number> {
   ).id
 }
 
-// What a device says of itself: the collectors it has and how each is doing. The server shows it and reads none of it.
-export interface Device {
-  device: string
+// A data source as the archive knows it: what it has written, and whether it is connected to answer a refresh.
+export interface Source {
+  name: string
+  entries: number
+  lastObserved: string
   online: boolean
-  reportedAt: string
-  collectors: {
-    name: string
-    account?: string
-    state?: string
-    lastRun?: string
-    nextRun?: string
-    message?: string
-  }[]
 }
 
-export async function fetchDevices(): Promise<Device[]> {
-  return (await (await ownerFetch('/admin/devices')).json()).devices
+export async function fetchSources(): Promise<Source[]> {
+  return (await (await ownerFetch('/admin/sources')).json()).sources
 }
 
 // One entry's or comment's edits, named by its ref: only the fields given are changed.

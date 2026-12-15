@@ -14,6 +14,18 @@ export interface Renderer {
 
 const builtins = [weibo, xiaohongshu, plain]
 
+// The built-in renderers and what each adapts, for the settings page. The Markdown one is the fallback.
+export function listRenderers(): { name: string; match: string[]; fallback: boolean }[] {
+  return [
+    ...builtins.map((r) => ({
+      name: r.name,
+      match: [...(r.match?.source ?? []).map((s) => `source=${s}`), ...(r.match?.kind ?? []).map((k) => `kind=${k}`)],
+      fallback: false,
+    })),
+    { name: markdown.name, match: [], fallback: true },
+  ]
+}
+
 export function pickRenderer(source: string, kind: string, renderers: Renderer[] = builtins): Renderer {
   let best = markdown
   let score = [-1, -1, -1]
