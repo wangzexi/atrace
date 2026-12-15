@@ -234,7 +234,7 @@ export async function orderPeople(people: number[]): Promise<void> {
   await ownerFetch('/admin/people/order', json('PUT', { people }))
 }
 
-export interface ConversationSummary {
+interface ConversationSummary {
   id: number
   source: string
   nativeId: string
