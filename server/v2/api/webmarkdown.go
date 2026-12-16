@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -81,16 +82,6 @@ func serveWebTimelineMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http
 }
 
 func serveWebEntryMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http.Request, ref string) {
-	// A conversation reads as a transcript. A visitor has no conversation API, so a published one
-	// falls through to the entry below.
-	if id, ok := strings.CutPrefix(ref, "c"); ok && strings.Trim(id, "0123456789") == "" && id != "" {
-		response := dispatchWebAPI(mux, r, "/api/conversations/"+id, cloneValues(r.URL.Query()))
-		var detail webConversation
-		if response.Code == http.StatusOK && json.Unmarshal(response.Body.Bytes(), &detail) == nil {
-			writeWebMarkdown(w, r, webConversationMarkdown(detail))
-			return
-		}
-	}
 	query := cloneValues(r.URL.Query())
 	query.Set("ref", ref)
 	response := dispatchWebAPI(mux, r, "/api/entry", query)
@@ -102,6 +93,15 @@ func serveWebEntryMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http.Re
 	if err := json.Unmarshal(response.Body.Bytes(), &entry); err != nil {
 		http.Error(w, "invalid entry response", http.StatusInternalServerError)
 		return
+	}
+	// A conversation reads as a transcript: its entry says what it is and where its page is.
+	if entry.Type == "Chat" && entry.conversationID() > 0 {
+		response := dispatchWebAPI(mux, r, "/api/conversations/"+strconv.FormatInt(entry.conversationID(), 10), cloneValues(r.URL.Query()))
+		var detail webConversation
+		if response.Code == http.StatusOK && json.Unmarshal(response.Body.Bytes(), &detail) == nil {
+			writeWebMarkdown(w, r, webConversationMarkdown(detail))
+			return
+		}
 	}
 	writeWebMarkdown(w, r, webEntryMarkdown(entry, r, true))
 }

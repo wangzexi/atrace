@@ -13,7 +13,7 @@ interface Timeline {
 export function useEntryActions(
   timeline: Timeline,
   setDetail: React.Dispatch<React.SetStateAction<EntryData | null>>,
-  postId: string | null,
+  pageRef: string | null,
   back: () => void,
 ) {
   const { entries, setEntries, setError, visibility } = timeline
@@ -33,7 +33,7 @@ export function useEntryActions(
     }
     setEntries((current) => current.filter((item) => item.ref !== entry.ref))
     setUndo({ entry, index })
-    if (postId !== null) back()
+    if (pageRef !== null) back()
     window.clearTimeout(undoTimer.current)
     undoTimer.current = window.setTimeout(() => setUndo(null), 8000)
   }

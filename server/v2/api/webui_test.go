@@ -153,7 +153,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	// a day of a conversation is a card, not an address: it carries its day, and the page is /c1#<day>
-	if page.Entries[0].Day != "20261214" || page.Entries[0].URL != "/c1" {
+	if page.Entries[0].Day != "20261214" || page.Entries[0].URL != "/c01" {
 		t.Fatal(w.Body.String())
 	}
 	if w = get("/api/entry?ref=d1-20261214"); w.Code != 404 {

@@ -13,7 +13,7 @@ External renderers are a later step: an executable would read one entry as JSON 
 A renderer is a match rule plus two things it draws, both from the same entry:
 
 - **`card`** draws the entry in the timeline.
-- **`page`** draws the entry on a page of its own: a post at `/<ref>`, a conversation at `/c<id>` (the page loads the entry first, then picks).
+- **`page`** draws the entry on a page of its own: every entry at `/<ref>` (a post or a conversation alike; `/c08` is only what the server names a conversation's ref, the page shell does not know it). The page loads the entry first, then picks the renderer. A card of one day of a conversation opens the page at `/<ref>#<day>`.
 
 They are separate components, so a renderer can draw them differently (an article's page, a whole conversation) and the default post card and post page share only the parts they choose to.
 

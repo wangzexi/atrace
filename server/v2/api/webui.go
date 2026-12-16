@@ -152,6 +152,15 @@ func visitorPost(p *webPost, conversation bool) *webPost {
 	return v
 }
 
+// conversationID is the id of the conversation an entry stands for (its page is /c<id>), 0 for anything else.
+func (x webEntry) conversationID() int64 {
+	id, err := strconv.ParseInt(strings.TrimPrefix(x.Ref, "c"), 10, 64)
+	if !strings.HasPrefix(x.Ref, "c") || err != nil {
+		return 0
+	}
+	return id
+}
+
 type SiteConfig struct {
 	File   string
 	Title  string
@@ -367,7 +376,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			id = c.ID
 			typ = "container"
 			x.conversation = true
-			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, fmt.Sprintf("/c%d", c.ID)
+			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, "/" + webRef("container", c.ID)
 			x.ID = c.NativeID
 			x.Actor = source
 			title := c.Title
@@ -400,7 +409,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		if count == 0 {
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
-		url := fmt.Sprintf("/c%d", c.ID)
+		url := "/" + webRef("container", c.ID)
 		source := c.Source
 		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: source, ChatKind: c.Kind, MessageCount: count, Actor: source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
@@ -602,7 +611,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		ref := r.URL.Query().Get("ref")
 		typ, id, e := st.WebResolve(r.Context(), ref)
 		if e != nil {
-			if len(ref) < 3 {
+			if len(ref) < 2 {
 				http.NotFound(w, r)
 				return
 			}

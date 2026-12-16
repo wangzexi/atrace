@@ -13,37 +13,29 @@ import ImageViewer from './ImageViewer'
 
 export default function Timeline({
   path,
-  postId,
+  pageRef,
   active,
   title,
   owner,
   setOwner,
   sessionVersion,
-  chat,
   onNavigate,
   onBack,
   onTitleClick,
 }: {
   path: string
-  postId: string | null
+  pageRef: string | null
   active: boolean
   title: string
   owner: boolean
   setOwner: React.Dispatch<React.SetStateAction<boolean>>
   sessionVersion: number
-  chat?: { id: number; day?: string }
   onNavigate: (to: string, replace?: boolean) => void
   onBack: () => void
   onTitleClick: (event: React.MouseEvent) => boolean
 }) {
-  const subpage = postId !== null || !!chat
-  // What the page shows is one entry, a post or a conversation, read by its ref.
-  const pageRef = chat ? `c${String(chat.id).padStart(2, '0')}` : postId
-  const markdownHref = chat
-    ? `/c${String(chat.id).padStart(2, '0')}.md`
-    : postId
-      ? `/${postId}.md`
-      : '/index.md'
+  const subpage = pageRef !== null
+  const markdownHref = pageRef ? `/${pageRef}.md` : '/index.md'
   const [detail, setDetail] = useState<EntryData | null>(null)
   const [detailError, setDetailError] = useState('')
   const scrollBefore = useRef(0)
@@ -79,7 +71,7 @@ export default function Timeline({
     sharing,
     setSharing,
     replace,
-  } = useEntryActions(timeline, setDetail, postId, onBack)
+  } = useEntryActions(timeline, setDetail, pageRef, onBack)
 
   const navigate = useCallback(
     (to: string, replace = false) => {
@@ -278,12 +270,12 @@ export default function Timeline({
         </>
       ) : (
         <>
-          <section className="feed" aria-label={chat ? '对话' : '帖子详情'}>
+          <section className="feed" aria-label="详情">
             {detail && (
               <EntryPage
-                key={chat ? path : detail.ref}
+                key={path}
                 entry={detail}
-                targetDay={chat?.day}
+                targetDay={location.hash.slice(1)}
                 onImage={(images, index) => setViewing({ images, index })}
                 onDelete={remove}
                 onPublic={togglePublic}

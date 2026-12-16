@@ -5,7 +5,8 @@ import Login from './Login'
 import Settings from './Settings/Settings'
 import PageHeader from './PageHeader'
 
-const POST_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9])$/
+// One address for everything that has a page: /<ref>, a post or a conversation alike.
+const PAGE_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]{0,38}[A-Za-z0-9])$/
 export default function App() {
   const [path, setPath] = useState(() => location.pathname)
   const [owner, setOwner] = useState(false)
@@ -15,10 +16,8 @@ export default function App() {
   const titleClicks = useRef({ count: 0, at: 0 })
   const onLogin = path === '/login'
   const onSettings = path.startsWith('/settings/')
-  const chatId = Number(/^\/c([1-9]\d*)$/.exec(path)?.[1])
-  const onChats = chatId > 0
   const active = !onLogin && !onSettings
-  const postId = active && !onChats ? (POST_PATH.exec(path)?.[1] ?? null) : null
+  const pageRef = active ? (PAGE_PATH.exec(path)?.[1] ?? null) : null
   const navigate = useCallback((to: string, replace = false) => {
     if (replace) history.replaceState(history.state, '', to)
     else history.pushState({ atraceBack: true, atraceFrom: location.pathname }, '', to)
@@ -78,12 +77,8 @@ export default function App() {
       'link[rel="alternate"][type="text/markdown"]',
     )
     if (link)
-      link.href = onChats
-        ? `/c${String(chatId).padStart(2, '0')}.md`
-        : active && postId
-          ? `/${postId}.md`
-          : '/index.md'
-  }, [active, postId, onChats, chatId])
+      link.href = active && pageRef ? `/${pageRef}.md` : '/index.md'
+  }, [active, pageRef])
   useEffect(() => {
     const pop = () => setPath(location.pathname)
     addEventListener('popstate', pop)
@@ -94,13 +89,12 @@ export default function App() {
       <main>
         <Timeline
           path={path}
-          postId={postId}
+          pageRef={pageRef}
           active={active}
           title={title}
           owner={owner}
           setOwner={setOwner}
           sessionVersion={sessionVersion}
-          chat={onChats ? { id: chatId, day: location.hash.slice(1) } : undefined}
           onNavigate={navigate}
           onBack={back}
           onTitleClick={titleClick}
