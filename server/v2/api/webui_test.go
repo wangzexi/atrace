@@ -75,7 +75,7 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 		t.Fatal(md.Code, md.Body.String())
 	}
 	var v webEntry
-	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "chat" || len(v.Replies) != 1 {
+	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "ai" || len(v.Replies) != 1 {
 		t.Fatal(err, w.Body.String())
 	}
 }

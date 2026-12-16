@@ -121,15 +121,9 @@ func visitorView(x webEntry) webEntry {
 		v.Post.InReplyTo = ""
 	}
 	if conversation {
-		v.ID, v.Source, v.ActorID = x.Ref, visitorConversationSource, ""
+		v.ID, v.ActorID = x.Ref, ""
 		if v.Post != nil {
 			v.Post.ID = x.Ref
-		}
-		if x.Type == "Chat" {
-			v.Actor = visitorConversationSource
-			if v.Post != nil {
-				v.Post.Author = visitorConversationSource
-			}
 		}
 	}
 	v.Replies = []webReply{}
@@ -147,8 +141,22 @@ func visitorView(x webEntry) webEntry {
 	return v
 }
 
-// visitorConversationSource is what a visitor is told about where a conversation came from.
-const visitorConversationSource = "chat"
+// publicSource is the source of a conversation as a visitor is told it. A source often ends with the machine's
+// name (`codex-studio`, the machine `studio`); the data source declares the machine as meta.device, and the
+// visitor gets the name without that ending, so a renderer that matches the source still applies and the
+// machine stays unnamed. A source that does not end with its device is left as it is.
+func publicSource(source string, meta string) string {
+	var m struct {
+		Device string `json:"device"`
+	}
+	_ = json.Unmarshal([]byte(meta), &m)
+	if m.Device != "" {
+		if trimmed, ok := strings.CutSuffix(source, "-"+m.Device); ok && trimmed != "" {
+			return trimmed
+		}
+	}
+	return source
+}
 
 func visitorPost(p *webPost, conversation bool) *webPost {
 	if p == nil {
@@ -190,6 +198,17 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		scope, e := st.AuthToken(token)
 		return e == nil && scope == "admin"
+	}
+	// The source of a conversation: the owner reads it as stored, a visitor without the machine's name.
+	sourceOf := func(r *http.Request, c *store.Container) string {
+		if owner(r) {
+			return c.Source
+		}
+		item, err := st.WebConversation(r.Context(), c.ID)
+		if err != nil {
+			return ""
+		}
+		return publicSource(c.Source, item.Meta)
 	}
 	// A visitor never makes a device refresh anything.
 	refresh := func(r *http.Request, item store.BrowserItem) bool {
@@ -371,18 +390,19 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			}
 		} else {
 			c := item.Container
-			x.Source = c.Source
+			source := sourceOf(r, c)
+			x.Source = source
 			id = c.ID
 			typ = "container"
 			x.conversation = true
 			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, fmt.Sprintf("/c%d", c.ID)
 			x.ID = c.NativeID
-			x.Actor = c.Source
+			x.Actor = source
 			title := c.Title
 			if title == "" {
-				title = c.Source
+				title = source
 			}
-			x.Post = &webPost{ID: c.NativeID, Author: c.Source, Title: title, Published: x.Published}
+			x.Post = &webPost{ID: c.NativeID, Author: source, Title: title, Published: x.Published}
 			turns, err := st.ReadContainerEntries(ctx, "admin", c.ID, false)
 			if err != nil {
 				return x, 0, err
@@ -427,8 +447,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
 		url := fmt.Sprintf("/c%d", c.ID)
-		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
-			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
+		source := sourceOf(r, c)
+		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: source, ChatKind: c.Kind, MessageCount: count, Actor: source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+			Post: &webPost{ID: ref, Author: source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
 		if err != nil {
 			return x, err
@@ -451,7 +472,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		if e != nil {
 			return nil, e
 		}
-		return map[string]any{"id": c.ID, "source": c.Source, "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "meta": json.RawMessage(item.Meta), "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
+		return map[string]any{"id": c.ID, "source": sourceOf(r, c), "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "meta": json.RawMessage(item.Meta), "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
 	}
 	mux.HandleFunc("GET /api/conversations", func(w http.ResponseWriter, r *http.Request) {
 		if !owner(r) {
@@ -533,7 +554,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return
 		}
 		if !owner(r) {
-			c["meta"], c["nativeId"], c["source"] = json.RawMessage("{}"), "", visitorConversationSource
+			c["meta"], c["nativeId"] = json.RawMessage("{}"), ""
 		}
 		respond(w, map[string]any{"owner": owner(r), "container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
 	})
