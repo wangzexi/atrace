@@ -233,3 +233,46 @@ func TestActiveBranchAndAllBranches(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestPublishingAnAnswerPublishesWhatItAnswers(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	s, e := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	rec := func(native, kind, ref string) PutRecord {
+		r := PutRecord{Type: "entry", Source: "x", NativeID: native, ContainerNativeID: "public", ActorNativeID: "me", Kind: kind, Text: native, TS: 1, ObservedAt: 1}
+		if ref != "" {
+			r.RefNativeID = ref
+		}
+		return r
+	}
+	if e = s.PutBatch(ctx, "admin", []PutRecord{
+		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
+		rec("root", "post", ""), rec("mid", "comment", "root"), rec("leaf", "comment", "mid"), rec("other", "post", ""),
+	}); e != nil {
+		t.Fatal(e)
+	}
+	items, e := s.WebTimeline(ctx, 50, 0, WebFilter{Types: "Create,Reply"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	ids := map[string]int64{}
+	for _, it := range items {
+		if it.Entry != nil {
+			ids[it.Entry.NativeID] = it.Entry.ID
+		}
+	}
+	if _, e = s.PublishEntry(ctx, ids["leaf"], ""); e != nil {
+		t.Fatal(e)
+	}
+	for native, want := range map[string]bool{"leaf": true, "mid": true, "root": true, "other": false} {
+		ref, _, e := s.WebPublication(ctx, "entry", ids[native])
+		if e != nil || (ref != "") != want {
+			t.Fatalf("%s published=%v want %v (%v)", native, ref != "", want, e)
+		}
+	}
+}

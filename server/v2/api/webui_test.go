@@ -278,16 +278,9 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=e"+fmt.Sprintf("%02d", id(native)), nil))
 		return w
 	}
-	// my published answer to a post of mine that is still private: the post is not shown
-	if w := read("c2"); w.Code != 200 || strings.Contains(w.Body.String(), "the post") {
+	// publishing my answer publishes the post it answers: the post is part of what the answer says
+	if w := read("c2"); w.Code != 200 || !strings.Contains(w.Body.String(), "the post") {
 		t.Fatal(w.Code, w.Body.String())
-	}
-	if _, err = s.PublishEntry(ctx, id("p"), ""); err != nil {
-		t.Fatal(err)
-	}
-	// once the post is public, the answer shows it as what it answers
-	if w := read("c2"); !strings.Contains(w.Body.String(), "the post") {
-		t.Fatal(w.Body.String())
 	}
 	w := read("p")
 	body := w.Body.String()

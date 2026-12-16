@@ -69,8 +69,38 @@ func (s *Store) publish(ctx context.Context, id int64, alias string, container b
 	})
 	return out, err
 }
+
+// PublishEntry makes an entry public. A comment, repost or quote points at another post, and a visitor would
+// read it as an answer to nothing, so the post it points at is published too, and the one that post points
+// at, and so on. Unpublishing does not cascade.
 func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publication, error) {
-	return s.publish(ctx, id, alias, false)
+	out, err := s.publish(ctx, id, alias, false)
+	if err != nil {
+		return out, err
+	}
+	for depth := 0; depth < 20; depth++ {
+		from, e := scanEntry(s.reader.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.id=?`, id))
+		if e != nil {
+			return out, e
+		}
+		target, e := s.WebTarget(ctx, &from)
+		if e != nil {
+			return out, e
+		}
+		if target == nil {
+			break
+		}
+		if ref, _, e := s.WebPublication(ctx, "entry", target.ID); e != nil {
+			return out, e
+		} else if ref != "" {
+			break
+		}
+		if _, e = s.publish(ctx, target.ID, "", false); e != nil {
+			return out, e
+		}
+		id = target.ID
+	}
+	return out, nil
 }
 func (s *Store) PublishContainer(ctx context.Context, id int64, alias string) (Publication, error) {
 	return s.publish(ctx, id, alias, true)
