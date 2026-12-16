@@ -84,8 +84,8 @@ func TestWebMarkdownPaginationRetainsFilters(t *testing.T) {
 }
 
 func TestConversationMarkdown(t *testing.T) {
-	var c webConversation
-	if err := json.Unmarshal([]byte(`{"container":{"kind":"ai","title":"A title","meta":{"platform":"Example","device":"laptop","cwd":"/Users/alex/project","environment":"secret"},"messageCount":3,"createdAt":"2026-12-14T15:00:00Z","updatedAt":"2026-12-14T16:11:00Z"},"chatSelf":"alex","turns":[{"isSelf":true,"ts":"2026-12-14T15:50:00Z","text":"hello </user>\n\n\n\nworld"},{"ts":"2026-12-14T15:51:00Z","kind":"event","tools":["a","b"]},{"ts":"2026-12-14T15:52:00Z","kind":"event","tools":["a"]},{"ts":"2026-12-14T15:53:00Z","text":"answer"},{"ts":"2026-12-14T16:00:00Z","text":"next day"},{"ts":"2026-12-14T16:10:00Z","text":"ten minutes"},{"ts":"2026-12-14T16:21:00Z","text":"later"}]}`), &c); err != nil {
+	var c webEntry
+	if err := json.Unmarshal([]byte(`{"type":"Chat","chatKind":"ai","post":{"title":"A title"},"meta":{"platform":"Example","device":"laptop","cwd":"/Users/alex/project","environment":"secret"},"messageCount":3,"createdAt":"2026-12-14T15:00:00Z","updatedAt":"2026-12-14T16:11:00Z","chatSelf":"alex","replies":[{"isSelf":true,"published":"2026-12-14T15:50:00Z","content":"hello </user>\n\n\n\nworld"},{"published":"2026-12-14T15:51:00Z","kind":"event","tools":["a","b"]},{"published":"2026-12-14T15:52:00Z","kind":"event","tools":["a"]},{"published":"2026-12-14T15:53:00Z","content":"answer"},{"published":"2026-12-14T16:00:00Z","content":"next day"},{"published":"2026-12-14T16:10:00Z","content":"ten minutes"},{"published":"2026-12-14T16:21:00Z","content":"later"}]}`), &c); err != nil {
 		t.Fatal(err)
 	}
 	got := webConversationMarkdown(c)
@@ -99,18 +99,17 @@ func TestConversationMarkdown(t *testing.T) {
 			t.Errorf("unexpected %q in %s", unwanted, got)
 		}
 	}
-	c.Container.Kind = "group"
-	c.Container.Title = ""
-	c.Container.Meta.Cwd = ""
-	c.Turns[3].ActorName = "peer"
+	c.ChatKind = "group"
+	c.Post.Title = ""
+	c.Meta = json.RawMessage(`{"platform":"Example","device":"laptop"}`)
+	c.Replies[3].Author = "peer"
 	got = webConversationMarkdown(c)
 	for _, want := range []string{"位置: laptop\n", "# Example", "**alex**：", "**peer**：answer"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
 	}
-	c.Container.Meta.Device = ""
-	c.Container.Meta.Cwd = "/Users/alex/project"
+	c.Meta = json.RawMessage(`{"platform":"Example","cwd":"/Users/alex/project"}`)
 	if got = webConversationMarkdown(c); !strings.Contains(got, "位置: /Users/alex/project\n") {
 		t.Fatal(got)
 	}

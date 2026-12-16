@@ -26,9 +26,10 @@ function seed() {
   return records.map((r) => JSON.stringify(r)).join('\n') + '\n'
 }
 
-async function conversationId(request: APIRequestContext) {
-  const list = await (await request.get('/api/conversations')).json()
-  return list.find((c: { title: string }) => c.title === 'Fix the login bug').id as number
+// The address of the conversation's page, read from its card in the timeline.
+async function conversationPath(request: APIRequestContext) {
+  const page = await (await request.get('/api/entries?types=Chat')).json()
+  return page.entries.find((e: { post: { title: string } }) => e.post.title === 'Fix the login bug').url as string
 }
 
 test.beforeAll(async ({ request }) => {
@@ -65,7 +66,7 @@ test('a conversation is a card with its title, and opens as a page that folds th
 })
 
 test('the info card says what the data source reported', async ({ page, request }) => {
-  await page.goto('/c' + (await conversationId(request)))
+  await page.goto(await conversationPath(request))
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.getByLabel('对话信息').click()
   const card = page.locator('.chat-info')
@@ -76,7 +77,7 @@ test('the info card says what the data source reported', async ({ page, request 
 
 test('clicking the title goes to the top first, then back', async ({ page, request }) => {
   await page.goto('/')
-  await page.goto('/c' + (await conversationId(request)))
+  await page.goto(await conversationPath(request))
   await expect(page.getByText('Done with step 11.')).toBeVisible()
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
   await page.locator('.notes-title').click()
@@ -86,7 +87,7 @@ test('clicking the title goes to the top first, then back', async ({ page, reque
 })
 
 test('the Markdown for AI tags the owner’s words and folds the tool calls', async ({ request }) => {
-  const body = await (await request.get(`/c${await conversationId(request)}.md`)).text()
+  const body = await (await request.get(`${await conversationPath(request)}.md`)).text()
   expect(body).toContain('类型: 对话')
   expect(body).toContain('平台: Example Agent')
   expect(body).toContain('位置: laptop:/Users/alex/app')
@@ -101,4 +102,14 @@ test('settings list the data sources and the renderers', async ({ page }) => {
   await page.goto('/settings/renderers/')
   await expect(page.getByText('markdown', { exact: true })).toBeVisible()
   await expect(page.getByText('兜底')).toBeVisible()
+})
+
+test('a conversation is made public from its page, and the page shows it', async ({ page, request }) => {
+  await page.goto(await conversationPath(request))
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: '未公开，点击公开' }).click()
+  await expect(page.getByRole('button', { name: '已公开，点击取消公开' })).toBeVisible()
+  // and the page, read again, says the same
+  await page.reload()
+  await expect(page.getByRole('button', { name: '已公开，点击取消公开' })).toBeVisible()
 })

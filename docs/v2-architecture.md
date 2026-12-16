@@ -230,7 +230,7 @@ END;
 ### 2. 可选：`refresh` 控制通道（仅常驻数据源按需实现）
 - 常驻数据源通过 `GET /v1/refresh/stream?source=<source>` 保持 SSE 连接。连接打开即在线，Core 定期发送心跳注释。两个控制端点与 `put` 使用相同的写权限。
 - Core 只按条目或容器自身的 `source` 任选一个在线连接，发送 `event: refresh` 和 `data: {"id":"请求 ID","targets":["原生 ID"]}`。无在线连接时只读归档。
-- 仅主人打开单个会话（`/api/conversations/{id}`）或条目（`/api/entry`）时触发，同一来源和目标在 5 秒内合并。搜索、列表和 Markdown 索引只读归档。
+- 仅主人打开单个条目（`/api/entry`，会话也是一种条目）时触发，同一来源和目标在 5 秒内合并。搜索、列表和 Markdown 索引只读归档。
 - 默认立即返回归档。可用 `wait=2` 等待答复（整数秒，上限 5 秒），超时或收到 `queued` 时返回归档。
 - 数据源通过 `POST /v1/refresh/{id}` 回答 `{"status":"updated"}`，可用状态为 `updated | not_modified | gone | inaccessible | queued | error`。未知 ID 返回 404。运行器先答 `queued`，执行后答 `updated` 或 `error`。所有数据更新只走 `put`。
 

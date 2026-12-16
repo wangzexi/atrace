@@ -2,7 +2,7 @@ import { Transcript, dayTarget, archiveDay, sourceInfo } from './ChatRenderer'
 import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { Check, Ellipsis, Globe, GlobeOff, Info } from 'lucide-react'
 import Verb from '../Timeline/ActivityCard/Verb'
-import { readConversation, setPublic, type ConversationDetail } from '../api'
+import type { Entry } from '../api'
 
 // A popover closes on a click elsewhere or on Esc.
 function useDismiss(open: boolean, set: (open: boolean) => void) {
@@ -32,52 +32,53 @@ const when = new Intl.DateTimeFormat('zh-CN', {
   hourCycle: 'h23',
 })
 
-export default function Chats({ id, targetDay }: { id: number; targetDay?: string }) {
+// A conversation's page. Its data is the entry the page shell read: the messages are the replies, the
+// data source's own words about it are the meta. The address says which branches (?branches=true).
+export default function Chats({
+  entry,
+  targetDay,
+  search,
+  onSearch,
+  onPublic,
+}: {
+  entry: Entry
+  targetDay?: string
+  search: string
+  onSearch: (search: string) => void
+  onPublic: (entry: Entry) => void
+}) {
   const section = useRef<HTMLElement>(null)
   const located = useRef(false)
-  const [detail, setDetail] = useState<ConversationDetail | null>(null)
-  const [branches, setBranches] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const owner = entry.activityId > 0
+  const branches = new URLSearchParams(search).get('branches') === 'true'
   const [menu, setMenu] = useState(false)
   const menuRef = useDismiss(menu, setMenu)
   const [info, setInfo] = useState(false)
   const infoRef = useDismiss(info, setInfo)
+  const messages = entry.replies ?? []
+  // A day that is not on the branch shown is looked for on all of them.
   useEffect(() => {
-    if (!id) return
-    let current = true
-    void readConversation(id, branches)
-      .then((data) => {
-        if (!current) return
-        if (
-          !located.current &&
-          targetDay &&
-          !branches &&
-          data.hasMultipleBranches &&
-          !dayTarget(data.turns, targetDay)
-        ) {
-          setBranches(true)
-          return
-        }
-        setDetail(data)
-        setError('')
-      })
-      .catch(() => {
-        if (current) setError('加载失败，请重试。')
-      })
-    return () => {
-      current = false
-    }
-  }, [id, branches, targetDay])
+    if (
+      !located.current &&
+      targetDay &&
+      !branches &&
+      entry.hasMultipleBranches &&
+      !dayTarget(messages, targetDay)
+    )
+      onSearch('?branches=true')
+  }, [entry, messages, targetDay, branches, onSearch])
   // The last day of a conversation is its end, where it opens anyway; an earlier day is found.
-  const found = detail && dayTarget(detail.turns, targetDay)
+  const found = dayTarget(messages, targetDay)
   const target =
-    found && archiveDay(found.ts) !== archiveDay(detail.turns.at(-1)?.ts ?? found.ts) ? found : null
+    found &&
+    archiveDay(found.published) !== archiveDay(messages.at(-1)?.published ?? found.published)
+      ? found
+      : null
 
   // A conversation opens at its end, where the latest is. Older rounds (one of the owner's
   // messages and the answer to it) are rendered as the reader scrolls up to them.
   const [rounds, setRounds] = useState(ROUNDS)
-  const turns = detail?.turns ?? []
+  const turns = messages
   const starts = turns.flatMap((t, i) => (t.isSelf ? [i] : []))
   const needed = target
     ? starts.length - starts.filter((i) => i <= turns.indexOf(target)).length + 1
@@ -88,7 +89,6 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
   const positioned = useRef(false)
   const grown = useRef(0)
   useLayoutEffect(() => {
-    if (!detail) return
     if (!positioned.current) {
       positioned.current = true
       if (!target) window.scrollTo(0, document.documentElement.scrollHeight)
@@ -99,7 +99,7 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
         window.scrollTo(0, window.scrollY + document.documentElement.scrollHeight - grown.current)
       grown.current = 0
     }
-  }, [detail, from, target])
+  }, [entry, from, target])
   useEffect(() => {
     const el = top.current
     if (!el || from === 0) return
@@ -125,32 +125,22 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
       window.scrollTo(0, Math.max(0, window.scrollY + top - header - 24))
     }
   }, [target])
-  async function togglePublic() {
-    if (!detail || busy) return
+  function togglePublic() {
     if (
-      !detail.container.public &&
+      !entry.public &&
       !window.confirm(
         '公开这段对话？访客能看到对话文字和工具名称，看不到工作目录、设备、会话编号和运行环境。',
       )
     )
       return
-    setBusy(true)
-    try {
-      await setPublic(`c${String(id).padStart(2, '0')}`, !detail.container.public)
-      setDetail(await readConversation(id, branches))
-      setError('')
-    } catch {
-      setError('操作失败，请重试。')
-    } finally {
-      setBusy(false)
-    }
+    onPublic(entry)
   }
   return (
     <>
       <section ref={section} className="chats" aria-label="对话">
-        {detail && (
+        {
           <div className="chat-head">
-            {detail.owner && (
+            {owner && (
               <div className="entry-more">
                 <div className="chat-menu" ref={infoRef}>
                   <button
@@ -165,35 +155,34 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
                   </button>
                   {info && (
                     <dl className="entry-menu chat-info">
-                      {sourceInfo(detail.container.meta).map(([label, value]) => (
+                      {sourceInfo(entry.meta).map(([label, value]) => (
                         <div key={label}>
                           <dt>{label}</dt>
                           <dd className={label === '工作目录' ? 'mono' : undefined}>{value}</dd>
                         </div>
                       ))}
-                      {typeof detail.container.meta.environment === 'string' &&
-                        detail.container.meta.environment && (
-                          <div>
-                            <dt>运行环境</dt>
-                            <dd>
-                              <pre>{detail.container.meta.environment}</pre>
-                            </dd>
-                          </div>
-                        )}
+                      {typeof entry.meta?.environment === 'string' && entry.meta.environment && (
+                        <div>
+                          <dt>运行环境</dt>
+                          <dd>
+                            <pre>{entry.meta?.environment as string}</pre>
+                          </dd>
+                        </div>
+                      )}
                       <div>
                         <dt>消息</dt>
-                        <dd>{detail.container.messageCount} 条</dd>
+                        <dd>{entry.messageCount} 条</dd>
                       </div>
                       <div>
                         <dt>时间</dt>
                         <dd>
-                          {when.format(new Date(detail.container.createdAt))} –{' '}
-                          {when.format(new Date(detail.container.updatedAt))}
+                          {when.format(new Date(entry.createdAt ?? entry.observed))} –{' '}
+                          {when.format(new Date(entry.updatedAt ?? entry.observed))}
                         </dd>
                       </div>
                       <div>
                         <dt>会话 ID</dt>
-                        <dd className="mono">{detail.container.nativeId}</dd>
+                        <dd className="mono">{entry.id}</dd>
                       </div>
                     </dl>
                   )}
@@ -201,19 +190,18 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
                 <button
                   className="entry-more-button"
                   type="button"
-                  disabled={busy}
-                  aria-label={detail.container.public ? '已公开，点击取消公开' : '未公开，点击公开'}
-                  aria-pressed={detail.container.public}
-                  data-tip={detail.container.public ? '已公开' : '未公开'}
-                  onClick={() => void togglePublic()}
+                  aria-label={entry.public ? '已公开，点击取消公开' : '未公开，点击公开'}
+                  aria-pressed={entry.public}
+                  data-tip={entry.public ? '已公开' : '未公开'}
+                  onClick={togglePublic}
                 >
-                  {detail.container.public ? (
+                  {entry.public ? (
                     <Globe aria-hidden="true" strokeWidth={2} />
                   ) : (
                     <GlobeOff aria-hidden="true" strokeWidth={2} />
                   )}
                 </button>
-                {detail.hasMultipleBranches && (
+                {entry.hasMultipleBranches && (
                   <div className="chat-menu" ref={menuRef}>
                     <button
                       className="entry-more-button"
@@ -227,13 +215,13 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
                     </button>
                     {menu && (
                       <div className="entry-menu" role="menu">
-                        {detail.hasMultipleBranches && (
+                        {entry.hasMultipleBranches && (
                           <button
                             type="button"
                             role="menuitemcheckbox"
                             aria-checked={branches}
                             onClick={() => {
-                              setBranches(!branches)
+                              onSearch(branches ? '' : '?branches=true')
                               setMenu(false)
                             }}
                           >
@@ -248,31 +236,23 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
               </div>
             )}
             <div className="entry-head chat-heading">
-              <strong>{detail.chatSelf || '我'}</strong>
+              <strong>{entry.chatSelf || '我'}</strong>
               <Verb action="对话" />
             </div>
-            {detail.container.title && (
-              <p className="entry-title chat-title">{detail.container.title}</p>
-            )}
+            {entry.post?.title && <p className="entry-title chat-title">{entry.post.title}</p>}
           </div>
-        )}
-        {detail && (
+        }
+        {
           <>
             <div ref={top} />
             <Transcript
               atStart={from === 0}
               target={target ?? undefined}
-              turns={from ? detail.turns.slice(from) : detail.turns}
-              ai={detail.container.kind === 'ai'}
+              turns={from ? turns.slice(from) : turns}
+              ai={entry.chatKind === 'ai'}
             />
           </>
-        )}
-        {id > 0 && !detail && !error && <p className="feed-status">加载中…</p>}
-        {error && (
-          <p className="feed-status" role="status">
-            {error}
-          </p>
-        )}
+        }
       </section>
     </>
   )

@@ -11,9 +11,13 @@ import { xiaohongshuBody } from './xiaohongshu'
 interface CardProps extends Actions {
   entry: Entry
 }
-// targetDay: a page opened at one day of a conversation (the card of that day was clicked).
 interface PageProps extends CardProps {
+  // The page opened at a part of the entry (the address after #): one day of a conversation.
   targetDay?: string
+  // The page's own parameters, the address after ? (which branches of a conversation). The shell reads the
+  // entry with them, so changing them reads it again.
+  search: string
+  onSearch: (search: string) => void
 }
 
 // A renderer says what it adapts (source globs, optionally kinds) and how to draw it. The page shell draws

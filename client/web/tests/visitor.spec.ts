@@ -84,17 +84,18 @@ test('a visitor reads what was published, in the same page, and nothing else', a
     post: { content: string }
   }[]
   const open = posts.find((p) => p.post.content === 'An open note')!
-  const chats = (await (await request.get(owner + '/api/conversations')).json()) as {
-    id: number
-    title: string
+  const chats = (await (await request.get(owner + '/api/entries?types=Chat')).json()).entries as {
+    ref: string
+    url: string
+    post: { title: string }
   }[]
-  const chat = chats.find((c) => c.title === 'Shared chat')!
+  const chat = chats.find((c) => c.post.title === 'Shared chat')!
   expect(
     (await request.patch(owner + '/admin/entry/' + open.ref, { data: { public: true } })).ok(),
   ).toBeTruthy()
   expect(
     (
-      await request.patch(owner + '/admin/entry/c' + String(chat.id).padStart(2, '0'), {
+      await request.patch(owner + '/admin/entry/' + chat.url.slice(1), {
         data: { public: true },
       })
     ).ok(),
@@ -109,9 +110,16 @@ test('a visitor reads what was published, in the same page, and nothing else', a
   await expect(page.getByText('An open note')).toBeVisible()
   await expect(page.getByText('A shut note')).toHaveCount(0)
 
-  await page.goto(visitor + '/c' + chat.id)
+  // opening a page is one request for the entry, with everything the page needs
+  const reads: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/entry') || pathname.startsWith('/api/conversations')) reads.push(pathname)
+  })
+  await page.goto(visitor + chat.url)
   await expect(page.getByText('What is the plan?')).toBeVisible()
   await expect(page.getByText('The plan is short.')).toBeVisible()
+  expect(reads).toEqual(['/api/entry'])
   // nothing for the owner: no info card, no switch for making it public
   await expect(page.getByLabel('对话信息')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /公开/ })).toHaveCount(0)
@@ -120,7 +128,7 @@ test('a visitor reads what was published, in the same page, and nothing else', a
     expect(text).not.toContain(secret)
 
   // a conversation that was not published is not there
-  await page.goto(visitor + '/c' + (chat.id + 100))
+  await page.goto(visitor + '/c99')
   await expect(page.getByText('What is the plan?')).toHaveCount(0)
   expect(refused).toEqual([])
 })

@@ -46,17 +46,14 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if w := get(mux, "/c01"); w.Code != 200 || w.Body.String() != "original" {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	// the entry of a conversation only says what it is; the transcript is read from the conversation
+	// the entry of a conversation is the whole conversation: its messages are the replies
 	w := get(mux, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), `"type":"Chat"`) || strings.Contains(w.Body.String(), "answer") {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	if w = get(mux, "/api/conversations/1"); w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), `"type":"Chat"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
 	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
-	for _, path := range []string{"/api/entry?ref=c01", "/api/conversations/1", "/c01.md"} {
+	for _, path := range []string{"/api/entry?ref=c01", "/c01.md"} {
 		if w := get(visitor, path); w.Code != 404 {
 			t.Fatalf("%s before publishing: %d", path, w.Code)
 		}
@@ -68,11 +65,8 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "revised answer", TS: 2, ObservedAt: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	w = get(visitor, "/api/conversations/1")
+	w = get(visitor, "/api/entry?ref=c01")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "revised answer") || strings.Contains(w.Body.String(), "inactive") || strings.Contains(w.Body.String(), `"nativeId":"s"`) {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	if w = get(visitor, "/api/entry?ref=c01"); w.Code != 200 || strings.Contains(w.Body.String(), `"id":"s"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if md := get(visitor, "/c01.md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
@@ -159,28 +153,25 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	if w = get("/api/entry?ref=d1-20261214"); w.Code != 404 {
 		t.Fatal("a day of a conversation answered as an address", w.Code)
 	}
-	w = get("/api/conversations/1?branches=false")
+	w = get("/api/entry?ref=c01&branches=false")
 	for _, want := range []string{`"custom":"value"`, `"cwd":"/Users/alex/project"`, `"chatSelf":"alex"`, `"chatPeer":"Helper"`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("missing %s: %s", want, w.Body.String())
 		}
 	}
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hasMultipleBranches":true`) || strings.Contains(w.Body.String(), `"text":"branch"`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hasMultipleBranches":true`) || strings.Contains(w.Body.String(), `"content":"branch"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	w = get("/api/conversations/1?branches=true")
-	if !strings.Contains(w.Body.String(), `"text":"branch"`) {
+	w = get("/api/entry?ref=c01&branches=true")
+	if !strings.Contains(w.Body.String(), `"content":"branch"`) {
 		t.Fatal(w.Body.String())
-	}
-	w = get("/api/conversations?q=question")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Example") {
-		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
 	RegisterWebUI(visitor, s, d, false, SiteConfig{})
+	// a visitor is not the owner: the conversation is not published, and the owner's branches are not theirs
 	w = httptest.NewRecorder()
-	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/conversations", nil))
-	if w.Code != 401 {
+	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=c01&branches=true", nil))
+	if w.Code != 404 {
 		t.Fatal(w.Code)
 	}
 }
@@ -217,12 +208,12 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		return w
 	}
-	w := get("/api/conversations/1")
+	w := get("/api/entry?ref=c01")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "hello") || !strings.Contains(w.Body.String(), "bash") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for _, secret := range []string{"studio-mac", "/home/secret", "session-9f3", "darwin"} {
-		for _, path := range []string{"/api/conversations/1", "/api/entry?ref=c01", "/api/entries?types=Chat"} {
+		for _, path := range []string{"/api/entry?ref=c01", "/api/entry?ref=c01&branches=true", "/api/entries?types=Chat"} {
 			if body := get(path).Body.String(); strings.Contains(body, secret) {
 				t.Fatalf("%s leaks %q: %s", path, secret, body)
 			}
@@ -231,7 +222,7 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 	if w = get("/api/entries?types=Chat"); strings.Contains(w.Body.String(), "unpublished words") || strings.Contains(w.Body.String(), "Hidden") {
 		t.Fatal(w.Body.String())
 	}
-	for _, path := range []string{"/api/conversations/2", "/api/entry?ref=c02", "/api/conversations"} {
+	for _, path := range []string{"/api/entry?ref=c02", "/api/entry?ref=c02&branches=true"} {
 		if w = get(path); w.Code != 404 && w.Code != 401 {
 			t.Fatalf("%s: %d", path, w.Code)
 		}
@@ -396,7 +387,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 		}
 	}
 	for id := 1; id <= 6; id++ {
-		paths = append(paths, fmt.Sprintf("/api/entry?ref=e%02d", id), fmt.Sprintf("/api/entry?ref=c%02d", id), fmt.Sprintf("/api/conversations/%d", id), fmt.Sprintf("/e%02d.md", id), fmt.Sprintf("/c%02d.md", id))
+		paths = append(paths, fmt.Sprintf("/api/entry?ref=e%02d", id), fmt.Sprintf("/api/entry?ref=c%02d", id), fmt.Sprintf("/e%02d.md", id), fmt.Sprintf("/c%02d.md", id))
 		for _, day := range []string{"19700101", "19700102"} {
 			paths = append(paths, fmt.Sprintf("/api/entry?ref=d%d-%s", id, day))
 		}
@@ -407,7 +398,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	for _, h := range []string{privateImage, draft} {
 		paths = append(paths, "/files/"+h)
 	}
-	paths = append(paths, "/api/site", "/api/conversations", "/admin/sources", "/c02.md?branches=true", "/api/conversations/2?branches=true")
+	paths = append(paths, "/api/site", "/admin/sources", "/c02.md?branches=true", "/api/entry?ref=c02&branches=true")
 	for _, path := range paths {
 		w := httptest.NewRecorder()
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -425,7 +416,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 		}
 	}
 	// and what is public stays readable
-	for path, want := range map[string]string{"/api/entry?ref=e" + fmt.Sprintf("%02d", entryID("pub")): "open post", "/api/conversations/2": "open question", "/files/" + publicImage: "PUBLICIMAGE"} {
+	for path, want := range map[string]string{"/api/entry?ref=e" + fmt.Sprintf("%02d", entryID("pub")): "open post", "/api/entry?ref=c02": "open question", "/files/" + publicImage: "PUBLICIMAGE"} {
 		w := httptest.NewRecorder()
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {

@@ -65,6 +65,11 @@ type webEntry struct {
 	Quote        *webPost   `json:"quote"`
 	ReplyTo      *webPost   `json:"replyTo"`
 	Replies      []webReply `json:"replies"`
+	// What a conversation adds to an entry; a card or a post leaves them empty. replies are its messages.
+	HasMultipleBranches bool            `json:"hasMultipleBranches,omitempty"`
+	CreatedAt           string          `json:"createdAt,omitempty"`
+	UpdatedAt           string          `json:"updatedAt,omitempty"`
+	Meta                json.RawMessage `json:"meta,omitempty"`
 	// conversation marks an entry that stands for a whole conversation (a day of it, or all of it).
 	conversation bool
 	// Day, for the card of one day of a conversation (YYYYMMDD): the page opens at that day, /c<id>#<day>.
@@ -112,7 +117,7 @@ func webRef(typ string, id int64) string {
 // directory and environment are in its meta, and its native id is the session id).
 func visitorView(x webEntry) webEntry {
 	conversation := x.conversation
-	v := webEntry{conversation: conversation, Day: x.Day, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
+	v := webEntry{conversation: conversation, Day: x.Day, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
 		Ref: x.Ref, Gone: x.Gone, Dropped: x.Dropped, Public: x.Public, Alias: x.Alias, ID: x.ID, Type: x.Type, Source: x.Source, Actor: x.Actor, ActorID: x.ActorID,
 		URL: x.URL, Observed: x.Observed, Quote: visitorPost(x.Quote, conversation), ReplyTo: visitorPost(x.ReplyTo, conversation)}
 	v.Published = x.Published
@@ -376,7 +381,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			id = c.ID
 			typ = "container"
 			x.conversation = true
-			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, "/" + webRef("container", c.ID)
+			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, "/"+webRef("container", c.ID)
 			x.ID = c.NativeID
 			x.Actor = source
 			title := c.Title
@@ -384,8 +389,34 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				title = source
 			}
 			x.Post = &webPost{ID: c.NativeID, Author: source, Title: title, Published: x.Published}
-			// The entry of a conversation only says what it is (its source and kind, so a renderer can be chosen);
-			// the transcript is read from /api/conversations/<id> by the page.
+			// The whole conversation, as the page needs it: the messages are the replies. Branches the
+			// owner did not pick are left out unless branches=true.
+			x.ActivityID, x.MessageCount, x.CreatedAt, x.UpdatedAt, x.Meta = c.ID, item.MessageCount, webTime(c.CreatedAt), webTime(c.UpdatedAt), json.RawMessage(item.Meta)
+			active, err := st.ReadContainerEntries(ctx, "admin", c.ID, false)
+			if err != nil {
+				return x, 0, err
+			}
+			all, err := st.ReadContainerEntries(ctx, "admin", c.ID, true)
+			if err != nil {
+				return x, 0, err
+			}
+			turns := active
+			if owner(r) && r.URL.Query().Get("branches") == "true" {
+				turns = all
+			}
+			x.HasMultipleBranches = len(all) > len(active)
+			x.ChatSelf, x.ChatPeer, err = st.WebChatNames(ctx, c.ID)
+			if err != nil {
+				return x, 0, err
+			}
+			x.Replies = []webReply{}
+			for _, t := range turns {
+				name, account, self, _, e := st.WebActor(ctx, t.ActorID)
+				if e != nil {
+					return x, 0, e
+				}
+				x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text, IsSelf: self, Kind: t.Kind, Tools: webTools(t)})
+			}
 		}
 		ref, alias, err := st.WebPublication(ctx, typ, id)
 		if err != nil {
@@ -425,40 +456,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		x.Alias = alias
 		return x, e
 	}
-	summary := func(r *http.Request, item store.BrowserItem) (map[string]any, error) {
-		c := item.Container
-		preview, e := st.WebPreview(r.Context(), c.ID)
-		if e != nil {
-			return nil, e
-		}
-		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
-		if e != nil {
-			return nil, e
-		}
-		return map[string]any{"id": c.ID, "source": c.Source, "nativeId": c.NativeID, "kind": c.Kind, "title": c.Title, "meta": json.RawMessage(item.Meta), "messageCount": item.MessageCount, "createdAt": webTime(c.CreatedAt), "updatedAt": webTime(c.UpdatedAt), "public": pub != "", "ref": pub, "alias": alias, "preview": preview}, nil
-	}
-	mux.HandleFunc("GET /api/conversations", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(r) {
-			http.Error(w, "unauthorized", 401)
-			return
-		}
-		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		items, e := st.WebConversations(r.Context(), r.URL.Query().Get("source"), r.URL.Query().Get("q"), limit)
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-		out := []map[string]any{}
-		for _, item := range items {
-			x, err := summary(r, item)
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			out = append(out, x)
-		}
-		respond(w, out)
-	})
 	openConversation := func(r *http.Request, id int64) (store.BrowserItem, error) {
 		item, err := st.WebConversation(r.Context(), id)
 		if err == nil && refresh(r, item) {
@@ -466,61 +463,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		return item, err
 	}
-	mux.HandleFunc("GET /api/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
-		id, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if e != nil || id < 1 {
-			http.NotFound(w, r)
-			return
-		}
-		// A visitor reads a published conversation: the words and the names of the tools, and nothing about
-		// the machine it ran on (working directory, device, session id, environment).
-		if pub, _, e := st.WebPublication(r.Context(), "container", id); !owner(r) && (e != nil || pub == "") {
-			http.NotFound(w, r)
-			return
-		}
-		item, e := openConversation(r, id)
-		if e != nil {
-			http.NotFound(w, r)
-			return
-		}
-		c, e := summary(r, item)
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-		active, e := st.ReadContainerEntries(r.Context(), "admin", id, false)
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-		all, e := st.ReadContainerEntries(r.Context(), "admin", id, true)
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-		turns := active
-		if owner(r) && r.URL.Query().Get("branches") == "true" {
-			turns = all
-		}
-		out := []map[string]any{}
-		for _, t := range turns {
-			name, _, self, _, err := st.WebActor(r.Context(), t.ActorID)
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			out = append(out, map[string]any{"actorName": name, "isSelf": self, "ts": webTime(t.TS), "kind": t.Kind, "text": t.Text, "tools": webTools(t)})
-		}
-		self, peer, e := st.WebChatNames(r.Context(), id)
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-		if !owner(r) {
-			c["meta"], c["nativeId"] = json.RawMessage("{}"), ""
-		}
-		respond(w, map[string]any{"owner": owner(r), "container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
-	})
 	list := func(r *http.Request) ([]webEntry, error) {
 		q := r.URL.Query()
 		var re *regexp.Regexp

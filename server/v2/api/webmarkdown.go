@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -94,14 +93,10 @@ func serveWebEntryMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http.Re
 		http.Error(w, "invalid entry response", http.StatusInternalServerError)
 		return
 	}
-	// A conversation reads as a transcript: its entry says what it is and where its page is.
-	if entry.Type == "Chat" && entry.conversationID() > 0 {
-		response := dispatchWebAPI(mux, r, "/api/conversations/"+strconv.FormatInt(entry.conversationID(), 10), cloneValues(r.URL.Query()))
-		var detail webConversation
-		if response.Code == http.StatusOK && json.Unmarshal(response.Body.Bytes(), &detail) == nil {
-			writeWebMarkdown(w, r, webConversationMarkdown(detail))
-			return
-		}
+	// A conversation reads as a transcript: it is the same entry, with its messages as the replies.
+	if entry.Type == "Chat" {
+		writeWebMarkdown(w, r, webConversationMarkdown(entry))
+		return
 	}
 	writeWebMarkdown(w, r, webEntryMarkdown(entry, r, true))
 }
@@ -229,34 +224,6 @@ func cloneValues(values url.Values) url.Values {
 	return result
 }
 
-type webConversation struct {
-	Container struct {
-		Source   string `json:"source"`
-		NativeID string `json:"nativeId"`
-		Kind     string `json:"kind"`
-		Title    string `json:"title"`
-		Meta     struct {
-			Platform    string `json:"platform"`
-			Device      string `json:"device"`
-			Cwd         string `json:"cwd"`
-			Environment string `json:"environment"`
-		} `json:"meta"`
-		Count     int    `json:"messageCount"`
-		CreatedAt string `json:"createdAt"`
-		UpdatedAt string `json:"updatedAt"`
-	} `json:"container"`
-	Turns []struct {
-		ActorName string   `json:"actorName"`
-		IsSelf    bool     `json:"isSelf"`
-		TS        string   `json:"ts"`
-		Kind      string   `json:"kind"`
-		Text      string   `json:"text"`
-		Tools     []string `json:"tools"`
-	} `json:"turns"`
-	ChatSelf string `json:"chatSelf"`
-	ChatPeer string `json:"chatPeer"`
-}
-
 var webBlankRun = regexp.MustCompile(`\n[ \t]*(?:\n[ \t]*){2,}`)
 
 // webUser wraps the owner's words in a <user> tag: the boundary is explicit for a model that reads
@@ -274,14 +241,25 @@ var webBlockStart = regexp.MustCompile("^(?:#{1,6} |[-*+] |\\d+[.)] |>|```|\\||-
 // the front matter, then who said what, "**Name**：" before the words and no more. The time is
 // said once for a stretch of talk, after a pause of ten minutes or on a new day, as in a chat app.
 // Runs of tool calls fold into one line and the runtime's own envelopes are left out.
-func webConversationMarkdown(c webConversation) string {
-	platform, device, cwd := c.Container.Meta.Platform, c.Container.Meta.Device, c.Container.Meta.Cwd
+func webConversationMarkdown(c webEntry) string {
+	var meta struct {
+		Platform string `json:"platform"`
+		Device   string `json:"device"`
+		Cwd      string `json:"cwd"`
+	}
+	_ = json.Unmarshal(c.Meta, &meta)
+	platform, device, cwd := meta.Platform, meta.Device, meta.Cwd
+	kind := c.ChatKind
+	title := ""
+	if c.Post != nil {
+		title = c.Post.Title
+	}
 	self := c.ChatSelf
 	if self == "" {
 		self = "我"
 	}
 	peer := platform
-	if c.Container.Kind != "ai" && c.ChatPeer != "" {
+	if kind != "ai" && c.ChatPeer != "" {
 		peer = c.ChatPeer
 	}
 	type line struct {
@@ -289,7 +267,6 @@ func webConversationMarkdown(c webConversation) string {
 		name, body string
 	}
 	var lines []line
-	title := c.Container.Title
 	tools, names := 0, []string{}
 	var last time.Time
 	flush := func() {
@@ -303,8 +280,8 @@ func webConversationMarkdown(c webConversation) string {
 		lines = append(lines, line{at: last, body: note + "*"})
 		tools, names = 0, nil
 	}
-	for _, t := range c.Turns {
-		at, _ := time.Parse(time.RFC3339, t.TS)
+	for _, t := range c.Replies {
+		at, _ := time.Parse(time.RFC3339, t.Published)
 		if t.Kind == "event" {
 			tools += max(len(t.Tools), 1)
 			last = at
@@ -316,7 +293,7 @@ func webConversationMarkdown(c webConversation) string {
 			continue
 		}
 		// Runs of blank lines (pasted from elsewhere) are one blank line.
-		text := strings.TrimSpace(webBlankRun.ReplaceAllString(t.Text, "\n\n"))
+		text := strings.TrimSpace(webBlankRun.ReplaceAllString(t.Content, "\n\n"))
 		if text == "" {
 			continue
 		}
@@ -324,17 +301,17 @@ func webConversationMarkdown(c webConversation) string {
 		// With an AI there are two sides: the owner's words are tagged and the AI's stand plain, so
 		// no one is named, and the front matter says who the AI is. Other talk names everyone.
 		name := peer
-		if c.Container.Kind == "ai" {
+		if kind == "ai" {
 			name = ""
 		}
 		if t.IsSelf {
 			name = self
-			if c.Container.Kind == "ai" {
+			if kind == "ai" {
 				name = ""
 				text = webUser(text)
 			}
-		} else if c.Container.Kind != "ai" && t.ActorName != "" {
-			name = t.ActorName
+		} else if kind != "ai" && t.Author != "" {
+			name = t.Author
 		}
 		lines = append(lines, line{at: at, name: name, body: text})
 	}
@@ -351,7 +328,7 @@ func webConversationMarkdown(c webConversation) string {
 	case cwd != "":
 		fmt.Fprintf(&out, "位置: %s\n", cwd)
 	}
-	fmt.Fprintf(&out, "开始: %q\n更新: %q\n消息: %d\n", webMarkdownTime(c.Container.CreatedAt), webMarkdownTime(c.Container.UpdatedAt), c.Container.Count)
+	fmt.Fprintf(&out, "开始: %q\n更新: %q\n消息: %d\n", webMarkdownTime(c.CreatedAt), webMarkdownTime(c.UpdatedAt), c.MessageCount)
 	out.WriteString("---\n\n")
 	if title == "" {
 		title = platform

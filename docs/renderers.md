@@ -8,12 +8,14 @@ External renderers are a later step: an executable would read one entry as JSON 
 
 ## One rule for "who draws this"
 
+One entry shape serves every kind: a superset, and each consumer uses the part it needs. A post fills the words, pictures, quote and replies; a conversation fills its messages as the replies, plus `meta`, `createdAt`, `updatedAt`, `hasMultipleBranches`; a card in the timeline is the same entry with only a few of them filled (title, latest words, time). The page's own parameters ride in the address after `?` (`?branches=true`), and the shell reads the entry with them.
+
 `pickRenderer(source, kind)` is the only rule. `kind` is the entry's type (`Create`, `Announce`, `Like`, `Add`, `Chat`). The page shell draws nothing of its own about any platform or kind: it asks, and uses the answer.
 
 A renderer is a match rule plus two things it draws, both from the same entry:
 
 - **`card`** draws the entry in the timeline.
-- **`page`** draws the entry on a page of its own: every entry at `/<ref>` (a post or a conversation alike; `/c08` is only what the server names a conversation's ref, the page shell does not know it). The page loads the entry first, then picks the renderer. A card of one day of a conversation opens the page at `/<ref>#<day>`.
+- **`page`** draws the entry on a page of its own: every entry at `/<ref>` (a post or a conversation alike; `/c08` is only what the server names a conversation's ref, the page shell does not know it). The page reads the entry once, then picks the renderer, and the page draws from that entry without asking for more. A card of one day of a conversation opens the page at `/<ref>#<day>`.
 
 They are separate components, so a renderer can draw them differently (an article's page, a whole conversation) and the default post card and post page share only the parts they choose to.
 
@@ -32,5 +34,4 @@ The "show more" clamp is part of the default post card (a shared component), not
 ### Limits to know
 
 - **A visitor sees the source as it is**, so renderers match by source for everyone. The machine's other details (device, working directory, environment, session id) are in the conversation's `meta` and native id, which a visitor does not get.
-- **`page` fetches its own data.** `Chats` loads the conversation, reloads when the branch switch or the public switch changes, and owns its windowed scroll. Moving that into a shell loader is a separate, larger change.
 - **Not decided:** how an external renderer (above) returns a card and a page.

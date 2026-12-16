@@ -36,17 +36,10 @@ const entry: Entry = {
     },
   ],
 }
-const turns = (entry.replies ?? []).map((t) => ({
-  actorName: t.author,
-  isSelf: !!t.isSelf,
-  ts: t.published,
-  text: t.content,
-  kind: t.kind ?? 'message',
-  tools: t.tools ?? [],
-}))
+const turns = (entry.replies ?? []).map((t) => ({ ...t, isSelf: !!t.isSelf, kind: t.kind ?? 'message', tools: t.tools ?? [] }))
 describe('conversation rendering', () => {
   it('locates the first readable turn at the archive day boundary', () => {
-    const earlier = { ...turns[1], ts: '2026-12-14T15:59:59Z' }
+    const earlier = { ...turns[1], published: '2026-12-14T15:59:59Z' }
     expect(dayTarget([earlier, ...turns], '20261215')).toBe(turns[0])
     expect(dayTarget([earlier, ...turns], '20261214')).toBe(earlier)
     expect(dayTarget([turns[2]], '20261215')).toBe(turns[2])
@@ -111,7 +104,7 @@ describe('conversation rendering', () => {
       <Transcript
         ai={false}
         turns={[
-          { actorName: '小李', ts, text: '**原话**', kind: 'message', tools: [], isSelf: false },
+          { author: '小李', published: ts, content: '**原话**', kind: 'message', tools: [], isSelf: false },
         ]}
       />,
     )
@@ -141,7 +134,7 @@ describe('card excerpt', () => {
 
 describe('work and timing', () => {
   const turn = (text: string, kind = 'message', tools: string[] = [], time = ts, isSelf = false) =>
-    ({ actorName: 'alex', isSelf, ts: time, text, kind, tools })
+    ({ author: 'alex', isSelf, published: time, content: text, kind, tools })
   it('counts each category and falls back to record count', () => {
     expect(workSummary([turn('', 'event', ['exec', 'shell', 'read', 'write', 'other'])])).toBe('运行了 2 个命令、读取了 1 个文件、修改了 1 个文件、使用了 1 个其他工具')
     expect(workSummary([turn('note'), turn('', 'event')])).toBe('2 条运行记录')

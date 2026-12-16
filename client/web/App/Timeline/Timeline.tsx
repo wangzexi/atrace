@@ -38,6 +38,16 @@ export default function Timeline({
   const markdownHref = pageRef ? `/${pageRef}.md` : '/index.md'
   const [detail, setDetail] = useState<EntryData | null>(null)
   const [detailError, setDetailError] = useState('')
+  // The page's own parameters: the address after ?. They are part of what is read.
+  const [search, setSearch] = useState(location.search)
+  useEffect(() => setSearch(location.search), [path])
+  const changeSearch = useCallback(
+    (next: string) => {
+      history.replaceState(history.state, '', path + next + location.hash)
+      setSearch(next)
+    },
+    [path],
+  )
   const scrollBefore = useRef(0)
   const timeline = useTimeline(path, owner, setOwner, sessionVersion)
   const {
@@ -154,7 +164,7 @@ export default function Timeline({
     void (async () => {
       let initial
       try {
-        initial = await readEntry(pageRef, signal)
+        initial = await readEntry(pageRef, signal, search)
       } catch {
         if (!signal.aborted) setDetailError('这条内容不存在，或已被删除。')
         return
@@ -166,7 +176,7 @@ export default function Timeline({
       unsubscribe = subscribe(
         'entries',
         () => {
-          void readEntry(pageRef, signal)
+          void readEntry(pageRef, signal, search)
             .then((next) =>
               setDetail((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next)),
             )
@@ -182,7 +192,7 @@ export default function Timeline({
     }
     // entries is only a first guess for what to show while the post loads
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, pageRef])
+  }, [path, pageRef, search])
 
   function step(by: number) {
     setViewing((now) =>
@@ -276,6 +286,8 @@ export default function Timeline({
                 key={path}
                 entry={detail}
                 targetDay={location.hash.slice(1)}
+                search={search}
+                onSearch={changeSearch}
                 onImage={(images, index) => setViewing({ images, index })}
                 onDelete={remove}
                 onPublic={togglePublic}
@@ -330,7 +342,10 @@ function EntryCard({ entry, ...actions }: { entry: EntryData } & Actions) {
   return <Card entry={entry} {...actions} />
 }
 
-function EntryPage({ entry, targetDay, ...actions }: { entry: EntryData; targetDay?: string } & Actions) {
+function EntryPage({
+  entry,
+  ...props
+}: { entry: EntryData; targetDay?: string; search: string; onSearch: (search: string) => void } & Actions) {
   const Page = pickRenderer(entry.source, entry.type).page
-  return <Page entry={entry} targetDay={targetDay} {...actions} />
+  return <Page entry={entry} {...props} />
 }

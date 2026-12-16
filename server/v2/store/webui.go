@@ -201,55 +201,6 @@ func dayStart(day string) int64 {
 	return t.UnixMilli()
 }
 
-func (s *Store) WebConversations(ctx context.Context, source, query string, limit int) ([]BrowserItem, error) {
-	if limit <= 0 || limit > 1000 {
-		limit = 100
-	}
-	sqlText := `SELECT ` + containerCols + `,(SELECT count(*) FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted'),COALESCE(p.ref,''),COALESCE(c.meta,'{}') FROM container c LEFT JOIN publication p ON p.container_id=c.id WHERE c.kind<>'feed'`
-	args := []any{}
-	if source != "" {
-		sqlText += ` AND c.source=?`
-		args = append(args, source)
-	}
-	if query != "" {
-		tokens := tokenize(query)
-		if len(tokens) > 0 && !(len([]rune(query)) == 1 && isCJK([]rune(query)[0])) {
-			sqlText += ` AND (instr(lower(c.title),lower(?))>0 OR EXISTS (SELECT 1 FROM entry e JOIN entry_fts f ON f.rowid=e.id WHERE e.container_id=c.id AND e.state<>'deleted' AND entry_fts MATCH ?))`
-			args = append(args, query, `"`+strings.ReplaceAll(strings.Join(tokens, " "), `"`, `""`)+`"`)
-		} else {
-			sqlText += ` AND (instr(lower(c.title),lower(?))>0 OR EXISTS (SELECT 1 FROM entry e WHERE e.container_id=c.id AND e.state<>'deleted' AND instr(lower(e.text),lower(?))>0))`
-			args = append(args, query, query)
-		}
-	}
-	sqlText += ` ORDER BY c.updated_at DESC,c.id DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := s.reader.QueryContext(ctx, sqlText, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []BrowserItem{}
-	for rows.Next() {
-		var c Container
-		var x BrowserItem
-		if err = rows.Scan(&c.ID, &c.Source, &c.NativeID, &c.Kind, &c.Title, &c.HeadNativeID, &c.CreatedAt, &c.UpdatedAt, &x.MessageCount, &x.PublishedRef, &x.Meta); err != nil {
-			return nil, err
-		}
-		x.Container = &c
-		out = append(out, x)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) WebPreview(ctx context.Context, id int64) (string, error) {
-	var text string
-	err := s.reader.QueryRowContext(ctx, `SELECT text FROM entry WHERE container_id=? AND state<>'deleted' AND trim(text)<>'' ORDER BY ts,seq,id LIMIT 1`, id).Scan(&text)
-	if err == sql.ErrNoRows {
-		return "", nil
-	}
-	return text, err
-}
-
 func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (count int, latest string, latestAt int64, err error) {
 	start := dayStart(day)
 	err = s.reader.QueryRowContext(ctx, `

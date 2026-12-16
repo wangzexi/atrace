@@ -130,13 +130,13 @@ func TestPublishDeleteRebuildAndConflict(t *testing.T) {
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		return w
 	}
-	if w = get(fmt.Sprintf("/api/conversations/%d", cid)); w.Code != 200 || strings.Contains(w.Body.String(), "remove this") || !strings.Contains(w.Body.String(), "public root") {
+	if w = get(fmt.Sprintf("/api/entry?ref=c%02d", cid)); w.Code != 200 || strings.Contains(w.Body.String(), "remove this") || !strings.Contains(w.Body.String(), "public root") {
 		t.Fatalf("visitor view %d %s", w.Code, w.Body.String())
 	}
 	if w = req("DELETE", "/v1/publish/"+pub.Ref, ""); w.Code != 200 {
 		t.Fatalf("unpublish %d", w.Code)
 	}
-	if w = get(fmt.Sprintf("/api/conversations/%d", cid)); w.Code != 404 {
+	if w = get(fmt.Sprintf("/api/entry?ref=c%02d", cid)); w.Code != 404 {
 		t.Fatalf("unpublished conversation still readable: %d", w.Code)
 	}
 }

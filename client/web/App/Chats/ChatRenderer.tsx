@@ -9,11 +9,11 @@ import {
   Eye,
   Wrench,
 } from 'lucide-react'
-import type { ConversationDetail, Entry } from '../api'
+import type { Entry, Reply } from '../api'
 import Verb from '../Timeline/ActivityCard/Verb'
 import { renderChatMarkdown } from '../Timeline/ActivityCard/Content/markdown'
 
-type Turn = ConversationDetail['turns'][number]
+type Turn = Reply
 const date = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric',
   month: 'long',
@@ -46,17 +46,17 @@ const clock = new Intl.DateTimeFormat('zh-CN', {
 })
 
 // The rows of the info card: what the data source said about where the conversation ran.
-export function sourceInfo(meta: ConversationDetail['container']['meta']): [string, string][] {
+export function sourceInfo(meta: Entry['meta']): [string, string][] {
   return [
-    ['平台', meta.platform],
-    ['设备', meta.device],
-    ['工作目录', meta.cwd],
+    ['平台', meta?.platform],
+    ['设备', meta?.device],
+    ['工作目录', meta?.cwd],
   ].filter((row): row is [string, string] => !!row[1])
 }
 
 function speaker(turn: Turn) {
   if (turn.isSelf) return '我'
-  return turn.actorName === 'Assistant' ? '助手' : turn.actorName || '对方'
+  return turn.author === 'Assistant' ? '助手' : turn.author || '对方'
 }
 
 function excerpt(text: string) {
@@ -77,8 +77,8 @@ export function archiveDay(ts: string) {
 
 export function dayTarget(turns: Turn[], day?: string) {
   if (!day) return undefined
-  const matching = turns.filter((t) => archiveDay(t.ts) === day)
-  return matching.find((t) => t.kind !== 'event' && t.text.trim()) ?? matching[0]
+  const matching = turns.filter((t) => archiveDay(t.published) === day)
+  return matching.find((t) => t.kind !== 'event' && t.content.trim()) ?? matching[0]
 }
 
 // What a turn of work did, counted from the tool names: commands run, files read, files written.
@@ -97,10 +97,10 @@ function workSteps(items: Turn[]) {
   const steps: ({ note: string } | { Icon: LucideIcon; label: string; count: number })[] = []
   for (const item of items) {
     if (item.kind !== 'event') {
-      steps.push({ note: item.text })
+      steps.push({ note: item.content })
       continue
     }
-    for (const name of item.tools) {
+    for (const name of item.tools ?? []) {
       const row = toolRow(name)
       const last = steps.at(-1)
       if (last && 'label' in last && last.label === row.label) last.count++
@@ -115,7 +115,7 @@ export function workSummary(items: Turn[]) {
   let writes = 0
   let others = 0
   for (const item of items)
-    for (const name of item.tools) {
+    for (const name of item.tools ?? []) {
       const tool = name.toLowerCase()
       if (COMMANDS.has(tool)) commands++
       else if (READS.has(tool)) reads++
@@ -141,8 +141,8 @@ function groupTurns(turns: Turn[], ai: boolean) {
     const prev = groups.at(-1)
     if (
       prev?.type === 'work' &&
-      archiveDay(prev.items[0].ts) === archiveDay(t.ts) &&
-      date.format(new Date(prev.items[0].ts)) === date.format(new Date(t.ts))
+      archiveDay(prev.items[0].published) === archiveDay(t.published) &&
+      date.format(new Date(prev.items[0].published)) === date.format(new Date(t.published))
     )
       prev.items.push(t)
     else groups.push({ type: 'work', items: [t] })
@@ -171,14 +171,14 @@ function groupTurns(turns: Turn[], ai: boolean) {
 const Message = memo(function Message({ turn, ai }: { turn: Turn; ai: boolean }) {
   const markdown = ai && !turn.isSelf
   const body = markdown ? (
-    <div className="entry-md" dangerouslySetInnerHTML={{ __html: renderChatMarkdown(turn.text) }} />
+    <div className="entry-md" dangerouslySetInnerHTML={{ __html: renderChatMarkdown(turn.content) }} />
   ) : (
-    <div className="chat-plain">{turn.text.replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, '\n\n')}</div>
+    <div className="chat-plain">{turn.content.replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, '\n\n')}</div>
   )
   return (
     <article
       className="chat-turn"
-      title={full.format(new Date(turn.ts))}
+      title={full.format(new Date(turn.published))}
       data-self={turn.isSelf}
       data-ai={ai}
       aria-label={ai ? speaker(turn) : undefined}
@@ -188,10 +188,10 @@ const Message = memo(function Message({ turn, ai }: { turn: Turn; ai: boolean })
           <strong>{speaker(turn)}</strong>
         </div>
       )}
-      {turn.text.length > 1400 && turn.isSelf ? (
+      {turn.content.length > 1400 && turn.isSelf ? (
         <details className="chat-long">
           <summary>
-            <span>{excerpt(turn.text).slice(0, 125)}… </span>
+            <span>{excerpt(turn.content).slice(0, 125)}… </span>
             <span>展开全文</span>
             <span>收起全文</span>
           </summary>
@@ -222,15 +222,15 @@ export function Transcript({
       {groupTurns(turns, ai).map(({ items, type }, i) => {
         const t = items[0]
         const stampIt = before
-          ? Date.parse(t.ts) - Date.parse(before.ts) > PAUSE ||
-            archiveDay(t.ts) !== archiveDay(before.ts)
+          ? Date.parse(t.published) - Date.parse(before.published) > PAUSE ||
+            archiveDay(t.published) !== archiveDay(before.published)
           : !atStart
         before = items.at(-1)
         return (
           <div key={i} data-chat-target={(target && items.includes(target)) || undefined}>
             {stampIt && (
-              <time className="chat-day" dateTime={t.ts}>
-                {stamp(t.ts)}
+              <time className="chat-day" dateTime={t.published}>
+                {stamp(t.published)}
               </time>
             )}
             {type === 'message' ? (

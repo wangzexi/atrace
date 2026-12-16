@@ -43,8 +43,8 @@ func TestRefresh(t *testing.T) {
 		return w
 	}
 	const stream = "/v1/refresh/stream?source=notes"
-	const conversation = "/api/conversations/1"
-	if w := request("GET", conversation+"?wait=5", owner, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Chat") {
+	const conversation = "/api/entry?ref=c01"
+	if w := request("GET", conversation+"&wait=5", owner, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Chat") {
 		t.Fatal(w.Code, w.Body)
 	}
 	if w := request("GET", stream, other, ""); w.Code != 403 {
@@ -80,7 +80,7 @@ func TestRefresh(t *testing.T) {
 		}
 	}
 	answer("unknown", writer, "updated", 404)
-	for _, path := range []string{"/api/conversations", "/index.md", "/v1/search?q=archive", conversation, conversation} {
+	for _, path := range []string{"/index.md", "/v1/search?q=archive", conversation, conversation} {
 		if w := request("GET", path, owner, ""); w.Code != 200 {
 			t.Fatal(path, w.Code, w.Body)
 		}
@@ -89,7 +89,7 @@ func TestRefresh(t *testing.T) {
 	answer(id, other, "updated", 403)
 	answer(id, writer, "invalid", 400)
 	answer(id, writer, "queued", 204)
-	if w := request("GET", conversation+"?wait=5", owner, ""); w.Code != 200 {
+	if w := request("GET", conversation+"&wait=5", owner, ""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 	answer(id, writer, "updated", 204)

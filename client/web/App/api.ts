@@ -48,6 +48,11 @@ export interface Entry {
   day?: string
   chatSelf?: string
   chatPeer?: string
+  // A conversation page's extras: its messages are the replies; the data source's own words about it (meta).
+  hasMultipleBranches?: boolean
+  createdAt?: string
+  updatedAt?: string
+  meta?: { platform?: string; device?: string; cwd?: string; environment?: unknown }
   activityId: number
   ref: string
   gone: boolean
@@ -236,8 +241,11 @@ function aliasMessage(message: string): string {
   return message.includes('already used') ? '这个链接已被别的条目用了。' : RULES
 }
 
-export async function readEntry(ref: string, signal?: AbortSignal): Promise<Entry> {
-  const response = await fetch(`/api/entry?${new URLSearchParams({ ref })}`, { signal })
+// An entry is read by its ref, with the page's own parameters (the part of the address after ?).
+export async function readEntry(ref: string, signal?: AbortSignal, search = ''): Promise<Entry> {
+  const params = new URLSearchParams(search)
+  params.set('ref', ref)
+  const response = await fetch(`/api/entry?${params}`, { signal })
   if (!response.ok) throw new Error('加载失败。')
   return response.json()
 }
@@ -249,36 +257,3 @@ export async function orderPeople(people: number[]): Promise<void> {
   await ownerFetch('/admin/people/order', json('PUT', { people }))
 }
 
-interface ConversationSummary {
-  id: number
-  source: string
-  nativeId: string
-  kind: string
-  title: string
-  // What the data source said about the conversation, as it said it.
-  meta: { platform?: string; device?: string; cwd?: string; environment?: unknown }
-  messageCount: number
-  createdAt: string
-  updatedAt: string
-  public: boolean
-  ref: string
-  alias: string
-  preview: string
-}
-export interface ConversationDetail {
-  container: ConversationSummary
-  turns: {
-    actorName: string
-    isSelf: boolean
-    ts: string
-    kind: string
-    text: string
-    tools: string[]
-  }[]
-  owner: boolean
-  hasMultipleBranches: boolean
-  chatSelf?: string
-}
-export async function readConversation(id: number, branches = false): Promise<ConversationDetail> {
-  return (await ownerFetch(`/api/conversations/${id}?branches=${branches}`)).json()
-}
