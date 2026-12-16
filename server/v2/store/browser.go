@@ -68,6 +68,10 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
     coalesce((SELECT t.text || char(10) || coalesce(json_extract(t.attrs,'$.name'),'') || char(10) || ta.name FROM entry t JOIN account ta ON ta.id=t.actor_id WHERE t.source=e.source AND t.native_id=e.ref_native_id AND t.state<>'deleted' AND t.id NOT IN (SELECT entry_id FROM web_hidden)` + onlyPublic("t") + `),'') || char(10) ||
     coalesce((SELECT group_concat(r.text,char(10)) FROM entry r WHERE r.source=e.source AND r.ref_native_id=e.native_id AND r.kind='comment' AND r.state<>'deleted' AND r.id NOT IN (SELECT entry_id FROM web_hidden)` + onlyPublic("r") + `),'') searchable`
 		chatText = `,c.title || char(10) || c.source || char(10) || group_concat(e.text,char(10)) searchable`
+		if web.Visitor {
+			// the source name carries the machine's name
+			chatText = `,c.title || char(10) || group_concat(e.text,char(10)) searchable`
+		}
 	}
 	eq := `SELECT 'entry' typ,e.id,e.ts,'' day` + feedText + ` FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
 	cq := `SELECT 'container' typ,c.id,c.created_at ts,'' day FROM container c WHERE c.kind='ai' AND ` + cf

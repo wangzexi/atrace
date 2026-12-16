@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -73,7 +75,7 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 		t.Fatal(md.Code, md.Body.String())
 	}
 	var v webEntry
-	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "ai" || len(v.Replies) != 1 {
+	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "chat" || len(v.Replies) != 1 {
 		t.Fatal(err, w.Body.String())
 	}
 }
@@ -298,5 +300,131 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, "my public answer") || strings.Contains(body, "stranger words") || strings.Contains(body, "my private answer") {
 		t.Fatal(w.Code, body)
+	}
+}
+
+// Everything below is private. One secret word sits in each private place; a visitor, however they ask
+// (lists, search, one entry, a conversation, files, Markdown), must never meet one of them.
+func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	hash := func(content string) string {
+		sum := sha256.Sum256([]byte(content))
+		h := hex.EncodeToString(sum[:])
+		if _, e := s.PutBlob(h, strings.NewReader(content)); e != nil {
+			t.Fatal(e)
+		}
+		return h
+	}
+	privateImage, draft, publicImage := hash("PRIVATEIMAGE"), hash("DRAFTFILE"), hash("PUBLICIMAGE")
+	secrets := []string{"SECRETPOST", "SECRETSTRANGER", "SECRETOWNERREPLY", "SECRETQUOTED", "SECRETHIDDEN", "SECRETTITLE", "SECRETCHAT", "SECRETDEVICE", "SECRETCWD", "SECRETSESSION", "SECRETNAMEDPERSON", "PRIVATEIMAGE", "DRAFTFILE", "SECRETLIKE"}
+	meta := json.RawMessage(`{"platform":"codex","device":"SECRETDEVICE","cwd":"/SECRETCWD","environment":"SECRETDEVICE"}`)
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{
+		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
+		{Type: "container", Source: "codex-SECRETDEVICE", NativeID: "SECRETSESSION-open", Kind: "ai", Title: "open chat", Meta: meta},
+		{Type: "container", Source: "codex-SECRETDEVICE", NativeID: "SECRETSESSION-shut", Kind: "ai", Title: "SECRETTITLE", Meta: meta},
+		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "account", Source: "x", NativeID: "stranger", Name: "SECRETNAMEDPERSON"},
+		{Type: "account", Source: "codex-SECRETDEVICE", NativeID: "user", Name: "user", IsSelf: true},
+		{Type: "account", Source: "codex-SECRETDEVICE", NativeID: "assistant", Name: "assistant"},
+		{Type: "entry", Source: "x", NativeID: "pub", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "open post", TS: 1, ObservedAt: 1, Blobs: []store.PutBlob{{Kind: "image", SHA256: publicImage}, {Kind: "draft", SHA256: draft, Idx: 1}}},
+		{Type: "entry", Source: "x", NativeID: "private", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "SECRETPOST", TS: 2, ObservedAt: 1, Blobs: []store.PutBlob{{Kind: "image", SHA256: privateImage}}},
+		{Type: "entry", Source: "x", NativeID: "stranger-reply", ContainerNativeID: "public", ActorNativeID: "stranger", Kind: "comment", RefNativeID: "pub", Text: "SECRETSTRANGER", TS: 3, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "owner-reply", ContainerNativeID: "public", ActorNativeID: "me", Kind: "comment", RefNativeID: "pub", Text: "SECRETOWNERREPLY", TS: 4, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "quoted", ContainerNativeID: "public", ActorNativeID: "stranger", Kind: "post", Text: "SECRETQUOTED", TS: 5, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "repost", ContainerNativeID: "public", ActorNativeID: "me", Kind: "repost", RefNativeID: "quoted", Text: "my repost", TS: 6, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "hidden", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "SECRETHIDDEN", TS: 7, ObservedAt: 1, State: "gone"},
+		{Type: "entry", Source: "x", NativeID: "like", ContainerNativeID: "public", ActorNativeID: "me", Kind: "like", RefNativeID: "quoted", Text: "SECRETLIKE", TS: 8, ObservedAt: 1},
+		{Type: "entry", Source: "codex-SECRETDEVICE", NativeID: "o1", ContainerNativeID: "SECRETSESSION-open", ActorNativeID: "user", Kind: "message", Text: "open question", TS: 9, ObservedAt: 1},
+		{Type: "entry", Source: "codex-SECRETDEVICE", NativeID: "s1", ContainerNativeID: "SECRETSESSION-shut", ActorNativeID: "user", Kind: "message", Text: "SECRETCHAT", TS: 10, ObservedAt: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entryID := func(native string) int64 {
+		source := "x"
+		if native == "o1" || native == "s1" {
+			source = "codex-SECRETDEVICE"
+		}
+		n, e := s.EntryID(ctx, source, native)
+		if e != nil {
+			t.Fatal(native, e)
+		}
+		return n
+	}
+	for _, native := range []string{"pub", "repost"} {
+		if _, err = s.PublishEntry(ctx, entryID(native), ""); err != nil {
+			t.Fatal(native, err)
+		}
+	}
+	// the repost publishes what it reposts, so "SECRETQUOTED" is public by the owner's own rule; unpublish it
+	// to keep this test about what stays private
+	quotedRef, _, err := s.WebPublication(ctx, "entry", entryID("quoted"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Unpublish(ctx, quotedRef); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PublishContainer(ctx, 2, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.WebSetHidden(ctx, entryID("hidden"), true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(d, "web")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
+	var paths []string
+	for _, types := range []string{"", "Create", "Create,Reply,Announce,Like,Add,Chat", "Chat", "Announce", "Like"} {
+		paths = append(paths, "/api/entries?types="+types, "/index.md?types="+types)
+		for _, q := range append([]string{"open", "post", "chat"}, secrets...) {
+			paths = append(paths, "/api/entries?types="+types+"&q="+q, "/api/entries?types="+types+"&q="+q+"&regex=1", "/index.md?types="+types+"&q="+q)
+		}
+	}
+	for id := 1; id <= 6; id++ {
+		paths = append(paths, fmt.Sprintf("/api/entry?ref=e%02d", id), fmt.Sprintf("/api/entry?ref=c%02d", id), fmt.Sprintf("/api/conversations/%d", id), fmt.Sprintf("/e%02d.md", id), fmt.Sprintf("/c%02d.md", id))
+		for _, day := range []string{"19700101", "19700102"} {
+			paths = append(paths, fmt.Sprintf("/api/entry?ref=d%d-%s", id, day))
+		}
+	}
+	for id := 1; id <= 20; id++ {
+		paths = append(paths, fmt.Sprintf("/api/entry?ref=e%02d", id), fmt.Sprintf("/e%02d.md", id))
+	}
+	for _, h := range []string{privateImage, draft} {
+		paths = append(paths, "/files/"+h)
+	}
+	paths = append(paths, "/api/site", "/api/conversations", "/admin/sources", "/c02.md?branches=true", "/api/conversations/2?branches=true")
+	for _, path := range paths {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		// a search for a private word finds nothing: an answer that merely returns some public post tells the
+		// visitor that the word exists somewhere out of sight
+		for _, secret := range secrets {
+			if strings.Contains(path, "&q="+secret) && strings.HasPrefix(path, "/api/entries") && !strings.Contains(w.Body.String(), `"entries":[]`) {
+				t.Fatalf("%s found something: %s", path, w.Body.String())
+			}
+		}
+		for _, secret := range secrets {
+			if strings.Contains(w.Body.String(), secret) {
+				t.Fatalf("%s leaks %s: %s", path, secret, w.Body.String())
+			}
+		}
+	}
+	// and what is public stays readable
+	for path, want := range map[string]string{"/api/entry?ref=e" + fmt.Sprintf("%02d", entryID("pub")): "open post", "/api/conversations/2": "open question", "/files/" + publicImage: "PUBLICIMAGE"} {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s lost %q: %d %s", path, want, w.Code, w.Body.String())
+		}
 	}
 }

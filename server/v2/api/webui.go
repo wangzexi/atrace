@@ -104,14 +104,26 @@ func webRef(typ string, id int64) string {
 // never other people's replies, quoted posts that are not public themselves, or internal ids.
 func visitorView(x webEntry) webEntry {
 	x.ActivityID = 0
-	if strings.HasPrefix(x.Ref, "c") {
-		// a conversation's id on its platform is the session id
-		x.ID = x.Ref
+	if x.Type == "Chat" || strings.HasPrefix(x.Ref, "c") {
+		// A conversation's id on its platform is the session id, and its source name carries the machine's name.
+		x.ID, x.Source, x.ActorID = x.Ref, "chat", ""
+		if x.Type == "Chat" {
+			x.Actor = "chat"
+		}
 		if x.Post != nil {
 			p := *x.Post
-			p.ID = x.Ref
+			p.ID, p.AuthorID = x.Ref, ""
+			if x.Type == "Chat" {
+				p.Author = "chat"
+			}
 			x.Post = &p
 		}
+		replies := make([]webReply, len(x.Replies))
+		for i, v := range x.Replies {
+			v.AuthorID = ""
+			replies[i] = v
+		}
+		x.Replies = replies
 	}
 	if !strings.HasPrefix(x.Ref, "c") && !strings.HasPrefix(x.Ref, "d") {
 		// Other people's replies stay private; the owner's own replies that were published one by one stay.
@@ -516,8 +528,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return
 		}
 		if !owner(r) {
-			c["meta"] = json.RawMessage("{}")
-			c["nativeId"] = ""
+			c["meta"], c["nativeId"], c["source"] = json.RawMessage("{}"), "", "chat"
 		}
 		respond(w, map[string]any{"owner": owner(r), "container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
 	})
