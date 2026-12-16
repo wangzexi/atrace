@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +28,18 @@ func registerWebMarkdown(mux *http.ServeMux) func(http.ResponseWriter, *http.Req
 			serveWebTimelineMarkdown(mux, w, r)
 			return true
 		}
+		// A page asked for as Markdown (Accept: text/markdown) answers with its Markdown at the same address.
+		if r.URL.Path == "/" || webPagePath.MatchString(r.URL.Path) {
+			w.Header().Add("Vary", "Accept")
+			if prefersMarkdown(r.Header.Get("Accept")) {
+				if r.URL.Path == "/" {
+					serveWebTimelineMarkdown(mux, w, r)
+				} else {
+					serveWebEntryMarkdown(mux, w, r, strings.TrimPrefix(r.URL.Path, "/"))
+				}
+				return true
+			}
+		}
 		if strings.HasPrefix(r.URL.Path, "/") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/"), "/") && strings.HasSuffix(r.URL.Path, ".md") {
 			ref := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/"), ".md")
 			if ref != "" {
@@ -36,6 +49,34 @@ func registerWebMarkdown(mux *http.ServeMux) func(http.ResponseWriter, *http.Req
 		}
 		return false
 	}
+}
+
+var webPagePath = regexp.MustCompile(`^/[A-Za-z0-9][A-Za-z0-9-]{0,38}[A-Za-z0-9]$`)
+
+// prefersMarkdown says whether an Accept header asks for Markdown rather than the page: text/markdown is
+// accepted, and not less wanted than text/html. A browser does not name text/markdown, so it gets the page.
+func prefersMarkdown(accept string) bool {
+	quality := func(media string) float64 {
+		best := -1.0
+		for _, part := range strings.Split(accept, ",") {
+			fields := strings.Split(strings.TrimSpace(part), ";")
+			if strings.TrimSpace(strings.ToLower(fields[0])) != media {
+				continue
+			}
+			q := 1.0
+			for _, f := range fields[1:] {
+				if v, ok := strings.CutPrefix(strings.TrimSpace(f), "q="); ok {
+					if parsed, err := strconv.ParseFloat(v, 64); err == nil {
+						q = parsed
+					}
+				}
+			}
+			best = max(best, q)
+		}
+		return best
+	}
+	markdown := quality("text/markdown")
+	return markdown > 0 && markdown >= quality("text/html")
 }
 
 type webEntriesResponse struct {
@@ -65,6 +106,7 @@ func serveWebTimelineMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http
 		site.Title = "Atrace"
 	}
 	fmt.Fprintf(&out, "# %s\n\n", site.Title)
+	out.WriteString(webMarkdownGuide(webMarkdownBase(r)))
 	for _, entry := range result.Entries {
 		out.WriteString(webEntryMarkdown(entry, r, false))
 	}
@@ -206,6 +248,17 @@ func webMarkdownTime(value string) string {
 		return value
 	}
 	return t.In(time.FixedZone("Asia/Shanghai", 8*60*60)).Format("2006-01-02 15:04")
+}
+
+// webMarkdownGuide tells a program that reads this page (an AI) how to search and read the archive.
+func webMarkdownGuide(base string) string {
+	return fmt.Sprintf("> 给读这个页面的程序（AI）：这是只读的 Markdown 版本，不用执行脚本。\n"+
+		">\n"+
+		"> - 搜索：`%[1]s/index.md?q=关键词`，加 `regex=1` 按正则匹配。\n"+
+		"> - 类型：`types=Create,Reply,Announce,Like,Add,Chat`，逗号分隔；不写时只有帖子，加 `Chat` 才包含对话。\n"+
+		"> - 翻页：每页末尾的「下一页」链接；也可以用 `after=` 加上一页最后一条的标识。\n"+
+		"> - 单条：`%[1]s/<标识>.md`，每条前面方括号里的就是标识；帖子带评论，对话是完整对话稿。\n"+
+		"> - 请求头 `Accept: text/markdown` 时，页面地址本身也直接返回 Markdown。\n\n", base)
 }
 
 func webMarkdownBase(r *http.Request) string {

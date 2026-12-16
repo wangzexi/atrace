@@ -5,8 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func TestWebMarkdownDispatchUsesAPIAndFallsThrough(t *testing.T) {
@@ -75,7 +78,7 @@ func TestWebMarkdownPaginationRetainsFilters(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "http://archive.example/index.md?") {
 		t.Fatalf("pagination link missing: %s", w.Body.String())
 	}
-	_, query, _ := strings.Cut(w.Body.String(), "index.md?")
+	query := w.Body.String()[strings.LastIndex(w.Body.String(), "index.md?")+len("index.md?"):]
 	query, _, _ = strings.Cut(query, ")")
 	values, err := url.ParseQuery(query)
 	if err != nil || values.Get("after") != "e03" || values.Get("q") != "needle" || values.Get("limit") != "1" {
@@ -112,5 +115,44 @@ func TestConversationMarkdown(t *testing.T) {
 	c.Meta = json.RawMessage(`{"platform":"Example","cwd":"/Users/alex/project"}`)
 	if got = webConversationMarkdown(c); !strings.Contains(got, "位置: /Users/alex/project\n") {
 		t.Fatal(got)
+	}
+}
+
+func TestIndexMarkdownTellsAnAIHowToReadIt(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mux := http.NewServeMux()
+	RegisterWebUI(mux, s, d, false, SiteConfig{})
+	get := func(path, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "archive.example"
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	for _, want := range []string{"http://archive.example/index.md?q=", "regex=1", "types=", "http://archive.example/<标识>.md", "Accept: text/markdown"} {
+		if body := get("/index.md", "").Body.String(); !strings.Contains(body, want) {
+			t.Errorf("the guide lacks %q: %s", want, body)
+		}
+	}
+	// the page address answers with Markdown for a program that asks for it, and with the page for a browser
+	if w := get("/", "text/markdown"); !strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(w.Body.String(), "给读这个页面的程序") || w.Header().Get("Vary") != "Accept" {
+		t.Errorf("markdown for /: %s %q", w.Header().Get("Content-Type"), w.Body.String())
+	}
+	if w := get("/", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"); strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") {
+		t.Error("a browser got Markdown")
+	}
+	if w := get("/", "text/markdown;q=0.5, text/html"); strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") {
+		t.Error("html was wanted more and Markdown won")
+	}
+	if w := get("/", "text/markdown, text/html;q=0.5"); !strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") {
+		t.Error("Markdown was wanted more and lost")
 	}
 }
