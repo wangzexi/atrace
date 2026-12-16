@@ -20,28 +20,58 @@ export interface Actions {
   onPublicComment: (entry: EntryData, reply: ReplyData) => void
   // Opens the timeline of the person behind a name; only the owner is given the accounts that make this possible.
   onPerson?: (account: string, name: string) => void
-  // detail shows the whole post on its own page; in the list a click opens it.
-  detail?: boolean
+  // In the list a click on the card opens the entry's page.
   onOpen?: (entry: EntryData) => void
 }
 
-export default function ActivityCard({
+type Props = { entry: EntryData; body: Body } & Actions
+
+// The entry as a card in the timeline: long words are cut after six lines, a click opens it.
+export default function ActivityCard(props: Props) {
+  return <Article {...props} />
+}
+
+// The entry on a page of its own: the whole words, and the comments in a block of their own under it.
+export function PostPage(props: Props) {
+  const { entry, body, onDeleteComment, onPublicComment, onPerson, onImage } = props
+  const replies = entry.replies ?? []
+  return (
+    <>
+      <Article {...props} detail />
+      {replies.length > 0 && (
+        <section className="replies" aria-label="评论">
+          {replies.map((reply, index) => (
+            <ReplyThread
+              key={index}
+              reply={reply}
+              body={body}
+              onDelete={(gone) => onDeleteComment(entry, gone)}
+              onPublic={entry.activityId > 0 ? (reply) => onPublicComment(entry, reply) : undefined}
+              onPerson={onPerson}
+              onImage={onImage}
+            />
+          ))}
+        </section>
+      )}
+    </>
+  )
+}
+
+// What the card and the page share: the header, the words, the quoted post and the pictures.
+function Article({
   entry,
   body,
   onImage,
   onDelete,
   onPublic,
   onShare,
-  onDeleteComment,
-  onPublicComment,
   onPerson,
   detail,
   onOpen,
-}: { entry: EntryData; body: Body } & Actions) {
+}: Props & { detail?: boolean }) {
   const canManage = entry.activityId > 0
   const visibilityAction = entry.public ? '已公开' : '未公开'
   const quote = entry.quote
-  const replies = entry.replies ?? []
   const post = entry.post
   const title = titleOf(entry)
   const time = timeOf(entry)
@@ -156,22 +186,6 @@ export default function ActivityCard({
           )}
         </div>
       </article>
-      {detail && replies.length > 0 && (
-        // On a post's own page the comments are a block of their own under the post.
-        <section className="replies" aria-label="评论">
-          {replies.map((reply, index) => (
-            <ReplyThread
-              key={index}
-              reply={reply}
-              body={body}
-              onDelete={(gone) => onDeleteComment(entry, gone)}
-              onPublic={canManage ? (reply) => onPublicComment(entry, reply) : undefined}
-              onPerson={onPerson}
-              onImage={onImage}
-            />
-          ))}
-        </section>
-      )}
     </>
   )
 }

@@ -36,9 +36,9 @@ export default function Timeline({
   onBack: () => void
   onTitleClick: (event: React.MouseEvent) => boolean
 }) {
-  // A conversation has a page of its own, at /c<id>. Which renderer draws it is not known from the address alone, so the default one does.
-  const ConversationPage = pickRenderer('', 'Chat').page
   const subpage = postId !== null || !!chat
+  // What the page shows is one entry, a post or a conversation, read by its ref.
+  const pageRef = chat ? `c${String(chat.id).padStart(2, '0')}` : postId
   const markdownHref = chat
     ? `/c${String(chat.id).padStart(2, '0')}.md`
     : postId
@@ -152,18 +152,18 @@ export default function Timeline({
   }, [path])
 
   useEffect(() => {
-    if (postId === null) return
+    if (pageRef === null) return
     const controller = new AbortController()
     const { signal } = controller
     let unsubscribe: (() => void) | undefined
     setDetailError('')
     setDetail((now) =>
-      now?.ref === postId ? now : (entries.find((item) => item.ref === postId) ?? null),
+      now?.ref === pageRef ? now : (entries.find((item) => item.ref === pageRef) ?? null),
     )
     void (async () => {
       let initial
       try {
-        initial = await readEntry(postId, signal)
+        initial = await readEntry(pageRef, signal)
       } catch {
         if (!signal.aborted) setDetailError('这条内容不存在，或已被删除。')
         return
@@ -175,7 +175,7 @@ export default function Timeline({
       unsubscribe = subscribe(
         'entries',
         () => {
-          void readEntry(postId, signal)
+          void readEntry(pageRef, signal)
             .then((next) =>
               setDetail((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next)),
             )
@@ -191,7 +191,7 @@ export default function Timeline({
     }
     // entries is only a first guess for what to show while the post loads
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, postId])
+  }, [path, pageRef])
 
   function step(by: number) {
     setViewing((now) =>
@@ -233,9 +233,7 @@ export default function Timeline({
         )}
       </PageHeader>
 
-      {chat && ConversationPage ? (
-        <ConversationPage key={path} id={chat.id} targetDay={chat.day} />
-      ) : postId === null ? (
+      {pageRef === null ? (
         <>
           <section className="feed" aria-label="个人时间线">
             {pending > 0 && (
@@ -281,12 +279,12 @@ export default function Timeline({
         </>
       ) : (
         <>
-          <section className="feed" aria-label="帖子详情">
+          <section className="feed" aria-label={chat ? '对话' : '帖子详情'}>
             {detail && (
-              <EntryCard
-                key={detail.ref}
+              <EntryPage
+                key={chat ? path : detail.ref}
                 entry={detail}
-                detail
+                targetDay={chat?.day}
                 onImage={(images, index) => setViewing({ images, index })}
                 onDelete={remove}
                 onPublic={togglePublic}
@@ -339,4 +337,9 @@ export default function Timeline({
 function EntryCard({ entry, ...actions }: { entry: EntryData } & Actions) {
   const Card = pickRenderer(entry.source, entry.type).card
   return <Card entry={entry} {...actions} />
+}
+
+function EntryPage({ entry, targetDay, ...actions }: { entry: EntryData; targetDay?: string } & Actions) {
+  const Page = pickRenderer(entry.source, entry.type).page
+  return <Page entry={entry} targetDay={targetDay} {...actions} />
 }

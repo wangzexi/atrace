@@ -10,26 +10,27 @@ External renderers are a later step: an executable would read one entry as JSON 
 
 `pickRenderer(source, kind)` is the only rule. `kind` is the entry's type (`Create`, `Announce`, `Like`, `Add`, `Chat`). The page shell draws nothing of its own about any platform or kind: it asks, and uses the answer.
 
-A renderer is a match rule plus what it draws:
+A renderer is a match rule plus two things it draws, both from the same entry:
 
-- **`card`** draws the entry in the timeline. For a post it is also the post's own page (the same component with the detail flag).
-- **`page`** (optional) is for what has a page of its own at an address of its own: a conversation, at `/c<id>`. It loads its data itself.
+- **`card`** draws the entry in the timeline.
+- **`page`** draws the entry on a page of its own: a post at `/<ref>`, a conversation at `/c<id>` (the page loads the entry first, then picks).
+
+They are separate components, so a renderer can draw them differently (an article's page, a whole conversation) and the default post card and post page share only the parts they choose to.
 
 The built-in renderers:
 
 | name | matches | draws |
 |---|---|---|
-| `weibo`, `xiaohongshu`, `plain` | their `source` globs | the default post card, with their own way of drawing the words (emoji, links) |
+| `weibo`, `xiaohongshu`, `plain` | their `source` globs | the default post card and post page, with their own way of drawing the words (emoji, links) |
 | `conversation` | `kind=Chat` | the conversation card and the conversation page |
-| `markdown` | everything else (fallback) | the default post card, words as Markdown |
+| `markdown` | everything else (fallback) | the default post card and page, words as Markdown |
 
-There is no `text` slot and no per-slot fallback. `postRenderer(name, body, match)` is the shared part: the default post card takes a `body` (how the words are drawn) and passes it down to the quote card, the replies and the picture gallery. Reuse is ordinary code: Weibo and Xiaohongshu call the same emoji helper. A renderer that wants a different card writes a component of its own.
+There is no `text` slot and no per-slot fallback. `postRenderer(name, body, match)` is the shared part: the default post card and page take a `body` (how the words are drawn) and pass it down to the quote card, the replies and the picture gallery. Reuse is ordinary code: Weibo and Xiaohongshu call the same emoji helper. A renderer that wants a different card or page writes a component of its own.
 
-The "show more" clamp is part of the default post body (a shared component), not a framework concept.
+The "show more" clamp is part of the default post card (a shared component), not a framework concept.
 
 ### Limits to know
 
-- **A conversation page does not know its source.** `/c<id>` is an address; the page is picked before the conversation is loaded, so the default `conversation` renderer draws it. A renderer that matches `kind=Chat` with a source glob does win for the card in the timeline (the entry has a source), but not for the page opened by address. Fixing that means choosing the page after the data is loaded, which `Chats` does not do today.
-- **A visitor never sees the source of a conversation.** It is always `chat` for them (the real name carries the machine's name), so per-source conversation renderers only apply for the owner.
+- **A visitor never sees the source of a conversation.** It is always `chat` for them (the real name carries the machine's name), so a conversation renderer that matches a source only applies for the owner; visitors get the default one.
 - **`page` fetches its own data.** `Chats` loads the conversation, reloads when the branch switch or the public switch changes, and owns its windowed scroll. Moving that into a shell loader is a separate, larger change.
 - **Not decided:** how an external renderer (above) returns a card and a page.

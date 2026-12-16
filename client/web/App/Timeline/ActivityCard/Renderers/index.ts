@@ -1,8 +1,7 @@
 import type { ComponentType } from 'react'
 import type { Entry } from '../../../api'
-import Chats from '../../../Chats/Chats'
-import { ChatCard } from '../../../Chats/ChatRenderer'
 import type { Actions } from '../ActivityCard'
+import { conversation } from './conversation'
 import { markdownBody } from './markdown'
 import { plainBody, plainSources } from './plain'
 import { postRenderer } from './post'
@@ -12,19 +11,23 @@ import { xiaohongshuBody } from './xiaohongshu'
 interface CardProps extends Actions {
   entry: Entry
 }
+// targetDay: a page opened at one day of a conversation (the card of that day was clicked).
+interface PageProps extends CardProps {
+  targetDay?: string
+}
 
 // A renderer says what it adapts (source globs, optionally kinds) and how to draw it. The page shell draws
 // nothing of its own about any platform or kind: it asks pickRenderer and uses the answer.
-//   card: the entry in the timeline; for a post it is also the post's own page (with the detail flag).
-//   page: for what has a page of its own at an address of its own (a conversation, /c<id>); it loads its data itself.
+//   card: the entry in the timeline.
+//   page: the entry on a page of its own.
+// They are separate, so a renderer can draw the two differently (a long article, a whole conversation).
 export interface Renderer {
   name: string
   match?: { source?: string[]; kind?: string[] }
   card: ComponentType<CardProps>
-  page?: ComponentType<{ id: number; targetDay?: string }>
+  page: ComponentType<PageProps>
 }
 
-const conversation: Renderer = { name: 'conversation', match: { kind: ['Chat'] }, card: ChatCard, page: Chats }
 const markdown = postRenderer('markdown', markdownBody)
 const builtins = [
   postRenderer('weibo', weiboBody, { source: ['weibo*'] }),

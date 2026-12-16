@@ -373,6 +373,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			id = c.ID
 			typ = "container"
 			x.conversation = true
+			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, fmt.Sprintf("/c%d", c.ID)
 			x.ID = c.NativeID
 			x.Actor = c.Source
 			title := c.Title
