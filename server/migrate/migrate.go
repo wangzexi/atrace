@@ -24,6 +24,17 @@ type Stats struct{ Persons, Accounts, Versions, Activities, Blobs, Publications 
 // split separates a V1 id, <source>:<type>:<id>, into the source and the native id. The type is dropped, except
 // where the data source keeps it in the native id because the type is needed to read the item again: a Zhihu
 // answer, article, pin or highlight is answer:<id> and so on.
+// observed is when V1 first saw an activity; with no record of it, the time the activity says it happened.
+func observed(seen, published string) int64 {
+	if at := tm(seen); at > 0 {
+		return at
+	}
+	if at := tm(published); at > 0 {
+		return at
+	}
+	return 1
+}
+
 func split(s string) (string, string) {
 	p := strings.SplitN(s, ":", 3)
 	if len(p) == 3 {
@@ -387,7 +398,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e = flush(); e != nil {
 		return stats, e
 	}
-	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),''),COALESCE(a.ref,'') FROM activity a ORDER BY a.id`)
+	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),''),COALESCE(a.ref,''),COALESCE((SELECT o.observed_at FROM observation o WHERE o.activity_id=a.id),'') FROM activity a ORDER BY a.id`)
 	if e != nil {
 		return stats, e
 	}
@@ -395,9 +406,9 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	activityRawIDs := map[int64][2]string{}
 	for rows.Next() {
 		var id int64
-		var typ, kind, actor, object, pub, announce, targetID, alias, v1ref string
+		var typ, kind, actor, object, pub, announce, targetID, alias, v1ref, seen string
 		var hidden, dropped, public bool
-		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &alias, &v1ref); e != nil {
+		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &alias, &v1ref, &seen); e != nil {
 			rows.Close()
 			return stats, e
 		}
@@ -444,7 +455,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		if typ == "Undo" || typ == "Remove" || dropped {
 			state = "undone"
 		}
-		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: k, TS: tm(pub), ObservedAt: time.Now().UnixMilli(), State: state}
+		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: k, TS: tm(pub), ObservedAt: observed(seen, pub), State: state}
 		if kind != "Create" {
 			r.RefNativeID = target
 		} else if old, ok := latest[object]; ok {
