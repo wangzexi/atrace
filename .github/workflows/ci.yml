@@ -34,7 +34,7 @@ jobs:
           go vet ./...
           go test ./...
           mkdir -p build
-          CGO_ENABLED=0 go build -trimpath -o build/atrace-v2 ./v2/cmd/atrace-v2
+          CGO_ENABLED=0 go build -trimpath -o build/atrace-server ./cmd/atrace-server
       - name: Test the data sources and the app
         run: |
           for module in client/sources/*/go.mod; do (cd "$(dirname "$module")" && go vet ./... && go test ./...); done
@@ -53,7 +53,7 @@ jobs:
         with:
           name: verified-server
           path: |
-            server/build/atrace-v2
+            server/build/atrace-server
             client/web/build/
           if-no-files-found: error
           retention-days: 2

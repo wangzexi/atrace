@@ -28,7 +28,7 @@ App 自动发现变化，定时任务和刷新任务共用一个先进先出的�
 
 ## 写入和刷新
 
-用 `POST /v1/put` 写入 NDJSON，每行一条记录，单批最多 1,000 条且不超过 4 MiB。保持 `(source, native_id)` 稳定，先写容器再写条目。收到成功响应后再推进游标。提交前过滤密钥和思考过程，工具调用只保留工具名。写入与附件规则见[架构设计第三节](../../../docs/v2-architecture.md)。
+用 `POST /v1/put` 写入 NDJSON，每行一条记录，单批最多 1,000 条且不超过 4 MiB。保持 `(source, native_id)` 稳定，先写容器再写条目。收到成功响应后再推进游标。提交前过滤密钥和思考过程，工具调用只保留工具名。写入与附件规则见[架构设计第三节](../../../docs/architecture.md)。
 
 常驻程序可选支持刷新。App 已为每个运行中的数据源维护 `GET /v1/refresh/stream?source=<source>` SSE 连接。收到 `refresh` 事件后，App 向 `POST /v1/refresh/{id}` 回复 `{"status":"queued"}`，相同目标只排一次。脚本读取 `ATRACE_TARGET` 并通过 `put` 写入。任务结束后 App 回复 `updated` 或 `error`，刷新答复仅含状态。
 

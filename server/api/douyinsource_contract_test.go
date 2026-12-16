@@ -13,10 +13,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
-func TestXGoldenPut(t *testing.T) {
+func TestDouyinGoldenPut(t *testing.T) {
 	dir := t.TempDir()
 	s, err := store.Open(filepath.Join(dir, "archive.db"), filepath.Join(dir, "blobs"))
 	if err != nil {
@@ -24,7 +24,7 @@ func TestXGoldenPut(t *testing.T) {
 	}
 	defer s.Close()
 	core := NewHandler(s)
-	token, err := s.CreateToken("write:x")
+	token, err := s.CreateToken("write:douyin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestXGoldenPut(t *testing.T) {
 	RegisterWebUI(web, s, dir, true, SiteConfig{})
 	fixture := func(name string) []byte {
 		t.Helper()
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "sources", "x", "testdata", name))
+		b, err := os.ReadFile(filepath.Join("..", "..", "client", "sources", "douyin", "testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,7 +54,7 @@ func TestXGoldenPut(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	image := []byte{1, 2, 3}
+	image := fixture("image.png")
 	hash := fmt.Sprintf("%x", sha256.Sum256(image))
 	blob := "/v1/blobs/" + hash
 	request(core, "HEAD", blob, nil, 404)
@@ -65,11 +65,11 @@ func TestXGoldenPut(t *testing.T) {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 6 || stats.Sources["x"] != 6 || stats.Blobs != 1 {
+		if err != nil || stats.Entries != 5 || stats.Sources["douyin"] != 5 || stats.Blobs != 1 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
-		if err != nil || len(feeds) != 1 || feeds[0].Source != "x" || feeds[0].NativeID != "public" {
+		if err != nil || len(feeds) != 1 || feeds[0].Source != "douyin" || feeds[0].NativeID != "public" {
 			t.Fatalf("feeds %+v: %v", feeds, err)
 		}
 		rows, err := s.ReadContainerEntries(t.Context(), "admin", feeds[0].ID, true)
@@ -79,7 +79,7 @@ func TestXGoldenPut(t *testing.T) {
 		return rows
 	}
 	before := ingest()
-	const account = "x:100"
+	const account = "douyin:1001"
 	person, err := s.WebSavePerson(t.Context(), 0, "alex", []string{account})
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestXGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 2, "comment": 1, "like": 1, "bookmark": 1, "repost": 1}) {
+	if !maps.Equal(counts, map[string]int{"post": 2, "like": 1, "bookmark": 2}) {
 		t.Fatal(counts)
 	}
 	var page struct {
@@ -105,9 +105,17 @@ func TestXGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range page.Entries {
-		if e.ID == "x:101" && e.Post != nil && e.Post.Content == "hello https://example.com" {
-			return
+		if e.ID != "douyin:101" {
+			continue
 		}
+		p := e.Post
+		if p == nil || p.Content != "Hello #topic [微笑]" || len(p.Images) != 1 || p.Images[0] != "/files/"+hash {
+			t.Fatalf("unexpected post: %+v", p)
+		}
+		if !bytes.Equal(request(web, "GET", p.Images[0], nil, 200), image) {
+			t.Fatal("image bytes changed")
+		}
+		return
 	}
-	t.Fatalf("missing post in %s", body)
+	t.Fatalf("missing image post in %s", body)
 }

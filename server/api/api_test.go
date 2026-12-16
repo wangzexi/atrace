@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"

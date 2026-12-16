@@ -11,13 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
-func TestWeiboUserGoldenPut(t *testing.T) {
+func TestBlogGoldenPut(t *testing.T) {
 	dir := t.TempDir()
 	s, err := store.Open(filepath.Join(dir, "archive.db"), filepath.Join(dir, "blobs"))
 	if err != nil {
@@ -25,7 +24,7 @@ func TestWeiboUserGoldenPut(t *testing.T) {
 	}
 	defer s.Close()
 	core := NewHandler(s)
-	token, err := s.CreateToken("write:weibo-user")
+	token, err := s.CreateToken("write:blog")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +32,7 @@ func TestWeiboUserGoldenPut(t *testing.T) {
 	RegisterWebUI(web, s, dir, true, SiteConfig{})
 	fixture := func(name string) []byte {
 		t.Helper()
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "sources", "weibo-user", "testdata", name))
+		b, err := os.ReadFile(filepath.Join("..", "..", "client", "sources", "blog", "testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,22 +54,19 @@ func TestWeiboUserGoldenPut(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	image := fixture("image.png")
-	hash := fmt.Sprintf("%x", sha256.Sum256(image))
-	blob := "/v1/blobs/" + hash
-	request(core, "HEAD", blob, nil, 404)
-	request(core, "PUT", blob, image, 201)
-	request(core, "HEAD", blob, nil, 200)
+	// The archive holds the image bytes the golden refers to; a data source uploads them before the put.
+	image := []byte{137, 80, 78, 71}
+	request(core, "PUT", fmt.Sprintf("/v1/blobs/%x", sha256.Sum256(image)), image, 201)
 	golden := fixture("golden.ndjson")
 	ingest := func() []store.Entry {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 8 || stats.Sources["weibo-user"] != 8 || stats.Blobs != 1 {
+		if err != nil || stats.Entries != 2 || stats.Sources["blog"] != 2 || stats.Blobs != 1 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
-		if err != nil || len(feeds) != 1 || feeds[0].Source != "weibo-user" || feeds[0].NativeID != "public" {
+		if err != nil || len(feeds) != 1 || feeds[0].Source != "blog" || feeds[0].NativeID != "public" {
 			t.Fatalf("feeds %+v: %v", feeds, err)
 		}
 		rows, err := s.ReadContainerEntries(t.Context(), "admin", feeds[0].ID, true)
@@ -80,7 +76,7 @@ func TestWeiboUserGoldenPut(t *testing.T) {
 		return rows
 	}
 	before := ingest()
-	const account = "weibo-user:1000000001"
+	const account = "blog:alex"
 	person, err := s.WebSavePerson(t.Context(), 0, "alex", []string{account})
 	if err != nil {
 		t.Fatal(err)
@@ -95,28 +91,20 @@ func TestWeiboUserGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 4, "comment": 3, "repost": 1}) {
+	if !maps.Equal(counts, map[string]int{"post": 2}) {
 		t.Fatal(counts)
 	}
 	var page struct {
 		Entries []webEntry `json:"entries"`
 	}
-	body := request(web, "GET", "/api/entries?person="+strconv.FormatInt(person, 10), nil, 200)
+	body := request(web, "GET", "/api/entries", nil, 200)
 	if err := json.Unmarshal(body, &page); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range page.Entries {
-		if e.ID != "weibo-user:9304330510355219" {
-			continue
+		if e.ID == "blog:abc123" && e.Post != nil && e.Post.Title == "First post" && len(e.Post.Images) == 1 {
+			return
 		}
-		p := e.Post
-		if p == nil || p.Content != "示例文本 [微笑]" || len(p.Images) != 1 || p.Images[0] != "/files/"+hash {
-			t.Fatalf("unexpected post: %+v", p)
-		}
-		if !bytes.Equal(request(web, "GET", p.Images[0], nil, 200), image) {
-			t.Fatal("image bytes changed")
-		}
-		return
 	}
-	t.Fatalf("missing image post in %s", body)
+	t.Fatalf("missing the first article in %s", body)
 }

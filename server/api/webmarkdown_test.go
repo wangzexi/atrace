@@ -15,7 +15,7 @@ func TestWebMarkdownDispatchUsesAPIAndFallsThrough(t *testing.T) {
 		if r.URL.Query().Get("q") != "visible" || r.URL.Query().Get("types") != "Create" {
 			t.Errorf("query not preserved: %s", r.URL.RawQuery)
 		}
-		if c, err := r.Cookie("atrace_v2_session"); err != nil || c.Value != "owner-token" {
+		if c, err := r.Cookie("atrace_session"); err != nil || c.Value != "owner-token" {
 			t.Errorf("cookie not preserved: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -25,7 +25,7 @@ func TestWebMarkdownDispatchUsesAPIAndFallsThrough(t *testing.T) {
 		if r.URL.Query().Get("ref") != "e01" {
 			t.Errorf("ref = %q", r.URL.Query().Get("ref"))
 		}
-		if c, err := r.Cookie("atrace_v2_session"); err != nil || c.Value != "owner-token" {
+		if c, err := r.Cookie("atrace_session"); err != nil || c.Value != "owner-token" {
 			t.Errorf("cookie not preserved: %v", err)
 		}
 		_ = json.NewEncoder(w).Encode(webEntry{Ref: "e01", Type: "Create", Actor: "Alice", Post: &webPost{Content: "entry content"}, Replies: []webReply{{Author: "Bob", Content: "comment"}}})
@@ -34,7 +34,7 @@ func TestWebMarkdownDispatchUsesAPIAndFallsThrough(t *testing.T) {
 	request := func(path string) (*httptest.ResponseRecorder, bool) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, path, nil)
-		r.AddCookie(&http.Cookie{Name: "atrace_v2_session", Value: "owner-token"})
+		r.AddCookie(&http.Cookie{Name: "atrace_session", Value: "owner-token"})
 		w := httptest.NewRecorder()
 		return w, markdown(w, r)
 	}

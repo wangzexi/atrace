@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func streamRefresh(w http.ResponseWriter, r *http.Request, st *store.Store, scope string) {

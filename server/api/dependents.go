@@ -3,7 +3,7 @@ package api
 import (
 	"strconv"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 // dependentsBody is the answer when taking an entry away would leave public entries pointing at nothing.

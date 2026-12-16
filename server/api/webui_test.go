@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func TestWebUIConversationOwnerAndVisitor(t *testing.T) {

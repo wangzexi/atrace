@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        `cd ../../server && go run ./v2/cmd/atrace-v2 serve --db ${join(directory, 'test.db')} ` +
+        `cd ../../server && go run ./cmd/atrace-server serve --db ${join(directory, 'test.db')} ` +
         `--blobs ${join(directory, 'blobs')} --web-dir ../client/web/build --addr 127.0.0.1:${port} --dev-no-auth`,
       url: baseURL + '/',
       reuseExistingServer: false,
@@ -34,7 +34,7 @@ export default defineConfig({
     },
     {
       command:
-        `sleep 8 && cd ../../server && go run ./v2/cmd/atrace-v2 serve --db ${join(directory, 'test.db')} ` +
+        `sleep 8 && cd ../../server && go run ./cmd/atrace-server serve --db ${join(directory, 'test.db')} ` +
         `--blobs ${join(directory, 'blobs')} --web-dir ../client/web/build --addr 127.0.0.1:${visitorPort}`,
       url: 'http://127.0.0.1:' + visitorPort + '/',
       reuseExistingServer: false,

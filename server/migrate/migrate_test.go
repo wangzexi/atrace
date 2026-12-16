@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"fmt"
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
@@ -41,7 +41,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	files := filepath.Join(d, "files")
 	os.Mkdir(files, 0700)
 	os.WriteFile(filepath.Join(files, "abc"), []byte("image"), 0600)
-	s, e := store.Open(filepath.Join(d, "v2.db"), filepath.Join(d, "blobs"))
+	s, e := store.Open(filepath.Join(d, "archive.db"), filepath.Join(d, "blobs"))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -80,7 +80,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	if !gone || !undone || !post {
 		t.Fatalf("entries: %+v", entries)
 	}
-	check, e := sql.Open("sqlite", filepath.Join(d, "v2.db"))
+	check, e := sql.Open("sqlite", filepath.Join(d, "archive.db"))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -133,7 +133,7 @@ func TestBatchVersions(t *testing.T) {
 		}
 	}
 	db.Close()
-	s, err := store.Open(filepath.Join(d, "v2.db"), filepath.Join(d, "blobs"))
+	s, err := store.Open(filepath.Join(d, "archive.db"), filepath.Join(d, "blobs"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestBatchVersions(t *testing.T) {
 	if _, err = MigrateV1(ctx, path, "", s); err != nil {
 		t.Fatal(err)
 	}
-	check, err := sql.Open("sqlite", filepath.Join(d, "v2.db"))
+	check, err := sql.Open("sqlite", filepath.Join(d, "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

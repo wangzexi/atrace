@@ -10,7 +10,7 @@ ATRACE_TARGET=123 bun index.mjs --dry-run
 
 Dry runs still read Weibo and hash media. They print NDJSON without contacting the core or advancing local state. `ATRACE_DRY_RUN=1` has the same effect.
 
-For a write, set `ATRACE_SERVER` to the V2 base URL and supply `ATRACE_TOKEN` if authentication is enabled. The source defaults to `weibo`. Keep the target small for development.
+For a write, set `ATRACE_SERVER` to the core base URL and supply `ATRACE_TOKEN` if authentication is enabled. The source defaults to `weibo`. Keep the target small for development.
 
 ```sh
 ATRACE_SOURCE=weibo ATRACE_TARGET=123,456 bun index.mjs

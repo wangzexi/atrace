@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangzexi/atrace/server/v2/rawlog"
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/rawlog"
+	"github.com/wangzexi/atrace/server/store"
 	_ "modernc.org/sqlite"
 )
 
 type Stats struct{ Persons, Accounts, Versions, Activities, Blobs, Publications int }
 
 // split separates a V1 id, <source>:<type>:<id>, into the source and the native id. The type is dropped, except
-// where the V2 data source keeps it in the native id because the type is needed to read the item again: a Zhihu
+// where the data source keeps it in the native id because the type is needed to read the item again: a Zhihu
 // answer, article, pin or highlight is answer:<id> and so on.
 func split(s string) (string, string) {
 	p := strings.SplitN(s, ":", 3)

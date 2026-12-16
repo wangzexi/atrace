@@ -10,9 +10,9 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/wangzexi/atrace/server/v2/api"
-	"github.com/wangzexi/atrace/server/v2/migrate"
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/api"
+	"github.com/wangzexi/atrace/server/migrate"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func main() {

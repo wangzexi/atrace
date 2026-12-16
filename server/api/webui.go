@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 type webPost struct {
@@ -131,7 +131,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		token := ""
 		if len(v) == 2 && strings.EqualFold(v[0], "Bearer") {
 			token = v[1]
-		} else if cookie, err := r.Cookie("atrace_v2_session"); err == nil {
+		} else if cookie, err := r.Cookie("atrace_session"); err == nil {
 			token = cookie.Value
 		}
 		if token == "" {
@@ -160,11 +160,11 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			http.Error(w, "invalid credentials", 401)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "atrace_v2_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: "atrace_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "atrace_v2_session", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: "atrace_session", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		w.WriteHeader(204)
 	})
 	registerWebSettings(mux, site, owner)

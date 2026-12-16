@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func webRegressionSetup(t *testing.T, records []store.PutRecord) (*store.Store, http.Handler) {

@@ -1,16 +1,16 @@
-# 自托管 Atrace（V2）
+# 自托管 Atrace
 
 准备 Go 1.27.3 和 Bun。在源码目录运行：
 
 ```bash
 (cd client/web && bun install --frozen-lockfile && bun run build)
-(cd server && mkdir -p build && CGO_ENABLED=0 go build -trimpath -o build/atrace-v2 ./v2/cmd/atrace-v2)
+(cd server && mkdir -p build && CGO_ENABLED=0 go build -trimpath -o build/atrace-server ./cmd/atrace-server)
 ```
 
 启动服务。档案数据库和媒体目录由你指定，备份时保留它们：
 
 ```bash
-./server/build/atrace-v2 serve \
+./server/build/atrace-server serve \
   --db ./data/archive.sqlite --blobs ./data/blobs \
   --web-dir ./client/web/build \
   --addr 127.0.0.1:8184 --site-title 'My Notes'
@@ -21,7 +21,7 @@
 给数据源生成写入令牌（`--scope` 可以限制到某个来源，例如 `write:pi-air`）：
 
 ```bash
-./server/build/atrace-v2 token --db ./data/archive.sqlite --blobs ./data/blobs --scope 'write:*'
+./server/build/atrace-server token --db ./data/archive.sqlite --blobs ./data/blobs --scope 'write:*'
 ```
 
 ## 数据源
@@ -32,4 +32,4 @@
 
 ## 从 V1 迁移
 
-`atrace-v2 migrate-v1 --db … --blobs … --from <V1 数据库> [--files <V1 文件目录>]` 把 V1 的档案导入。迁移是一次性的，不能对已导入过的库重复运行。
+`atrace-server migrate-v1 --db … --blobs … --from <V1 数据库> [--files <V1 文件目录>]` 把 V1 的档案导入。迁移是一次性的，不能对已导入过的库重复运行。

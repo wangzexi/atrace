@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
 func TestClaudeSourceGoldenPut(t *testing.T) {
@@ -24,7 +24,7 @@ func TestClaudeSourceGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := func() {
-		f, e := os.Open(filepath.Join("..", "..", "..", "client", "sources", "claude", "testdata", "golden.ndjson"))
+		f, e := os.Open(filepath.Join("..", "..", "client", "sources", "claude", "testdata", "golden.ndjson"))
 		if e != nil {
 			t.Fatal(e)
 		}

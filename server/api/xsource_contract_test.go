@@ -2,7 +2,9 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +13,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
-func TestZhihuGoldenPut(t *testing.T) {
+func TestXGoldenPut(t *testing.T) {
 	dir := t.TempDir()
 	s, err := store.Open(filepath.Join(dir, "archive.db"), filepath.Join(dir, "blobs"))
 	if err != nil {
@@ -22,7 +24,7 @@ func TestZhihuGoldenPut(t *testing.T) {
 	}
 	defer s.Close()
 	core := NewHandler(s)
-	token, err := s.CreateToken("write:zhihu")
+	token, err := s.CreateToken("write:x")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +32,7 @@ func TestZhihuGoldenPut(t *testing.T) {
 	RegisterWebUI(web, s, dir, true, SiteConfig{})
 	fixture := func(name string) []byte {
 		t.Helper()
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "sources", "zhihu", "testdata", name))
+		b, err := os.ReadFile(filepath.Join("..", "..", "client", "sources", "x", "testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,16 +54,22 @@ func TestZhihuGoldenPut(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
+	image := []byte{1, 2, 3}
+	hash := fmt.Sprintf("%x", sha256.Sum256(image))
+	blob := "/v1/blobs/" + hash
+	request(core, "HEAD", blob, nil, 404)
+	request(core, "PUT", blob, image, 201)
+	request(core, "HEAD", blob, nil, 200)
 	golden := fixture("golden.ndjson")
 	ingest := func() []store.Entry {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 6 || stats.Sources["zhihu"] != 6 || stats.Blobs != 0 {
+		if err != nil || stats.Entries != 6 || stats.Sources["x"] != 6 || stats.Blobs != 1 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
-		if err != nil || len(feeds) != 1 || feeds[0].Source != "zhihu" || feeds[0].NativeID != "public" {
+		if err != nil || len(feeds) != 1 || feeds[0].Source != "x" || feeds[0].NativeID != "public" {
 			t.Fatalf("feeds %+v: %v", feeds, err)
 		}
 		rows, err := s.ReadContainerEntries(t.Context(), "admin", feeds[0].ID, true)
@@ -71,7 +79,7 @@ func TestZhihuGoldenPut(t *testing.T) {
 		return rows
 	}
 	before := ingest()
-	const account = "zhihu:alex"
+	const account = "x:100"
 	person, err := s.WebSavePerson(t.Context(), 0, "alex", []string{account})
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +94,7 @@ func TestZhihuGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 3, "like": 1, "bookmark": 2}) {
+	if !maps.Equal(counts, map[string]int{"post": 2, "comment": 1, "like": 1, "bookmark": 1, "repost": 1}) {
 		t.Fatal(counts)
 	}
 	var page struct {
@@ -97,10 +105,9 @@ func TestZhihuGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range page.Entries {
-		// Another author's answer is not a timeline entry of its own: it shows as the quoted post of the like and the bookmark.
-		if e.Quote != nil && e.Quote.ID == "zhihu:answer:123" && e.Quote.Content == "Example [微笑]" {
+		if e.ID == "x:101" && e.Post != nil && e.Post.Content == "hello https://example.com" {
 			return
 		}
 	}
-	t.Fatalf("missing the quoted answer in %s", body)
+	t.Fatalf("missing post in %s", body)
 }

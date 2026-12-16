@@ -8,7 +8,7 @@ From this directory, preview a small sample by native ID:
 ATRACE_TARGET=dynamic:101,video:BV1234567890 bun index.mjs --dry-run
 ```
 
-Dry runs still read Bilibili and hash media. They print NDJSON without contacting the core or advancing local state. `ATRACE_DRY_RUN=1` has the same effect. For a write, set `ATRACE_SERVER` to the V2 base URL and supply `ATRACE_TOKEN` if authentication is enabled. `ATRACE_SOURCE` defaults to `bilibili`.
+Dry runs still read Bilibili and hash media. They print NDJSON without contacting the core or advancing local state. `ATRACE_DRY_RUN=1` has the same effect. For a write, set `ATRACE_SERVER` to the core base URL and supply `ATRACE_TOKEN` if authentication is enabled. `ATRACE_SOURCE` defaults to `bilibili`.
 
 Refresh reads only the requested videos or own dynamics. Plain reposts can also be requested by `announce/bilibili:dynamic:101`. As in the previous source, comments and other people's dynamic targets are not read.
 

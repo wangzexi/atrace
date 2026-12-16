@@ -2,9 +2,7 @@ package api
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -13,10 +11,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 )
 
-func TestWeiboGoldenPut(t *testing.T) {
+func TestGithubGoldenPut(t *testing.T) {
 	dir := t.TempDir()
 	s, err := store.Open(filepath.Join(dir, "archive.db"), filepath.Join(dir, "blobs"))
 	if err != nil {
@@ -24,7 +22,7 @@ func TestWeiboGoldenPut(t *testing.T) {
 	}
 	defer s.Close()
 	core := NewHandler(s)
-	token, err := s.CreateToken("write:weibo")
+	token, err := s.CreateToken("write:github")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +30,7 @@ func TestWeiboGoldenPut(t *testing.T) {
 	RegisterWebUI(web, s, dir, true, SiteConfig{})
 	fixture := func(name string) []byte {
 		t.Helper()
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "sources", "weibo", "testdata", name))
+		b, err := os.ReadFile(filepath.Join("..", "..", "client", "sources", "github", "testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,22 +52,16 @@ func TestWeiboGoldenPut(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	image := fixture("image.png")
-	hash := fmt.Sprintf("%x", sha256.Sum256(image))
-	blob := "/v1/blobs/" + hash
-	request(core, "HEAD", blob, nil, 404)
-	request(core, "PUT", blob, image, 201)
-	request(core, "HEAD", blob, nil, 200)
 	golden := fixture("golden.ndjson")
 	ingest := func() []store.Entry {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 12 || stats.Sources["weibo"] != 12 || stats.Blobs != 1 {
+		if err != nil || stats.Entries != 4 || stats.Sources["github"] != 4 || stats.Blobs != 0 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
-		if err != nil || len(feeds) != 1 || feeds[0].Source != "weibo" || feeds[0].NativeID != "public" {
+		if err != nil || len(feeds) != 1 || feeds[0].Source != "github" || feeds[0].NativeID != "public" {
 			t.Fatalf("feeds %+v: %v", feeds, err)
 		}
 		rows, err := s.ReadContainerEntries(t.Context(), "admin", feeds[0].ID, true)
@@ -79,7 +71,7 @@ func TestWeiboGoldenPut(t *testing.T) {
 		return rows
 	}
 	before := ingest()
-	const account = "weibo:1000000001"
+	const account = "github:alex"
 	person, err := s.WebSavePerson(t.Context(), 0, "alex", []string{account})
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +86,7 @@ func TestWeiboGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 6, "comment": 3, "like": 1, "bookmark": 1, "repost": 1}) {
+	if !maps.Equal(counts, map[string]int{"post": 2, "bookmark": 2}) {
 		t.Fatal(counts)
 	}
 	var page struct {
@@ -105,17 +97,10 @@ func TestWeiboGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range page.Entries {
-		if e.ID != "weibo:9304330510355219" {
-			continue
+		// A starred repository is another account's post, shown as the quoted post of the star.
+		if e.Quote != nil && e.Quote.ID == "github:example/tool" && e.Quote.Title == "example/tool" {
+			return
 		}
-		p := e.Post
-		if p == nil || p.Content != "示例文本 [微笑]" || len(p.Images) != 1 || p.Images[0] != "/files/"+hash {
-			t.Fatalf("unexpected post: %+v", p)
-		}
-		if !bytes.Equal(request(web, "GET", p.Images[0], nil, 200), image) {
-			t.Fatal("image bytes changed")
-		}
-		return
 	}
-	t.Fatalf("missing image post in %s", body)
+	t.Fatalf("missing the starred repository in %s", body)
 }

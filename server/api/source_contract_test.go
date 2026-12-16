@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"github.com/wangzexi/atrace/server/v2/store"
+	"github.com/wangzexi/atrace/server/store"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +24,7 @@ func TestSourceGoldenPutIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := func(source string) {
-		f, e := os.Open(filepath.Join("..", "..", "..", "client", "sources", source, "testdata", "golden.ndjson"))
+		f, e := os.Open(filepath.Join("..", "..", "client", "sources", source, "testdata", "golden.ndjson"))
 		if e != nil {
 			t.Fatal(e)
 		}
