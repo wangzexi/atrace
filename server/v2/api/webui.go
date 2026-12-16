@@ -101,7 +101,7 @@ func webRef(typ string, id int64) string {
 }
 
 // visitorView is what a visitor sees of an entry: the words and pictures of what the owner published,
-// never other people's replies, quoted posts or internal ids.
+// never other people's replies, quoted posts that are not public themselves, or internal ids.
 func visitorView(x webEntry) webEntry {
 	x.ActivityID = 0
 	if strings.HasPrefix(x.Ref, "c") {
@@ -115,7 +115,6 @@ func visitorView(x webEntry) webEntry {
 	}
 	if !strings.HasPrefix(x.Ref, "c") && !strings.HasPrefix(x.Ref, "d") {
 		// Other people's replies stay private; the owner's own replies that were published one by one stay.
-		x.Quote, x.ReplyTo = nil, nil
 		replies := []webReply{}
 		for _, v := range x.Replies {
 			if v.Public {
@@ -124,7 +123,7 @@ func visitorView(x webEntry) webEntry {
 			}
 		}
 		x.Replies = replies
-		if x.Post != nil {
+		if x.ReplyTo == nil && x.Post != nil && x.Post.InReplyTo != "" {
 			p := *x.Post
 			p.InReplyTo = ""
 			x.Post = &p
@@ -292,6 +291,14 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 						return x, 0, err
 					}
 					quote = webFeedPost(target, author, aid)
+					// A visitor sees the post this one quotes or answers only if that post is public itself.
+					if !owner(r) {
+						if pub, _, err := st.WebPublication(ctx, "entry", target.ID); err != nil {
+							return x, 0, err
+						} else if pub == "" {
+							quote = nil
+						}
+					}
 				}
 				if e.Kind == "comment" {
 					p.InReplyTo = *e.RefNativeID

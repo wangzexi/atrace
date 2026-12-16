@@ -264,10 +264,8 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 		}
 		return n
 	}
-	for _, native := range []string{"p", "c2"} {
-		if _, err = s.PublishEntry(ctx, id(native), ""); err != nil {
-			t.Fatal(native, err)
-		}
+	if _, err = s.PublishEntry(ctx, id("c2"), ""); err != nil {
+		t.Fatal(err)
 	}
 	dir := filepath.Join(d, "web")
 	if err = os.MkdirAll(dir, 0700); err != nil {
@@ -275,8 +273,23 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 	}
 	visitor := http.NewServeMux()
 	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
-	w := httptest.NewRecorder()
-	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=e"+fmt.Sprintf("%02d", id("p")), nil))
+	read := func(native string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=e"+fmt.Sprintf("%02d", id(native)), nil))
+		return w
+	}
+	// my published answer to a post of mine that is still private: the post is not shown
+	if w := read("c2"); w.Code != 200 || strings.Contains(w.Body.String(), "the post") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if _, err = s.PublishEntry(ctx, id("p"), ""); err != nil {
+		t.Fatal(err)
+	}
+	// once the post is public, the answer shows it as what it answers
+	if w := read("c2"); !strings.Contains(w.Body.String(), "the post") {
+		t.Fatal(w.Body.String())
+	}
+	w := read("p")
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, "my public answer") || strings.Contains(body, "stranger words") || strings.Contains(body, "my private answer") {
 		t.Fatal(w.Code, body)
