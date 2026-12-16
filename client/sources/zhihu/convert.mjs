@@ -55,7 +55,7 @@ export function recordsFor(source, me) {
     return { records, media: media.slice(0, 9) };
   }
   function reaction(kind, ref, timestamp, folder = "") {
-    return { records: [base(kind, `${kind}:${uid}:${ref}${folder ? ":" + folder : ""}`, uid, ref, timestamp)] };
+    return { records: [{ ...base(kind, `${kind}:${uid}:${ref}`, uid, ref, timestamp), ...(folder ? { attrs: { folder } } : {}) }] };
   }
   function highlight(segment) {
     const id = idOf(segment.id), src = segment.source_content, sid = idOf(src?.token ?? src?.id);

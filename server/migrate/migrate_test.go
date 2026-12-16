@@ -98,6 +98,8 @@ func TestMigrationReadOnly(t *testing.T) {
 		{`SELECT count(*) FROM entry_blob WHERE kind='image'`, 1},
 		{`SELECT count(*) FROM entry WHERE state='deleted' AND text='' AND attrs IS NULL`, 1},
 		{`SELECT count(*) FROM entry WHERE kind='like' AND state='undone'`, 2},
+		{`SELECT count(*) FROM entry WHERE native_id='like:alice:one' AND ref_native_id='one'`, 1},
+		{`SELECT count(*) FROM entry WHERE native_id LIKE 'activity/%'`, 0},
 		{`SELECT count(*) FROM account WHERE source='x' AND native_id='alice' AND is_self=1`, 1},
 	} {
 		var n int
@@ -172,6 +174,27 @@ func TestSplitKeepsTheTypeWhereTheSourceDoes(t *testing.T) {
 	} {
 		if source, native := split(in); source != want[0] || native != want[1] {
 			t.Errorf("%s -> %s %s, want %v", in, source, native, want)
+		}
+	}
+}
+
+// A migrated item must carry the id its data source writes for it: if it did not, the first run of the source
+// would write every item again as a new one.
+func TestMigratedIdsAreTheIdsTheSourcesWrite(t *testing.T) {
+	for v1, want := range map[string][2]string{
+		"weibo:post:4055275600239132":               {"weibo", "4055275600239132"},
+		"weibo:comment:4132110313375168":            {"weibo", "4132110313375168"},
+		"x:post:2084721463089902074":                {"x", "2084721463089902074"},
+		"xiaohongshu:note:6ab624cd0000000018029f04": {"xiaohongshu", "6ab624cd0000000018029f04"},
+		"douyin:video:7177731116768480527":          {"douyin", "7177731116768480527"},
+		"github:repo:iutinvg/compass":               {"github", "iutinvg/compass"},
+		"zhihu:answer:156171761":                    {"zhihu", "answer:156171761"},
+		"zhihu:highlight:2099500473053197557":       {"zhihu", "highlight:2099500473053197557"},
+		"bilibili:video:BV1WqpS66E7w":               {"bilibili", "video:BV1WqpS66E7w"},
+		"bilibili:dynamic:1113557107180830724":      {"bilibili", "dynamic:1113557107180830724"},
+	} {
+		if src, native := split(v1); src != want[0] || native != want[1] {
+			t.Errorf("%s migrates to %s %s, the source writes %s %s", v1, src, native, want[0], want[1])
 		}
 	}
 }

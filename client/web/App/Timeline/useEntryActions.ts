@@ -82,9 +82,9 @@ export function useEntryActions(
   async function togglePublicComment(entry: EntryData, reply: { ref?: string; public?: boolean }) {
     if (!reply.ref) return
     try {
-      const also = await setPublic(reply.ref, !reply.public)
-      if (!also) return
-      announce(also)
+      const result = await setPublic(reply.ref, !reply.public)
+      if (!result) return
+      announce(result.also)
       replace(await readEntry(entry.ref))
     } catch (e) {
       tell((e as Error).message)
@@ -100,10 +100,10 @@ export function useEntryActions(
 
   async function togglePublic(entry: EntryData) {
     try {
-      const also = await setPublic(entry.ref, !entry.public)
-      if (!also) return
-      announce(also)
-      replace({ ...entry, public: !entry.public })
+      const result = await setPublic(entry.ref, !entry.public)
+      if (!result) return
+      announce(result.also)
+      replace({ ...entry, public: !entry.public, publicRef: result.ref || undefined })
     } catch (e) {
       tell((e as Error).message)
     }

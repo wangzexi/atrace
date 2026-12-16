@@ -53,8 +53,8 @@ export function recordsFor(source, user) {
   }
   function reaction(v, kind, folder) {
     const target = "video:" + v.bvid;
-    const native = kind + ":" + uid + ":" + (folder ? folder + ":" : "") + target;
-    return [video(v), { records: [entry(kind, native, uid, target, time(kind === "bookmark" ? v.fav_time || v.time : 0))] }];
+    const native = kind + ":" + uid + ":" + target;
+    return [video(v), { records: [{ ...entry(kind, native, uid, target, time(kind === "bookmark" ? v.fav_time || v.time : 0)), ...(folder ? { attrs: { folder } } : {}) }] }];
   }
   return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, video, dynamic, reaction };
 }

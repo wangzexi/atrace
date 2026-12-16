@@ -65,7 +65,7 @@ func TestDouyinGoldenPut(t *testing.T) {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 5 || stats.Sources["douyin"] != 5 || stats.Blobs != 1 {
+		if err != nil || stats.Entries != 4 || stats.Sources["douyin"] != 4 || stats.Blobs != 1 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
@@ -94,7 +94,7 @@ func TestDouyinGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 2, "like": 1, "bookmark": 2}) {
+	if !maps.Equal(counts, map[string]int{"post": 2, "like": 1, "bookmark": 1}) {
 		t.Fatal(counts)
 	}
 	var page struct {

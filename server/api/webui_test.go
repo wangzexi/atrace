@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -65,11 +66,16 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "revised answer", TS: 2, ObservedAt: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	w = get(visitor, "/api/entry?ref=c01")
+	pubRef, _, _ := s.WebPublication(ctx, "container", 1)
+	// a visitor is given the address it was made public under, not its number in the archive
+	if w = get(visitor, "/api/entry?ref=c01"); w.Code != 404 {
+		t.Fatal("a visitor opened a conversation by its number", w.Code)
+	}
+	w = get(visitor, "/api/entry?ref="+pubRef)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "revised answer") || strings.Contains(w.Body.String(), "inactive") || strings.Contains(w.Body.String(), `"nativeId":"s"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if md := get(visitor, "/c01.md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
+	if md := get(visitor, "/"+pubRef+".md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
 		t.Fatal(md.Code, md.Body.String())
 	}
 	if md := get(visitor, "/index.md?types=Chat"); md.Code != 200 || !strings.Contains(md.Body.String(), "Chat") {
@@ -208,12 +214,13 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		return w
 	}
-	w := get("/api/entry?ref=c01")
+	pubRef, _, _ := s.WebPublication(ctx, "container", 1)
+	w := get("/api/entry?ref=" + pubRef)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "hello") || !strings.Contains(w.Body.String(), "bash") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for _, secret := range []string{"studio-mac", "/home/secret", "session-9f3", "darwin"} {
-		for _, path := range []string{"/api/entry?ref=c01", "/api/entry?ref=c01&branches=true", "/api/entries?types=Chat"} {
+		for _, path := range []string{"/api/entry?ref=" + pubRef, "/api/entry?ref=" + pubRef + "&branches=true", "/api/entries?types=Chat"} {
 			if body := get(path).Body.String(); strings.Contains(body, secret) {
 				t.Fatalf("%s leaks %q: %s", path, secret, body)
 			}
@@ -273,7 +280,8 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
 	read := func(native string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=e"+fmt.Sprintf("%02d", id(native)), nil))
+		ref, _, _ := s.WebPublication(ctx, "entry", id(native))
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref="+ref, nil))
 		return w
 	}
 	// publishing my answer publishes the post it answers: the post is part of what the answer says
@@ -416,7 +424,9 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 		}
 	}
 	// and what is public stays readable
-	for path, want := range map[string]string{"/api/entry?ref=e" + fmt.Sprintf("%02d", entryID("pub")): "open post", "/api/entry?ref=c02": "open question", "/files/" + publicImage: "PUBLICIMAGE"} {
+	openPost, _, _ := s.WebPublication(ctx, "entry", entryID("pub"))
+	openChat, _, _ := s.WebPublication(ctx, "container", 2)
+	for path, want := range map[string]string{"/api/entry?ref=" + openPost: "open post", "/api/entry?ref=" + openChat: "open question", "/files/" + publicImage: "PUBLICIMAGE"} {
 		w := httptest.NewRecorder()
 		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
@@ -512,5 +522,76 @@ func TestTakingAwayAPostWithPublicAnswersAsksFirst(t *testing.T) {
 	}
 	if w := do("DELETE", "/v1/publish/"+answerRef+"?confirm=true"); w.Code != 200 {
 		t.Fatalf("core unpublish confirmed: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestVisitorsCannotCountTheArchive(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	records := []store.PutRecord{{Type: "container", Source: "x", NativeID: "public", Kind: "feed"}, {Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true}}
+	for i := 1; i <= 35; i++ {
+		records = append(records, store.PutRecord{Type: "entry", Source: "x", NativeID: fmt.Sprintf("p%02d", i), ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: fmt.Sprintf("post %02d", i), TS: int64(i), ObservedAt: 1})
+	}
+	if err = s.PutBatch(ctx, "admin", records); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 35; i++ {
+		id, _ := s.EntryID(ctx, "x", fmt.Sprintf("p%02d", i))
+		if _, err = s.PublishEntryAlone(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(d, "web")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	type page struct {
+		Entries []webEntry `json:"entries"`
+		Next    string     `json:"next"`
+		More    bool       `json:"more"`
+	}
+	read := func(path string) page {
+		var p page
+		if err := json.Unmarshal(get(path).Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := read("/api/entries?types=Create")
+	second := read("/api/entries?types=Create&after=" + first.Next)
+	if !first.More || len(first.Entries)+len(second.Entries) != 35 {
+		t.Fatalf("paging a visitor's list lost entries: %d + %d", len(first.Entries), len(second.Entries))
+	}
+	address := regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
+	for _, e := range append(first.Entries, second.Entries...) {
+		if !address.MatchString(e.Ref) || e.Ref != e.PublicRef {
+			t.Fatalf("a visitor was given %q, not the address it was made public under", e.Ref)
+		}
+		if w := get("/api/entry?ref=" + e.Ref); w.Code != 200 {
+			t.Fatalf("%s: %d", e.Ref, w.Code)
+		}
+	}
+	// the numbers in the archive open nothing, however many are tried
+	for i := 1; i <= 60; i++ {
+		for _, ref := range []string{fmt.Sprintf("e%02d", i), fmt.Sprintf("c%02d", i), fmt.Sprintf("e%d", i)} {
+			if w := get("/api/entry?ref=" + ref); w.Code != 404 {
+				t.Fatalf("%s opened for a visitor: %d", ref, w.Code)
+			}
+			if w := get("/" + ref + ".md"); w.Code != 404 {
+				t.Fatalf("%s.md opened for a visitor: %d", ref, w.Code)
+			}
+		}
 	}
 }

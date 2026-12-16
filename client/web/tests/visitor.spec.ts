@@ -93,13 +93,13 @@ test('a visitor reads what was published, in the same page, and nothing else', a
   expect(
     (await request.patch(owner + '/admin/entry/' + open.ref, { data: { public: true } })).ok(),
   ).toBeTruthy()
-  expect(
-    (
-      await request.patch(owner + '/admin/entry/' + chat.url.slice(1), {
-        data: { public: true },
-      })
-    ).ok(),
-  ).toBeTruthy()
+  const shared = await request.patch(owner + '/admin/entry/' + chat.url.slice(1), {
+    data: { public: true },
+  })
+  expect(shared.ok()).toBeTruthy()
+  // the address a visitor is given: the one it was made public under, not its number in the archive
+  const address = (await shared.json()).ref as string
+  expect(address).toMatch(/^[A-Za-z0-9]{8}$/)
 
   const refused: string[] = []
   page.on('response', (response) => {
@@ -116,7 +116,7 @@ test('a visitor reads what was published, in the same page, and nothing else', a
     const { pathname } = new URL(request.url())
     if (pathname.startsWith('/api/entry') || pathname.startsWith('/api/conversations')) reads.push(pathname)
   })
-  await page.goto(visitor + chat.url)
+  await page.goto(visitor + '/' + address)
   await expect(page.getByText('What is the plan?')).toBeVisible()
   await expect(page.getByText('The plan is short.')).toBeVisible()
   expect(reads).toEqual(['/api/entry'])
@@ -127,6 +127,9 @@ test('a visitor reads what was published, in the same page, and nothing else', a
   for (const secret of ['desk-machine', 'secret-project', 'visitor-session', 'agent-desk'])
     expect(text).not.toContain(secret)
 
+  // the number it has in the archive opens nothing
+  await page.goto(visitor + chat.url)
+  await expect(page.getByText('What is the plan?')).toHaveCount(0)
   // a conversation that was not published is not there
   await page.goto(visitor + '/c99')
   await expect(page.getByText('What is the plan?')).toHaveCount(0)

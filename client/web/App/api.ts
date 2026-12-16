@@ -16,6 +16,7 @@ export interface Reply {
   gone?: boolean
   // Named by its ref for the owner's edits. The owner's own reply also has its entry, and whether it is public.
   ref?: string
+  publicRef?: string
   activityId?: number
   public?: boolean
   // Who a reply inside a thread answers; absent for a comment on the post itself.
@@ -59,6 +60,8 @@ export interface Entry {
   dropped: boolean
   public: boolean
   alias: string
+  // The address the entry has for everyone once it is public; the ref is its number in the archive, for the owner.
+  publicRef?: string
   // The post the entry is about; for a repost, the repost's own ID.
   id: string
   type: 'Chat' | 'Create' | 'Announce' | 'Like' | 'Add'
@@ -198,7 +201,7 @@ function editEntry(
 async function edit(
   ref: string,
   fields: { hidden?: boolean; public?: boolean },
-): Promise<{ also: string[] } | null> {
+): Promise<{ also: string[]; ref: string } | null> {
   let response = await editEntry(ref, fields)
   if (response.status === 409) {
     const body = await response.json().catch(() => null)
@@ -207,7 +210,8 @@ async function edit(
     response = await editEntry(ref, { ...fields, confirm: true })
   }
   if (!response.ok) throw new Error('操作失败，请重试。')
-  return { also: (await response.json().catch(() => null))?.also ?? [] }
+  const body = await response.json().catch(() => null)
+  return { also: body?.also ?? [], ref: body?.ref ?? '' }
 }
 
 // Deleting is soft: the entry, or a comment the platform says is deleted, is hidden from every reader and can be restored.
@@ -216,10 +220,13 @@ export async function setHidden(ref: string, hidden: boolean): Promise<boolean> 
 }
 
 // Entries are private until made public. Publishing a comment, repost, quote, like or bookmark publishes
-// what it points at too: the refs of those come back. null: the owner declined to leave public entries
-// pointing at nothing.
-export async function setPublic(ref: string, value: boolean): Promise<string[] | null> {
-  return (await edit(ref, { public: value }))?.also ?? null
+// what it points at too: the refs of those come back, and the address it has for everyone. null: the owner
+// declined to leave public entries pointing at nothing.
+export async function setPublic(
+  ref: string,
+  value: boolean,
+): Promise<{ also: string[]; ref: string } | null> {
+  return edit(ref, { public: value })
 }
 
 // A readable address for the entry, /<alias>; an empty alias takes it away.

@@ -35,10 +35,16 @@ func observed(seen, published string) int64 {
 	return 1
 }
 
+var typed = map[string]map[string]bool{
+	"zhihu":    {"answer": true, "article": true, "pin": true, "highlight": true},
+	"bilibili": {"video": true, "dynamic": true},
+}
+
 func split(s string) (string, string) {
 	p := strings.SplitN(s, ":", 3)
 	if len(p) == 3 {
-		if p[0] == "zhihu" && (p[1] == "answer" || p[1] == "article" || p[1] == "pin" || p[1] == "highlight") {
+		// Where one platform's ids are only unique within a type, the data source keeps the type in the id.
+		if typed[p[0]][p[1]] {
 			return p[0], p[1] + ":" + p[2]
 		}
 		return p[0], p[2]
@@ -402,7 +408,6 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e != nil {
 		return stats, e
 	}
-	activityIDs := map[string]string{}
 	activityRawIDs := map[int64][2]string{}
 	for rows.Next() {
 		var id int64
@@ -421,16 +426,13 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			return stats, e
 		}
 		_, target := split(object)
-		native := fmt.Sprintf("activity/%d", id)
-		key := actor + "\x00" + kind + "\x00" + object + "\x00" + targetID + "\x00" + announce
-		if typ == "Undo" || typ == "Remove" {
-			if previous := activityIDs[key]; previous != "" {
-				native = previous
-			}
-		} else {
-			activityIDs[key] = native
-		}
 		k := map[string]string{"Like": "like", "Add": "bookmark", "Announce": "repost"}[kind]
+		// The ids the data sources write: a like or a bookmark is one fact of who did it to what, however many
+		// times it was done and undone; a repost is named by the post it made.
+		native := fmt.Sprintf("%s:%s:%s", k, a, target)
+		if kind == "Announce" {
+			native = "announce/" + announce
+		}
 		if kind == "Create" {
 			if _, ok := latest[object]; !ok {
 				continue
@@ -448,9 +450,6 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		if k == "" {
 			continue
 		}
-		if kind == "Announce" && announce != "" {
-			native = "announce/" + announce
-		}
 		state := "live"
 		if typ == "Undo" || typ == "Remove" || dropped {
 			state = "undone"
@@ -458,6 +457,11 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: k, TS: tm(pub), ObservedAt: observed(seen, pub), State: state}
 		if kind != "Create" {
 			r.RefNativeID = target
+			if kind == "Add" && targetID != "" {
+				// the folder the bookmark was kept in
+				_, folder := split(targetID)
+				r.Attrs = json.RawMessage(fmt.Sprintf(`{"folder":%q}`, folder))
+			}
 		} else if old, ok := latest[object]; ok {
 			r = old
 			r.ActorNativeID = a

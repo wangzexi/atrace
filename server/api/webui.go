@@ -30,6 +30,7 @@ type webPost struct {
 }
 type webReply struct {
 	Ref        string   `json:"ref,omitempty"`
+	PublicRef  string   `json:"publicRef,omitempty"`
 	Gone       bool     `json:"gone,omitempty"`
 	Public     bool     `json:"public,omitempty"`
 	ActivityID int64    `json:"activityId,omitempty"`
@@ -43,28 +44,31 @@ type webReply struct {
 	Content    string   `json:"content"`
 }
 type webEntry struct {
-	ChatSelf     string     `json:"chatSelf,omitempty"`
-	ChatPeer     string     `json:"chatPeer,omitempty"`
-	MessageCount int        `json:"messageCount,omitempty"`
-	ChatKind     string     `json:"chatKind,omitempty"`
-	ActivityID   int64      `json:"activityId"`
-	Ref          string     `json:"ref"`
-	Gone         bool       `json:"gone"`
-	Dropped      bool       `json:"dropped"`
-	Public       bool       `json:"public"`
-	Alias        string     `json:"alias"`
-	ID           string     `json:"id"`
-	Type         string     `json:"type"`
-	Source       string     `json:"source"`
-	Actor        string     `json:"actor"`
-	ActorID      string     `json:"actorId,omitempty"`
-	URL          string     `json:"url"`
-	Published    string     `json:"published"`
-	Observed     string     `json:"observed"`
-	Post         *webPost   `json:"post"`
-	Quote        *webPost   `json:"quote"`
-	ReplyTo      *webPost   `json:"replyTo"`
-	Replies      []webReply `json:"replies"`
+	ChatSelf     string `json:"chatSelf,omitempty"`
+	ChatPeer     string `json:"chatPeer,omitempty"`
+	MessageCount int    `json:"messageCount,omitempty"`
+	ChatKind     string `json:"chatKind,omitempty"`
+	ActivityID   int64  `json:"activityId"`
+	Ref          string `json:"ref"`
+	Gone         bool   `json:"gone"`
+	Dropped      bool   `json:"dropped"`
+	Public       bool   `json:"public"`
+	Alias        string `json:"alias"`
+	// PublicRef is the address a public entry has for everyone: the random ref it was given when it was made
+	// public. The internal number in Ref is only for the owner.
+	PublicRef string     `json:"publicRef,omitempty"`
+	ID        string     `json:"id"`
+	Type      string     `json:"type"`
+	Source    string     `json:"source"`
+	Actor     string     `json:"actor"`
+	ActorID   string     `json:"actorId,omitempty"`
+	URL       string     `json:"url"`
+	Published string     `json:"published"`
+	Observed  string     `json:"observed"`
+	Post      *webPost   `json:"post"`
+	Quote     *webPost   `json:"quote"`
+	ReplyTo   *webPost   `json:"replyTo"`
+	Replies   []webReply `json:"replies"`
 	// What a conversation adds to an entry; a card or a post leaves them empty. replies are its messages.
 	HasMultipleBranches bool            `json:"hasMultipleBranches,omitempty"`
 	CreatedAt           string          `json:"createdAt,omitempty"`
@@ -311,6 +315,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 						}
 						v.ActivityID = reply.ID
 						v.Public = pub != ""
+						v.PublicRef = pub
 					}
 					x.Replies = append(x.Replies, v)
 				}
@@ -367,6 +372,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return x, 0, err
 		}
 		x.Ref = webRef(typ, id)
+		x.PublicRef = ref
 		if ref != "" {
 			x.Public = true
 		}
@@ -397,6 +403,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""
+		x.PublicRef = pub
 		x.Alias = alias
 		return x, e
 	}
@@ -442,14 +449,14 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				if err != nil {
 					return nil, err
 				}
+				if !owner(r) {
+					x = visitorView(x)
+				}
 				if !seenAfter {
 					if x.Ref == after {
 						seenAfter = true
 					}
 					continue
-				}
-				if !owner(r) {
-					x = visitorView(x)
 				}
 				out = append(out, x)
 				if len(out) >= 31 {
@@ -497,7 +504,8 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		ref := r.URL.Query().Get("ref")
 		typ, id, e := st.WebResolve(r.Context(), ref)
 		if e != nil {
-			if len(ref) < 2 {
+			// The owner may name an entry by its number; a visitor only by the ref or alias it was made public under.
+			if len(ref) < 2 || !owner(r) {
 				http.NotFound(w, r)
 				return
 			}
@@ -715,7 +723,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				return
 			}
 			// also: the entries published along with this one, so the page can show them as public too
-			respond(w, map[string]any{"also": also})
+			respond(w, map[string]any{"also": also, "ref": pub})
 			return
 		}
 		http.NotFound(w, r)

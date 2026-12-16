@@ -65,7 +65,7 @@ func TestBilibiliGoldenPut(t *testing.T) {
 		t.Helper()
 		request(core, "POST", "/v1/put", golden, 200)
 		stats, err := s.BrowserStats(t.Context(), "admin")
-		if err != nil || stats.Entries != 8 || stats.Sources["bilibili"] != 8 || stats.Blobs != 1 {
+		if err != nil || stats.Entries != 7 || stats.Sources["bilibili"] != 7 || stats.Blobs != 1 {
 			t.Fatalf("stats %+v: %v", stats, err)
 		}
 		feeds, err := s.ListContainers(t.Context(), "admin", "feed", 10)
@@ -94,7 +94,7 @@ func TestBilibiliGoldenPut(t *testing.T) {
 	for _, e := range before {
 		counts[e.Kind]++
 	}
-	if !maps.Equal(counts, map[string]int{"post": 4, "like": 1, "bookmark": 2, "repost": 1}) {
+	if !maps.Equal(counts, map[string]int{"post": 4, "like": 1, "bookmark": 1, "repost": 1}) {
 		t.Fatal(counts)
 	}
 	var page struct {

@@ -36,7 +36,7 @@ export function recordsFor(source, user) {
   }
   function reaction(video, kind, list) {
     const id = idOf(video);
-    return [post(video), { records: [entry(kind, `${kind}:${uid}:${id}${list === "recommends" ? ":recommended" : ""}`, uid, id)] }];
+    return [post(video), { records: [{ ...entry(kind, `${kind}:${uid}:${id}`, uid, id), ...(list === "recommends" ? { attrs: { list: "recommends" } } : {}) }] }];
   }
   return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, post, reaction };
 }

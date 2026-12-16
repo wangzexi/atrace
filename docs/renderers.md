@@ -15,7 +15,7 @@ One entry shape serves every kind: a superset, and each consumer uses the part i
 A renderer is a match rule plus two things it draws, both from the same entry:
 
 - **`card`** draws the entry in the timeline.
-- **`page`** draws the entry on a page of its own: every entry at `/<ref>` (a post or a conversation alike; `/c08` is only what the server names a conversation's ref, the page shell does not know it). The page reads the entry once, then picks the renderer, and the page draws from that entry without asking for more. A card of one day of a conversation opens the page at `/<ref>#<day>`.
+- **`page`** draws the entry on a page of its own: every entry at `/<ref>` (a post or a conversation alike). For the owner the ref can be the entry's number in the archive (`e05`, `c08`); for a visitor it is the address the entry was made public under (`publicRef`) or its alias, and the page shell treats both the same. The page reads the entry once, then picks the renderer, and the page draws from that entry without asking for more. A card of one day of a conversation opens the page at `/<ref>#<day>`.
 
 They are separate components, so a renderer can draw them differently (an article's page, a whole conversation) and the default post card and post page share only the parts they choose to.
 

@@ -52,7 +52,7 @@ export default function Share({
     const value = alias.trim()
     if (!(await commit(value))) return
     try {
-      await navigator.clipboard.writeText(`${location.origin}/${value || entry.ref}`)
+      await navigator.clipboard.writeText(`${location.origin}/${value || entry.publicRef || entry.ref}`)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
