@@ -16,16 +16,16 @@ CREATE TABLE IF NOT EXISTS account (
 
 CREATE INDEX IF NOT EXISTS account_person ON account (person_id);
 
--- 2. 容器（feed：一个平台上的内容广场；ai：一段和 AI 的对话）
+-- 2. 容器（feed：来源的活动集合；session：一段会话）
 CREATE TABLE IF NOT EXISTS container (
   id INTEGER PRIMARY KEY,
   source TEXT NOT NULL,
   native_id TEXT NOT NULL,                  -- 如 'public'、'<pi_session_uuid>'
-  kind TEXT NOT NULL CHECK (kind IN ('feed', 'ai')),
+  kind TEXT NOT NULL CHECK (kind IN ('feed', 'session')),
   title TEXT NOT NULL DEFAULT '',
   head_native_id TEXT,                      -- 可选：分支型 AI 会话的当前活跃末尾 entry native_id
   meta TEXT CHECK (meta IS NULL OR json_valid(meta)), -- 轻量元信息（如 cwd、model）
-  created_at BIGINT NOT NULL,               -- 创建时间（UTC 毫秒，AI 会话按此排进时间线）
+  created_at BIGINT NOT NULL,               -- 创建时间（UTC 毫秒，会话的开始时间）
   updated_at BIGINT NOT NULL,               -- 最近活跃时间（UTC 毫秒）
   UNIQUE (source, native_id)
 );

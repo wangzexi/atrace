@@ -29,7 +29,7 @@ func TestScopeAndPutFences(t *testing.T) {
 	if _, e = s.PutBlob(h, strings.NewReader("private blob")); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.PutBatch(context.Background(), "admin", []store.PutRecord{{Type: "container", Source: "pi", NativeID: "s", Kind: "ai"}, {Type: "entry", Source: "pi", NativeID: "m", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "private secret", Blobs: []store.PutBlob{{Kind: "file", SHA256: h}}}}); e != nil {
+	if e = s.PutBatch(context.Background(), "admin", []store.PutRecord{{Type: "container", Source: "pi", NativeID: "s", Kind: "session"}, {Type: "entry", Source: "pi", NativeID: "m", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "private secret", Blobs: []store.PutBlob{{Kind: "file", SHA256: h}}}}); e != nil {
 		t.Fatal(e)
 	}
 	handler := NewHandler(s)
@@ -63,7 +63,7 @@ func TestScopeAndPutFences(t *testing.T) {
 	if w := request("POST", "/v1/put", writer, `{"type":"entry","source":"pi","native_id":"x","container_native_id":"missing","actor_native_id":"me","kind":"message"}`); w.Code != 422 || !strings.Contains(w.Body.String(), "missing_containers") {
 		t.Fatalf("missing %d %s", w.Code, w.Body.String())
 	}
-	if w := request("POST", "/v1/put", writer, `{"type":"container","source":"other","native_id":"x","kind":"ai"}`); w.Code != 403 {
+	if w := request("POST", "/v1/put", writer, `{"type":"container","source":"other","native_id":"x","kind":"session"}`); w.Code != 403 {
 		t.Fatalf("write scope %d", w.Code)
 	}
 }
@@ -89,8 +89,8 @@ func TestPublishDeleteRebuildAndConflict(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w
 	}
-	batch := `{"type":"container","source":"pi","native_id":"s","kind":"ai","head_native_id":"m2"}
-{"type":"container","source":"pi","native_id":"other","kind":"ai"}
+	batch := `{"type":"container","source":"pi","native_id":"s","kind":"session","head_native_id":"m2"}
+{"type":"container","source":"pi","native_id":"other","kind":"session"}
 {"type":"entry","source":"pi","native_id":"m1","container_native_id":"s","actor_native_id":"me","kind":"message","text":"public root","observed_at":1}
 {"type":"entry","source":"pi","native_id":"m2","container_native_id":"s","actor_native_id":"me","kind":"message","text":"remove this","ref_native_id":"m1","observed_at":1}`
 	if w := req("POST", "/v1/put", batch); w.Code != 200 {
@@ -148,7 +148,8 @@ func TestBrowserEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	records := []store.PutRecord{{Type: "container", Source: "x", NativeID: "public", Kind: "feed"}, {Type: "container", Source: "pi", NativeID: "chat", Kind: "ai", Title: "Chat", CreatedAt: 20, Meta: json.RawMessage(`{"cwd":"/work"}`)}, {Type: "account", Source: "x", NativeID: "a", Name: "Alice", IsSelf: true}, {Type: "entry", Source: "x", NativeID: "one", ContainerNativeID: "public", ActorNativeID: "a", Kind: "post", Text: "first", TS: 10, ObservedAt: 1}, {Type: "entry", Source: "x", NativeID: "two", ContainerNativeID: "public", ActorNativeID: "a", Kind: "like", RefNativeID: "one", TS: 30, ObservedAt: 1}}
+	records := []store.PutRecord{{Type: "container", Source: "x", NativeID: "public", Kind: "feed"}, {Type: "container", Source: "pi", NativeID: "chat", Kind: "session", Title: "Session", CreatedAt: 20, Meta: json.RawMessage(`{"cwd":"/work"}`)}, {Type: "account", Source: "x", NativeID: "a", Name: "Alice", IsSelf: true}, {Type: "entry", Source: "x", NativeID: "one", ContainerNativeID: "public", ActorNativeID: "a", Kind: "post", Text: "first", TS: 10, ObservedAt: 1}, {Type: "entry", Source: "x", NativeID: "two", ContainerNativeID: "public", ActorNativeID: "a", Kind: "like", RefNativeID: "one", TS: 30, ObservedAt: 1}}
+	records = append(records, store.PutRecord{Type: "entry", Source: "pi", NativeID: "turn", ContainerNativeID: "chat", ActorNativeID: "user", Kind: "message", TS: 20, Text: "Session message"})
 	if err = s.PutBatch(context.Background(), "admin", records); err != nil {
 		t.Fatal(err)
 	}
@@ -179,5 +180,6 @@ func TestBrowserEndpoints(t *testing.T) {
 	}
 	get("/v1/stats")
 	get("/v1/publications")
+	get("/v1/sessions")
 	get("/v1/conversations")
 }

@@ -136,7 +136,7 @@ func serveWebEntryMarkdown(mux *http.ServeMux, w http.ResponseWriter, r *http.Re
 		return
 	}
 	// A conversation reads as a transcript: it is the same entry, with its messages as the replies.
-	if entry.Type == "Chat" {
+	if entry.Type == "Session" {
 		writeWebMarkdown(w, r, webConversationMarkdown(entry))
 		return
 	}
@@ -210,9 +210,16 @@ func webEntryMarkdown(entry webEntry, r *http.Request, whole bool) string {
 				preview = entry.Post.Content
 			}
 		}
-		fmt.Fprintf(&out, "[%s] %s %s %s\n\n", entry.Ref, date, entry.Actor, preview)
+		ref := entry.PublicRef
+		if ref == "" {
+			ref = entry.Ref
+			if entry.Type == "Session" {
+				ref = strings.TrimPrefix(entry.URL, "/")
+			}
+		}
+		fmt.Fprintf(&out, "[%s] %s %s %s\n\n", ref, date, entry.Actor, preview)
 	}
-	if entry.Type == "Chat" {
+	if entry.Type == "Session" {
 		if whole {
 			for _, reply := range entry.Replies {
 				if reply.Kind == "event" {
@@ -255,9 +262,9 @@ func webMarkdownGuide(base string) string {
 	return fmt.Sprintf("> 给读这个页面的程序（AI）：这是只读的 Markdown 版本，不用执行脚本。\n"+
 		">\n"+
 		"> - 搜索：`%[1]s/index.md?q=关键词`，加 `regex=1` 按正则匹配。\n"+
-		"> - 类型：`types=Create,Reply,Announce,Like,Add,Chat`，逗号分隔；不写时只有帖子，加 `Chat` 才包含对话。\n"+
-		"> - 翻页：每页末尾的「下一页」链接；也可以用 `after=` 加上一页最后一条的标识。\n"+
-		"> - 单条：`%[1]s/<标识>.md`，每条前面方括号里的就是标识；帖子带评论，对话是完整对话稿。\n"+
+		"> - 类型：`types=Create,Reply,Announce,Like,Add,Session`，逗号分隔；不写时只有帖子，加 `Session` 才包含会话。\n"+
+		"> - 翻页：使用每页末尾的「下一页」链接。\n"+
+		"> - 单条：`%[1]s/<标识>.md`，每条前面方括号里的就是标识；帖子带评论，会话是完整会话记录。\n"+
 		"> - 请求头 `Accept: text/markdown` 时，页面地址本身也直接返回 Markdown。\n\n", base)
 }
 
@@ -287,7 +294,7 @@ func webUser(text string) string {
 	return "<user>\n" + text + "\n</user>"
 }
 
-// webConversationMarkdown tags the owner's messages and leaves the AI's text as Markdown.
+// webConversationMarkdown tags the owner's messages and names other speakers.
 // It shows the time after a pause of ten minutes or on a new day.
 func webConversationMarkdown(c webEntry) string {
 	var meta struct {
@@ -337,16 +344,16 @@ func webConversationMarkdown(c webEntry) string {
 			continue
 		}
 		flush()
-		// A conversation is with an AI: the owner's words are tagged and the AI's stand plain, so no one is
-		// named, and the front matter says who the AI is.
 		if t.IsSelf {
 			text = webUser(text)
+		} else if t.Author != "" {
+			text = strings.Join(strings.Fields(t.Author), " ") + "：\n\n" + text
 		}
 		lines = append(lines, line{at: at, body: text})
 	}
 	flush()
 	var out strings.Builder
-	out.WriteString("---\n类型: 对话\n")
+	out.WriteString("---\n类型: 会话\n")
 	fmt.Fprintf(&out, "平台: %s\n", platform)
 	// Where it ran, as scp writes it: device:directory. A device alone says where when no directory is known.
 	switch {

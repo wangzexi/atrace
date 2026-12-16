@@ -37,6 +37,13 @@ func scanContainer(r interface{ Scan(...any) error }) (Container, error) {
 
 const containerCols = `c.id,c.source,c.native_id,c.kind,c.title,c.head_native_id,c.created_at,c.updated_at`
 
+func sessionKind(kind string) string {
+	if kind == "ai" {
+		return "session"
+	}
+	return kind
+}
+
 func (s *Store) ListContainers(ctx context.Context, scope, kindFilter string, limit int) ([]Container, error) {
 	f, a, e := containerFilter(scope)
 	if e != nil {
@@ -48,7 +55,7 @@ func (s *Store) ListContainers(ctx context.Context, scope, kindFilter string, li
 	q := `SELECT ` + containerCols + ` FROM container c WHERE ` + f
 	if kindFilter != "" {
 		q += ` AND c.kind=?`
-		a = append(a, kindFilter)
+		a = append(a, sessionKind(kindFilter))
 	}
 	q += ` ORDER BY c.updated_at DESC,c.id DESC LIMIT ?`
 	a = append(a, limit)

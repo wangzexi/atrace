@@ -268,7 +268,7 @@ func parse(path, source, device string, known map[string]summary, targets map[st
 	if selfName == "" {
 		selfName = "Me"
 	}
-	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Antigravity"}, {Type: "container", Source: source, NativeID: id, Kind: "ai", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: last}}, out...), nil
+	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Antigravity"}, {Type: "container", Source: source, NativeID: id, Kind: "session", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: last}}, out...), nil
 }
 func put(ctx context.Context, server, token string, rs []record) error {
 	var b bytes.Buffer

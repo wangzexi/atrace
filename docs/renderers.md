@@ -10,7 +10,7 @@ External renderers are a later step: an executable would read one entry as JSON 
 
 One entry shape serves every kind: a superset, and each consumer uses the part it needs. A post fills the words, pictures, quote and replies; a conversation fills its messages as the replies, plus `meta`, `createdAt`, `updatedAt`, `hasMultipleBranches`; a card in the timeline is the same entry with only a few of them filled (title, latest words, time). The page's own parameters ride in the address after `?` (`?branches=true`), and the shell reads the entry with them.
 
-`pickRenderer(source, kind)` is the only rule. `kind` is the entry's type (`Create`, `Announce`, `Like`, `Add`, `Chat`). The page shell draws nothing of its own about any platform or kind: it asks, and uses the answer.
+`pickRenderer(source, kind)` is the only rule. `kind` is the entry's type (`Create`, `Announce`, `Like`, `Add`, `Session`). The page shell draws nothing of its own about any platform or kind: it asks, and uses the answer.
 
 A renderer is a match rule plus two things it draws, both from the same entry:
 
@@ -24,7 +24,7 @@ The built-in renderers:
 | name | matches | draws |
 |---|---|---|
 | `weibo`, `xiaohongshu`, `plain` | their `source` globs | the default post card and post page, with their own way of drawing the words (emoji, links) |
-| `conversation` | `kind=Chat` | the conversation card and the conversation page |
+| `session` | `kind=Session` | the conversation card and the conversation page |
 | `markdown` | everything else (fallback) | the default post card and page, words as Markdown |
 
 There is no `text` slot and no per-slot fallback. `postRenderer(name, body, match)` is the shared part: the default post card and page take a `body` (how the words are drawn) and pass it down to the quote card, the replies and the picture gallery. Reuse is ordinary code: Weibo and Xiaohongshu call the same emoji helper. A renderer that wants a different card or page writes a component of its own.

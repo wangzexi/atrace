@@ -8,9 +8,8 @@ const entry: Entry = {
   source: "example",
   ref: 'd22-20261215',
   id: 'd22-20261215',
-  type: 'Chat',
+  type: 'Session',
   actor: 'assistant-source',
-  chatKind: 'ai',
   chatSelf: 'Alex',
   messageCount: 2,
   published: ts,
@@ -58,7 +57,7 @@ describe('conversation rendering', () => {
     expect(html).toContain('<p class="chat-card-title">看网页</p>')
     expect(html).toContain('已检查')
     expect(html).not.toContain('看看这个网页')
-    expect(html).toMatch(/<strong>Alex<\/strong>.*<svg.*对话.*chat-card-when"[^>]*>12月/)
+    expect(html).toMatch(/<strong>Alex<\/strong>.*<svg.*会话.*chat-card-when"[^>]*>12月/)
     expect(html).not.toContain('class="entry-when"')
     expect(html).not.toContain('条消息')
     expect(html).not.toContain('Assistant')
@@ -89,7 +88,7 @@ describe('conversation rendering', () => {
     expect(html).toContain('<strong>已检查</strong>')
     expect(html).not.toContain('<script>')
     expect(html).not.toContain('<img')
-    expect(html).not.toContain('查看完整对话')
+    expect(html).not.toContain('查看完整会话')
   })
   it('uses accessible roles without visible AI speaker prefixes in the conversation', () => {
     const html = renderToStaticMarkup(<Transcript turns={turns} ai />)

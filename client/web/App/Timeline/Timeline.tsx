@@ -96,7 +96,7 @@ export default function Timeline({
     setDetail(entry)
     setDetailError('')
     // A card of a conversation is one day of it: its page is the whole conversation, at that day.
-    navigate(entry.day ? `${entry.url}#${entry.day}` : `/${entry.ref}`)
+    navigate(entry.day ? `${entry.url}#${entry.day}` : `/${entry.publicRef || entry.ref}`)
   }
 
   // Browsing a name never creates or changes a configured person.
@@ -171,7 +171,7 @@ export default function Timeline({
       }
       if (signal.aborted) return
       setDetail(initial)
-      if (initial.type !== 'Chat') setOwner(!!initial.canManage)
+      if (initial.type !== 'Session') setOwner(!!initial.canManage)
       // The post shown is read again when the server says something changed, and replaced if it is different.
       unsubscribe = subscribe(
         'entries',

@@ -26,7 +26,7 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	defer s.Close()
 	head := "two"
 	ctx := context.Background()
-	err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "container", Source: "ai", NativeID: "s", Kind: "ai", Title: "Chat", HeadNativeID: head}, {Type: "entry", Source: "ai", NativeID: "one", Kind: "message", ContainerNativeID: "s", ActorNativeID: "user", Text: "question", TS: 1}, {Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "answer", TS: 2}, {Type: "entry", Source: "ai", NativeID: "other", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", Text: "inactive", TS: 3}})
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "container", Source: "ai", NativeID: "s", Kind: "session", Title: "Session", HeadNativeID: head}, {Type: "entry", Source: "ai", NativeID: "one", Kind: "message", ContainerNativeID: "s", ActorNativeID: "user", Text: "question", TS: 1}, {Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "answer", TS: 2}, {Type: "entry", Source: "ai", NativeID: "other", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", Text: "inactive", TS: 3}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	}
 	// the entry of a conversation is the whole conversation: its messages are the replies
 	w := get(mux, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), `"type":"Chat"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), `"type":"Session"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
@@ -78,7 +78,7 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if md := get(visitor, "/"+pubRef+".md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
 		t.Fatal(md.Code, md.Body.String())
 	}
-	if md := get(visitor, "/index.md?types=Chat"); md.Code != 200 || !strings.Contains(md.Body.String(), "Chat") {
+	if md := get(visitor, "/index.md?types=Session"); md.Code != 200 || !strings.Contains(md.Body.String(), "Session") {
 		t.Fatal(md.Code, md.Body.String())
 	}
 }
@@ -96,7 +96,7 @@ func TestPutRawSidecarAfterCommit(t *testing.T) {
 		h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/put", strings.NewReader(body)))
 		return w
 	}
-	w := put(`{"type":"container","source":"test","native_id":"a","kind":"ai","observed_at":0,"raw":{"original":true}}`)
+	w := put(`{"type":"container","source":"test","native_id":"a","kind":"session","observed_at":0,"raw":{"original":true}}`)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -118,7 +118,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	records := []store.PutRecord{
-		{Type: "container", Source: "ai", NativeID: "chat", Kind: "ai", Title: "Example", HeadNativeID: "b", Meta: json.RawMessage(`{"cwd":"/Users/alex/project","platform":"Example","custom":"value"}`)},
+		{Type: "container", Source: "ai", NativeID: "chat", Kind: "session", Title: "Example", HeadNativeID: "b", Meta: json.RawMessage(`{"cwd":"/Users/alex/project","platform":"Example","custom":"value"}`)},
 		{Type: "account", Source: "ai", NativeID: "user", Name: "alex", IsSelf: true},
 		{Type: "account", Source: "ai", NativeID: "bot", Name: "Helper"},
 		{Type: "entry", Source: "ai", NativeID: "a", ContainerNativeID: "chat", ActorNativeID: "user", Kind: "message", Text: "first question", TS: 1767628800000},
@@ -139,7 +139,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	if w.Code != 200 || strings.Contains(w.Body.String(), "Example") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	w = get("/api/entries?types=Chat")
+	w = get("/api/entries?types=Session")
 	var page struct {
 		Entries []webEntry `json:"entries"`
 	}
@@ -192,8 +192,8 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 	ctx := context.Background()
 	meta := json.RawMessage(`{"platform":"codex","device":"studio-mac","cwd":"/home/secret/project","environment":{"os":"darwin"}}`)
 	err = s.PutBatch(ctx, "admin", []store.PutRecord{
-		{Type: "container", Source: "codex-studio", NativeID: "session-9f3", Kind: "ai", Title: "Chat", Meta: meta},
-		{Type: "container", Source: "codex-studio", NativeID: "hidden", Kind: "ai", Title: "Hidden"},
+		{Type: "container", Source: "codex-studio", NativeID: "session-9f3", Kind: "session", Title: "Session", Meta: meta},
+		{Type: "container", Source: "codex-studio", NativeID: "hidden", Kind: "session", Title: "Hidden"},
 		{Type: "entry", Source: "codex-studio", NativeID: "m1", Kind: "message", ContainerNativeID: "session-9f3", ActorNativeID: "user", Text: "hello", TS: 1, Attrs: json.RawMessage(`{"tools":["bash"]}`)},
 		{Type: "entry", Source: "codex-studio", NativeID: "h1", Kind: "message", ContainerNativeID: "hidden", ActorNativeID: "user", Text: "unpublished words", TS: 2},
 	})
@@ -220,13 +220,13 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for _, secret := range []string{"studio-mac", "/home/secret", "session-9f3", "darwin"} {
-		for _, path := range []string{"/api/entry?ref=" + pubRef, "/api/entry?ref=" + pubRef + "&branches=true", "/api/entries?types=Chat"} {
+		for _, path := range []string{"/api/entry?ref=" + pubRef, "/api/entry?ref=" + pubRef + "&branches=true", "/api/entries?types=Session"} {
 			if body := get(path).Body.String(); strings.Contains(body, secret) {
 				t.Fatalf("%s leaks %q: %s", path, secret, body)
 			}
 		}
 	}
-	if w = get("/api/entries?types=Chat"); strings.Contains(w.Body.String(), "unpublished words") || strings.Contains(w.Body.String(), "Hidden") {
+	if w = get("/api/entries?types=Session"); strings.Contains(w.Body.String(), "unpublished words") || strings.Contains(w.Body.String(), "Hidden") {
 		t.Fatal(w.Body.String())
 	}
 	for _, path := range []string{"/api/entry?ref=c02", "/api/entry?ref=c02&branches=true"} {
@@ -330,8 +330,8 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	meta := json.RawMessage(`{"platform":"codex","device":"SECRETDEVICE","cwd":"/SECRETCWD","environment":"SECRETDEVICE"}`)
 	err = s.PutBatch(ctx, "admin", []store.PutRecord{
 		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
-		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-open", Kind: "ai", Title: "open chat", Meta: meta},
-		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-shut", Kind: "ai", Title: "SECRETTITLE", Meta: meta},
+		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-open", Kind: "session", Title: "open chat", Meta: meta},
+		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-shut", Kind: "session", Title: "SECRETTITLE", Meta: meta},
 		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
 		{Type: "account", Source: "x", NativeID: "stranger", Name: "SECRETNAMEDPERSON"},
 		{Type: "account", Source: "codex-laptop", NativeID: "user", Name: "user", IsSelf: true},
@@ -388,7 +388,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	visitor := http.NewServeMux()
 	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
 	var paths []string
-	for _, types := range []string{"", "Create", "Create,Reply,Announce,Like,Add,Chat", "Chat", "Announce", "Like"} {
+	for _, types := range []string{"", "Create", "Create,Reply,Announce,Like,Add,Chat", "Session", "Announce", "Like"} {
 		paths = append(paths, "/api/entries?types="+types, "/index.md?types="+types)
 		for _, q := range append([]string{"open", "post", "chat"}, secrets...) {
 			paths = append(paths, "/api/entries?types="+types+"&q="+q, "/api/entries?types="+types+"&q="+q+"&regex=1", "/index.md?types="+types+"&q="+q)

@@ -129,7 +129,7 @@ export default function Chats({
     if (
       !entry.public &&
       !window.confirm(
-        '公开这段对话？访客能看到对话文字和工具名称，看不到工作目录、设备、会话编号和运行环境。',
+        '公开这段会话？访客能看到会话文字和工具名称，看不到工作目录、设备、会话编号和运行环境。',
       )
     )
       return
@@ -137,7 +137,7 @@ export default function Chats({
   }
   return (
     <>
-      <section ref={section} className="chats" aria-label="对话">
+      <section ref={section} className="chats" aria-label="会话">
         {
           <div className="chat-head">
             {owner && (
@@ -146,7 +146,7 @@ export default function Chats({
                   <button
                     className="entry-more-button"
                     type="button"
-                    aria-label="对话信息"
+                    aria-label="会话信息"
                     aria-expanded={info}
                     data-tip={info ? undefined : '信息'}
                     onClick={() => setInfo(!info)}
@@ -237,7 +237,7 @@ export default function Chats({
             )}
             <div className="entry-head chat-heading">
               <strong>{entry.chatSelf || '我'}</strong>
-              <Verb action="对话" />
+              <Verb action="会话" />
             </div>
             {entry.post?.title && <p className="entry-title chat-title">{entry.post.title}</p>}
           </div>
@@ -249,7 +249,7 @@ export default function Chats({
               atStart={from === 0}
               target={target ?? undefined}
               turns={from ? turns.slice(from) : turns}
-              ai={entry.chatKind === 'ai'}
+              ai={/^(agy|claude|codex|pi)(-|$)/.test(entry.source)}
             />
           </>
         }

@@ -188,7 +188,7 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 	if selfName == "" {
 		selfName = "Me"
 	}
-	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Pi"}, {Type: "container", Source: source, NativeID: id, Kind: "ai", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created}}, out...), nil
+	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Pi"}, {Type: "container", Source: source, NativeID: id, Kind: "session", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created}}, out...), nil
 }
 func put(ctx context.Context, server, token string, rs []record) error {
 	var b bytes.Buffer

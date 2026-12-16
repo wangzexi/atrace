@@ -155,6 +155,8 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 					return err
 				}
 			case "container":
+				// Accept archives and source binaries created before the rename.
+				r.Kind = sessionKind(r.Kind)
 				meta, err := cleanJSON(r.Meta)
 				if err != nil {
 					return err

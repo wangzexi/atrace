@@ -44,7 +44,6 @@ export interface Post {
 export interface Entry {
   source: string
   messageCount?: number
-  chatKind?: string
   // The card of one day of a conversation (YYYYMMDD): its page opens at that day.
   day?: string
   chatSelf?: string
@@ -63,7 +62,7 @@ export interface Entry {
   publicRef?: string
   // The post the entry is about; for a repost, the repost's own ID.
   id: string
-  type: 'Chat' | 'Create' | 'Announce' | 'Like' | 'Add'
+  type: 'Session' | 'Create' | 'Announce' | 'Like' | 'Add'
   actor: string
   actorId?: string
   url: string
@@ -83,7 +82,7 @@ export interface Page {
   owner: boolean
 }
 
-export type Kind = 'Chat' | 'Create' | 'Reply' | 'Announce' | 'Like' | 'Add'
+export type Kind = 'Session' | 'Create' | 'Reply' | 'Announce' | 'Like' | 'Add'
 
 export const KINDS: { kind: Kind; label: string }[] = [
   { kind: 'Create', label: '原创' },
@@ -91,7 +90,7 @@ export const KINDS: { kind: Kind; label: string }[] = [
   { kind: 'Announce', label: '转发' },
   { kind: 'Like', label: '点赞' },
   { kind: 'Add', label: '收藏' },
-  { kind: 'Chat', label: '对话' },
+  { kind: 'Session', label: '会话' },
 ]
 
 // What a failed page of the timeline says. It is not shown: the list stops asking for more until the button is pressed,

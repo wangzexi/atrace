@@ -23,6 +23,9 @@ type BrowserItem struct {
 	Day           string       `json:"day,omitempty"`
 }
 
+// Only messages with something to display contribute to a session's day card.
+const sessionMessage = `e.kind='message' AND (trim(e.text)<>'' OR EXISTS(SELECT 1 FROM entry_blob b WHERE b.entry_id=e.id AND b.kind<>'draft'))`
+
 func (s *Store) BrowserTimeline(ctx context.Context, scope string, limit, offset int, source, kind string) ([]BrowserItem, error) {
 	return s.browserTimeline(ctx, scope, limit, offset, source, kind, nil)
 }
@@ -70,7 +73,9 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 		chatText = `,c.title || char(10) || c.source || char(10) || group_concat(e.text,char(10)) searchable`
 	}
 	eq := `SELECT 'entry' typ,e.id,e.ts,'' day` + feedText + ` FROM entry e JOIN container c ON c.id=e.container_id WHERE e.state<>'deleted' AND c.kind='feed' AND ` + f
-	cq := `SELECT 'container' typ,c.id,c.created_at ts,'' day FROM container c WHERE c.kind='ai' AND ` + cf
+	const sessionDay = "strftime('%Y-%m-%d',e.ts/1000,'unixepoch','+8 hours')"
+	cq := `SELECT 'container' typ,c.id,MAX(e.ts) ts,` + sessionDay + ` day
+ FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind='session' AND e.state<>'deleted' AND ` + sessionMessage + ` AND ` + cf
 	if source != "" {
 		eq += ` AND e.source=?`
 		a = append(a, source)
@@ -81,7 +86,7 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 		eq += ` AND e.kind=?`
 		a = append(a, kind)
 		cq += ` AND c.kind=?`
-		ca = append(ca, kind)
+		ca = append(ca, sessionKind(kind))
 	}
 	var match func(string) bool
 	if web != nil {
@@ -113,9 +118,9 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 				eq += " AND e.kind IN (" + strings.Join(kinds, ",") + ")"
 			}
 		}
-		cq = `SELECT 'slice' typ,c.id,MAX(e.ts) ts,strftime('%Y-%m-%d',e.ts/1000,'unixepoch','+8 hours') day` + chatText + ` FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind<>'feed' AND e.state<>'deleted'`
+		cq = `SELECT 'slice' typ,c.id,MAX(e.ts) ts,` + sessionDay + ` day` + chatText + ` FROM container c JOIN entry e ON e.container_id=c.id WHERE c.kind='session' AND e.state<>'deleted' AND ` + sessionMessage
 		ca = nil
-		if !selected("Chat") || web.Person > 0 {
+		if !(selected("Session") || selected("Chat")) || web.Person > 0 {
 			cq += " AND 0"
 		}
 		if web.Visibility == "public" || web.Visibility == "private" {
@@ -134,8 +139,8 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 				match = web.Regex.MatchString
 			}
 		}
-		cq += " GROUP BY c.id,day"
 	}
+	cq += " GROUP BY c.id,day"
 	args := append(a, ca...)
 	cols := "typ,id,ts,day"
 	suffix := " LIMIT ? OFFSET ?"

@@ -1,11 +1,12 @@
 # Atrace 架构设计
 
-Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**与**对话（Thread）**，并按时间线连成一体。
+Atrace 是个人数字档案系统，统一归档个人的**活动（Activity）**与**会话（Session）**，并按时间线连成一体。
 
-系统由三部分组成：
-- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索与公开发布（`atrace sh` 读取是计划中的功能，尚未实现）。
+系统由核心服务和数据源组成：
+- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索与公开发布。
 - **数据源（Source）**：运行在任意设备上的数据提供者，由数据源自行命名上报（如 `pi-air`、`pi-mini-eu`、`wechat`、`x`），负责本地筛选与排班，通过 **`put`**（必选）写入核心，按需通过 **`refresh`**（可选）响应刷新。
-- **公开主页（`zexi.me`）**：就是同一个核心、同一个网页的访客视图。同一个数据库读出两种视图：主人看全部，访客只看主人标为公开的内容，实时读取，没有另存的公开副本。
+
+网页由核心服务提供。主人看全部，访客（`zexi.me`）只看主人标为公开的内容，两种视图都从同一个数据库实时读取。
 
 ---
 
@@ -14,15 +15,15 @@ Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**�
 1. **门外管取舍，门内全归档**
    数据源在本地按 3 档决定同步范围：
    - **全归档（文字 + 附件）**：默认用于人与人私聊、重要群、邮件。
-   - **只留文字**：默认用于 AI 对话与普通群（AI 读写的工作区代码文件不作为对话附件采集）。
+   - **只留文字**：默认用于 AI 会话与普通群（AI 读写的工作区代码文件不作为会话附件采集）。
    - **忽略**：水群、广告、验证码。
    数据一旦 `put` 进入核心即永久归档。
 
 2. **隐私边界在发布出口与查询层**
    - 一切入库内容默认私密；`admin`（个人界面、`atrace sh`、授权 AI）操作私有库 `archive.sqlite` 上的视图。
-   - 公开与否完全由主人在 `admin` 中主动标记，支持发布单条 **`entry`**（帖子、评论、转发、点赞、收藏）或整个会话 **`container`**（如分享一段精彩的 GPT / Pi 对话，按创建时间呈现在时间线上）。
-   - 对外公开链接使用 `publication.ref`（随机短串）或自定义 `alias`。`publication` 只是“这条/这段对话是公开的”的标记，访客读到的是库里的当前内容。访客看不到别人的回复；公开一条评论、转发或引用时，它指向的原帖会一起自动公开（原帖是这条内容的一部分）；反过来不会，取消公开也不连带。访客也看不到对话所在的设备、工作目录、会话编号和运行环境。
-   - 数据库硬约束禁止发布任何已删除/擦除（`state = 'deleted'`）的条目，并禁止把 `kind = 'feed'` 的社交广场容器整体发布。
+   - 公开与否完全由主人在 `admin` 中主动标记，支持发布单条 **`entry`**（帖子、评论、转发、点赞、收藏）或整个会话 **`container`**（如分享一段精彩的 GPT / Pi 会话，按有消息的日期呈现在时间线上）。
+   - 对外公开链接使用 `publication.ref`（随机短串）或自定义 `alias`。`publication` 只是“这条/这段会话是公开的”的标记，访客读到的是库里的当前内容。访客看不到别人的回复；公开一条评论、转发或引用时，它指向的原帖会一起自动公开（原帖是这条内容的一部分）；反过来不会，取消公开也不连带。访客也看不到会话所在的设备、工作目录、会话编号和运行环境。
+   - 数据库硬约束禁止发布任何已删除/擦除（`state = 'deleted'`）的条目，并禁止把 `kind = 'feed'` 的活动容器整体发布。
    - 所有读取请求（含搜索与媒体签名）在 Core 查询层校验 Token 作用域；媒体下载与签名必须确认当前 Token 可见的条目引用了该 `sha256`。
 
 3. **删除、撤回、撤销与擦除**
@@ -45,10 +46,10 @@ Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**�
   - 外部身份由 `(source, native_id)` 唯一索引表达，平台改名、特殊字符与特殊协议均不触动主键与外键。
 - **核心只认 `source`，不感知物理设备**：
   - 本机独占源由数据源自行命名区分（如 `pi-air`、`pi-mini-eu`、`codex-air`）；
-  - 对话双方的显示名由数据源通过 `account.name` 上报，自己的账号标记 `is_self=true`。Codex 和 Pi 数据源支持用环境变量 `ATRACE_SELF_NAME` 设置本人显示名，另一方分别上报 Codex 和 Pi。
+  - 消息发送者的显示名由数据源通过 `account.name` 上报，自己的账号标记 `is_self=true`。Codex 和 Pi 数据源支持用环境变量 `ATRACE_SELF_NAME` 设置本人显示名，另一方分别上报 Codex 和 Pi。
   - 云端/多端共享源共用同一个 `source` 名（如 `wechat`、`x`、`weibo`、`gmail-work`），多台设备挂在同一 `source` 下自动按 `(source, native_id)` 去重合并，任意在线实例均可响应 `refresh`。
 - **`native_id` 作用域**：必须在所属 `source` 内全局唯一；仅在会话内唯一的平台（如 Pi、Telegram）拼入容器 ID（`<session>/<msg_id>`，`ref_native_id` 与 `head_native_id` 使用相同格式）。点赞、收藏和纯转发的编号见[边界说明](boundaries.md#条目编号)。
-- **社交平台容器约定**：公开社交平台（微博、X、小红书）每个 `source` 使用 1 个广场容器（`kind = 'feed', native_id = 'public'`）。
+- **社交平台容器约定**：公开社交平台（微博、X、小红书）每个 `source` 使用 1 个活动容器（`kind = 'feed', native_id = 'public'`）。
 
 ### 运行时连接约束（SQLite）与 PostgreSQL 迁移要点
 Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PRAGMA journal_mode = WAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA secure_delete = ON`；写操作走单一写连接并使用 `_txlock=immediate`。
@@ -56,7 +57,7 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
 
 ### 表结构
 
-[数据库定义](../server/store/schema.sql)包含表、索引和约束。`container.kind` 支持 `feed` 和 `ai`。社交条目的标题和链接使用 `attrs.title` 和 `attrs.url`，对话事件使用 `attrs.tools` 保存工具名。
+[数据库定义](../server/store/schema.sql)包含表、索引和约束。`container.kind` 支持 `feed`（一个来源的活动集合）和 `session`（一段会话）。帖子、评论、转发、点赞、收藏是不同的活动，消息和工具事件归在会话内。活动的标题和链接使用 `attrs.title` 和 `attrs.url`，会话事件使用 `attrs.tools` 保存工具名。
 
 ---
 
@@ -92,16 +93,16 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
 ## 四、检索、发布、时间线与备份
 
 1. **统一时间线视图**
-   - 时间线按时间倒序融合呈现：己方发布的动态/评论/转发/点赞/收藏（`entry.ts`），以及 AI 会话卡片（`container.kind = 'ai'`，按 `container.created_at` 定位，点开查看完整问答；社交平台的 `feed` 广场容器本身不作为卡片出现）。
+   - 活动按发生时间排列。每段会话在有消息的日期各显示一张卡，日期以 UTC+8 划分，会话卡按当天最后一条消息的时间和活动一起倒序排列。打开卡片进入完整会话并定位到当天。
 2. **中文全文检索（SQLite FTS5，接口与 Core 解耦以便未来切 PG）**
    - Go 侧按 Unicode rune 预切分入 `entry_fts`：标点与换行输出 **`\uE000`** 作为真实独立哨兵 token；连续汉字 `>= 2` 字切相邻双字（bigram），孤立单字保留单字 token，英文/数字保持完整词。
    - 查询侧同规则切分并用双引号包裹每个 token 防语法注入；Token 作用域过滤与 `MATCH` 在同一 SQL 内完成；单字中文查询在授权范围内用 `instr()` 匹配。
 3. **公开发布（`zexi.me`）**
-   - 主人在网页里把一条帖子或一段对话标为公开：写一行 `publication`（随机短串 `ref`，可选 `alias`）。取消公开就是删这一行，立刻生效。
+   - 主人在网页里把一条帖子或一段会话标为公开：写一行 `publication`（随机短串 `ref`，可选 `alias`）。取消公开就是删这一行，立刻生效。
    - 访客请求走与主人相同的接口，只是查询限定在已公开的内容；其中跳过 `state = 'deleted'` 的条目和 `kind = 'draft'` 的附件。删除或擦除一条已公开的帖子时，它的公开标记随之删除。
 4. **一致性备份**
    - 用 SQLite Online Backup API 生成 `archive.sqlite` 快照 → 从该快照枚举引用的 `blob.sha256` 复制并校验哈希（离线清理孤儿 blob 时避开备份窗口）。
-5. **`atrace sh` 视图（计划，尚未实现）**
+5. **`atrace sh` 视图**
    - 分支型 AI 会话（`head_native_id` 非空）默认沿 `head_native_id` 经 `ref_native_id` 回溯单条活跃路径，`--branches` 列出兄弟分支。
 
 ---
@@ -109,16 +110,16 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
 ## 五、MVP 落地路径与测试围栏
 
 ### 分阶段实施
-- **Phase 1（MVP 闭环）**：单 Go Core + 内存态 `refresh` 控制面 + `archive.sqlite` + 本地 `blobs/` + `POST /v1/put` + `HEAD/PUT /v1/blobs/{sha256}` + 中文 FTS5 + `atrace sh` + 擦除/删除 + `publish` 单向导出 + Online Backup 脚本；先接 **Pi / Codex** 和 **1 个动态源（或邮件）**。
-- **Phase 2（按需扩展）**：接微信、飞书（`topic` 子容器）、ChatGPT/Gemini；接入 S3/R2 私有/公开对象存储。
+- **Phase 1（MVP 闭环）**：单 Go Core + 内存态 `refresh` 控制面 + `archive.sqlite` + 本地 `blobs/` + `POST /v1/put` + `HEAD/PUT /v1/blobs/{sha256}` + 中文 FTS5 + `atrace sh` + 擦除/删除 + Online Backup 脚本；先接 **Pi / Codex** 和 **1 个活动数据源（或邮件）**。
+- **Phase 2（按需扩展）**：接微信、飞书、ChatGPT/Gemini；接入 S3/R2 私有/公开对象存储。
 
 ### 测试围栏
-1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整段 `ai` `container` 后可在公开站展示（对外走随机 `ref`），禁止整体发布 `feed` 广场容器，发布后再删除/擦除即彻底消失。
+1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整个 `session` 容器 后可在访客视图里查看（对外走随机 `ref`），禁止整体发布活动容器，发布后再删除/擦除即彻底消失。
 2. **AI 权限隔离**：只读 `feed` 的 Token 执行搜索、`cat` 或下载私聊媒体 → 全部 403 / 不可见。
 3. **多数据源与乱序**：`pi-air` 与 `pi-mini-eu` 互不冲突；双端共享 `wechat` 靠 `(source, native_id)` 零重复；错传同 `(source, native_id)` 不同容器返回 `409`；子回复先于父条目到达不报错；容器缺失返回 `422 missing_containers`。
 4. **防倒退与补全不覆盖**：一端标 `gone` / `undone` 或导入含附件消息后，另一端重放旧快照或 `text-only` 记录，状态不倒退、附件不消失；语音转写写入 `entry.text` 后可直接被搜索命中。
 5. **转发、版本与分支**：纯转发与带评语转发统一进 `entry(kind='repost')`；编辑前后正文 A→B→A 保留完整修订；分支型 AI 会话 `cat` 仅沿 `head_native_id → ref_native_id` 输出单路径。
 6. **擦除与防复活**：含密钥条目执行删除/擦除并 checkpoint 后，对 `entry_fts` 段数据、WAL 及 `publication` 做二进制搜索均找不到密钥，失去引用的 `blob` 文件立即删除，全量回灌历史不复活；AI 会话中间条目被擦除后，`head_native_id → ref_native_id` 链不断裂、前后轮次仍完整可读；`entry_fts` 中不包含任何 `state = 'deleted'` 条目。
-7. **中文检索与恢复**：搜「合同」「机票」「签合同」「王」全部命中，「签合，合同」不误命中「签合同」；从 Online Backup 快照空目录恢复后搜索、附件与公开站均可完整重建。
+7. **中文检索与恢复**：搜「合同」「机票」「签合同」「王」全部命中，「签合，合同」不误命中「签合同」；从 Online Backup 快照空目录恢复后搜索、附件和已有的公开链接均可恢复。
 
 The optional `--raw-dir` sidecar stores source observations as monthly gzip JSONL files under `raw/<source>/`. Each record identifies its core item by source, native ID and observation time. This is a one-way cold archive: the SQLite archive does not reference or depend on the sidecar. A sidecar write can fail after the core batch has committed, so operators should monitor write errors and preserve the sidecar separately.

@@ -37,7 +37,7 @@ const records = [
     type: 'container',
     source: 'agent-desk',
     native_id: 'visitor-session',
-    kind: 'ai',
+    kind: 'session',
     title: 'Shared chat',
     created_at: at(5),
     updated_at: at(8),
@@ -84,7 +84,7 @@ test('a visitor reads what was published, in the same page, and nothing else', a
     post: { content: string }
   }[]
   const open = posts.find((p) => p.post.content === 'An open note')!
-  const chats = (await (await request.get(owner + '/api/entries?types=Chat')).json()).entries as {
+  const chats = (await (await request.get(owner + '/api/entries?types=Session')).json()).entries as {
     ref: string
     url: string
     post: { title: string }
@@ -100,6 +100,15 @@ test('a visitor reads what was published, in the same page, and nothing else', a
   // the address a visitor is given: the one it was made public under, not its number in the archive
   const address = (await shared.json()).ref as string
   expect(address).toMatch(/^[A-Za-z0-9]{8}$/)
+  const ownerSession = await (await request.get(owner + '/api/entry?ref=' + address)).json()
+  const visitorSession = await (await request.get(visitor + '/api/entry?ref=' + address)).json()
+  expect(ownerSession.url).toBe('/' + address)
+  expect(visitorSession.url).toBe(ownerSession.url)
+  for (const origin of [owner, visitor]) {
+    const markdown = await request.get(origin + '/' + address + '.md')
+    expect(markdown.ok()).toBeTruthy()
+    expect(await markdown.text()).toContain('类型: 会话')
+  }
 
   const refused: string[] = []
   page.on('response', (response) => {
@@ -121,7 +130,7 @@ test('a visitor reads what was published, in the same page, and nothing else', a
   await expect(page.getByText('The plan is short.')).toBeVisible()
   expect(reads).toEqual(['/api/entry'])
   // nothing for the owner: no info card, no switch for making it public
-  await expect(page.getByLabel('对话信息')).toHaveCount(0)
+  await expect(page.getByLabel('会话信息')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /公开/ })).toHaveCount(0)
   const text = await page.locator('body').innerText()
   for (const secret of ['desk-machine', 'secret-project', 'visitor-session', 'agent-desk'])

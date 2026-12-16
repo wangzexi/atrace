@@ -7,13 +7,13 @@ function seed() {
     { type: 'account', source: 'notes', native_id: 'alex', name: 'Alex', is_self: true },
     { type: 'container', source: 'notes', native_id: 'public', kind: 'feed' },
     { type: 'entry', source: 'notes', native_id: 'p1', container_native_id: 'public', actor_native_id: 'alex', kind: 'post', ts: at(0), observed_at: at(0), text: '## Plan\n\nA **bold** line with ==mark==.' },
-    { type: 'account', source: 'agent-laptop', native_id: 'user', name: 'Alex', is_self: true },
-    { type: 'account', source: 'agent-laptop', native_id: 'assistant', name: 'Agent' },
-    { type: 'container', source: 'agent-laptop', native_id: 's1', kind: 'ai', title: 'Fix the login bug', created_at: at(10), updated_at: at(200), meta: { platform: 'Example Agent', device: 'laptop', cwd: '/Users/alex/app' } },
+    { type: 'account', source: 'codex-laptop', native_id: 'user', name: 'Alex', is_self: true },
+    { type: 'account', source: 'codex-laptop', native_id: 'assistant', name: 'Agent' },
+    { type: 'container', source: 'codex-laptop', native_id: 's1', kind: 'session', title: 'Fix the login bug', created_at: at(10), updated_at: at(200), meta: { platform: 'Example Agent', device: 'laptop', cwd: '/Users/alex/app' } },
   ]
   let previous = ''
   const add = (id: string, actor: string, kind: string, minute: number, text: string, tools?: string[]) => {
-    records.push({ type: 'entry', source: 'agent-laptop', native_id: 's1/' + id, container_native_id: 's1', actor_native_id: actor, kind, ts: at(minute), seq: minute, observed_at: at(minute), text, ref_native_id: previous || undefined, attrs: tools ? { tools } : undefined })
+    records.push({ type: 'entry', source: 'codex-laptop', native_id: 's1/' + id, container_native_id: 's1', actor_native_id: actor, kind, ts: at(minute), seq: minute, observed_at: at(minute), text, ref_native_id: previous || undefined, attrs: tools ? { tools } : undefined })
     previous = 's1/' + id
   }
   for (let round = 0; round < 12; round++) {
@@ -28,7 +28,7 @@ function seed() {
 
 // The address of the conversation's page, read from its card in the timeline.
 async function conversationPath(request: APIRequestContext) {
-  const page = await (await request.get('/api/entries?types=Chat')).json()
+  const page = await (await request.get('/api/entries?types=Session')).json()
   return page.entries.find((e: { post: { title: string } }) => e.post.title === 'Fix the login bug').url as string
 }
 
@@ -46,7 +46,7 @@ test('a post renders as Markdown by default', async ({ page }) => {
 test('a conversation is a card with its title, and opens as a page that folds the work', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('筛选和搜索').click()
-  await page.locator('.filter-panel .chip', { hasText: '对话' }).first().click()
+  await page.locator('.filter-panel .chip', { hasText: '会话' }).first().click()
   await page.mouse.click(5, 5)
   const card = page.locator('.chat-card', { hasText: 'Fix the login bug' })
   await expect(card).toBeVisible()
@@ -68,7 +68,7 @@ test('a conversation is a card with its title, and opens as a page that folds th
 test('the info card says what the data source reported', async ({ page, request }) => {
   await page.goto(await conversationPath(request))
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.getByLabel('对话信息').click()
+  await page.getByLabel('会话信息').click()
   const card = page.locator('.chat-info')
   await expect(card).toContainText('Example Agent')
   await expect(card).toContainText('laptop')
@@ -88,7 +88,7 @@ test('clicking the title goes to the top first, then back', async ({ page, reque
 
 test('the Markdown for AI tags the owner’s words and folds the tool calls', async ({ request }) => {
   const body = await (await request.get(`${await conversationPath(request)}.md`)).text()
-  expect(body).toContain('类型: 对话')
+  expect(body).toContain('类型: 会话')
   expect(body).toContain('平台: Example Agent')
   expect(body).toContain('位置: laptop:/Users/alex/app')
   expect(body).toContain('<user>\nFix the login bug\n</user>')
@@ -97,7 +97,7 @@ test('the Markdown for AI tags the owner’s words and folds the tool calls', as
 
 test('settings list the data sources and the renderers', async ({ page }) => {
   await page.goto('/settings/sources/')
-  await expect(page.getByText('agent-laptop')).toBeVisible()
+  await expect(page.getByText('codex-laptop')).toBeVisible()
   await expect(page.getByText('notes', { exact: true })).toBeVisible()
   await page.goto('/settings/renderers/')
   await expect(page.getByText('markdown', { exact: true })).toBeVisible()

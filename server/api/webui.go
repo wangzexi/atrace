@@ -46,7 +46,6 @@ type webReply struct {
 type webEntry struct {
 	ChatSelf     string `json:"chatSelf,omitempty"`
 	MessageCount int    `json:"messageCount,omitempty"`
-	ChatKind     string `json:"chatKind,omitempty"`
 	CanManage    bool   `json:"canManage,omitempty"`
 	Ref          string `json:"ref"`
 	Gone         bool   `json:"gone"`
@@ -332,7 +331,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			id = c.ID
 			typ = "container"
 			x.conversation = true
-			x.Type, x.ChatKind, x.URL = "Chat", c.Kind, "/"+webRef("container", c.ID)
+			x.Type, x.URL = "Session", "/"+webRef("container", c.ID)
 			x.ID = c.NativeID
 			x.Actor = source
 			title := c.Title
@@ -377,6 +376,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		x.PublicRef = ref
 		if ref != "" {
 			x.Public = true
+			if x.conversation {
+				x.URL, x.Post.URL = "/"+ref, "/"+ref
+			}
 		}
 		x.Alias = alias
 		return x, person, nil
@@ -394,7 +396,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		url := "/" + webRef("container", c.ID)
 		source := c.Source
-		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: source, ChatKind: c.Kind, MessageCount: count, Actor: source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Session", Source: source, MessageCount: count, Actor: source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, err = st.WebChatSelf(r.Context(), c.ID)
 		if err != nil {
@@ -402,6 +404,10 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""
+		if pub != "" {
+			x.URL = "/" + pub
+			x.Post.URL = x.URL
+		}
 		x.PublicRef = pub
 		x.Alias = alias
 		return x, e

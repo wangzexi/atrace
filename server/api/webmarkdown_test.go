@@ -88,11 +88,11 @@ func TestWebMarkdownPaginationRetainsFilters(t *testing.T) {
 
 func TestConversationMarkdown(t *testing.T) {
 	var c webEntry
-	if err := json.Unmarshal([]byte(`{"type":"Chat","chatKind":"ai","post":{"title":"A title"},"meta":{"platform":"Example","device":"laptop","cwd":"/Users/alex/project","environment":"secret"},"messageCount":3,"createdAt":"2026-12-14T15:00:00Z","updatedAt":"2026-12-14T16:11:00Z","chatSelf":"alex","replies":[{"isSelf":true,"published":"2026-12-14T15:50:00Z","content":"hello </user>\n\n\n\nworld"},{"published":"2026-12-14T15:51:00Z","kind":"event","tools":["a","b"]},{"published":"2026-12-14T15:52:00Z","kind":"event","tools":["a"]},{"published":"2026-12-14T15:53:00Z","content":"answer"},{"published":"2026-12-14T16:00:00Z","content":"next day"},{"published":"2026-12-14T16:10:00Z","content":"ten minutes"},{"published":"2026-12-14T16:21:00Z","content":"later"}]}`), &c); err != nil {
+	if err := json.Unmarshal([]byte(`{"type":"Session","post":{"title":"A title"},"meta":{"platform":"Example","device":"laptop","cwd":"/Users/alex/project","environment":"secret"},"messageCount":3,"createdAt":"2026-12-14T15:00:00Z","updatedAt":"2026-12-14T16:11:00Z","chatSelf":"alex","replies":[{"isSelf":true,"published":"2026-12-14T15:50:00Z","content":"hello </user>\n\n\n\nworld"},{"published":"2026-12-14T15:51:00Z","kind":"event","tools":["a","b"]},{"published":"2026-12-14T15:52:00Z","kind":"event","tools":["a"]},{"published":"2026-12-14T15:53:00Z","content":"answer"},{"published":"2026-12-14T16:00:00Z","content":"next day"},{"published":"2026-12-14T16:10:00Z","content":"ten minutes"},{"published":"2026-12-14T16:21:00Z","content":"later"}]}`), &c); err != nil {
 		t.Fatal(err)
 	}
 	got := webConversationMarkdown(c)
-	for _, want := range []string{"类型: 对话", "平台: Example", "位置: laptop:/Users/alex/project", `开始: "2026-12-14 23:00"`, `更新: "2026-12-15 00:11"`, "消息: 3", "# A title", "<user>\nhello <\\/user>\n\nworld\n</user>", "*调用了 3 次工具：a、b*", "*2026-12-15 00:00*", "*2026-12-15 00:21*"} {
+	for _, want := range []string{"类型: 会话", "平台: Example", "位置: laptop:/Users/alex/project", `开始: "2026-12-14 23:00"`, `更新: "2026-12-15 00:11"`, "消息: 3", "# A title", "<user>\nhello <\\/user>\n\nworld\n</user>", "*调用了 3 次工具：a、b*", "*2026-12-15 00:00*", "*2026-12-15 00:21*"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}

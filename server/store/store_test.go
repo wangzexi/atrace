@@ -68,7 +68,7 @@ func TestSearchScopeAndChineseBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	_, err = s.writer.Exec(`INSERT INTO account(id,source,native_id) VALUES(1,'pi','user'); INSERT INTO container(id,source,native_id,kind,created_at,updated_at) VALUES(1,'pi','session','ai',0,0); INSERT INTO entry(id,source,native_id,container_id,kind,actor_id,ts,text,observed_at) VALUES(1,'pi','message',1,'message',1,0,'王签合同和机票',0);`)
+	_, err = s.writer.Exec(`INSERT INTO account(id,source,native_id) VALUES(1,'pi','user'); INSERT INTO container(id,source,native_id,kind,created_at,updated_at) VALUES(1,'pi','session','session',0,0); INSERT INTO entry(id,source,native_id,container_id,kind,actor_id,ts,text,observed_at) VALUES(1,'pi','message',1,'message',1,0,'王签合同和机票',0);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestWebDaySummaryBoundary(t *testing.T) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	records := []PutRecord{{Type: "container", Source: "example", NativeID: "chat", Kind: "ai"}}
+	records := []PutRecord{{Type: "container", Source: "example", NativeID: "chat", Kind: "session"}}
 	for _, x := range []struct{ id, kind, text, ts string }{
 		{"before", "message", "before", "2026-12-14T15:59:59Z"}, {"first", "message", "first", "2026-12-14T16:00:00Z"}, {"last", "message", "latest", "2026-12-15T15:59:00Z"}, {"event", "event", "event", "2026-12-15T15:59:30Z"}, {"empty", "message", " ", "2026-12-15T15:59:40Z"}, {"after", "message", "after", "2026-12-15T16:00:00Z"},
 	} {
@@ -127,8 +127,8 @@ func TestWebChatSelfUsesWhatTheSourceReported(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	records := []PutRecord{
-		{Type: "container", Source: "example", NativeID: "chat", Kind: "ai"},
-		{Type: "container", Source: "example", NativeID: "quiet", Kind: "ai"},
+		{Type: "container", Source: "example", NativeID: "chat", Kind: "session"},
+		{Type: "container", Source: "example", NativeID: "quiet", Kind: "session"},
 		{Type: "account", Source: "example", NativeID: "me", Name: "Me", IsSelf: true},
 		{Type: "account", Source: "example", NativeID: "bot", Name: "Helper"},
 		{Type: "entry", Source: "example", NativeID: "a", ContainerNativeID: "chat", ActorNativeID: "me", Kind: "message", Text: "hi", TS: 1},

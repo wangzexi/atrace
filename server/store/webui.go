@@ -207,7 +207,7 @@ func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (count 
  WITH messages AS (
  SELECT e.text,e.ts,e.seq,e.id FROM entry e
  WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<?
- AND e.kind<>'event' AND trim(e.text)<>''
+ AND `+sessionMessage+`
  )
  SELECT count(*),COALESCE((SELECT text FROM messages ORDER BY ts DESC,seq DESC,id DESC LIMIT 1),''),COALESCE(max(ts),0) FROM messages`, id, start, start+86400000).Scan(&count, &latest, &latestAt)
 	return count, latest, latestAt, err

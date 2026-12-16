@@ -289,7 +289,7 @@ export function ChatCard({ entry, onOpen }: { entry: Entry; onOpen?: (entry: Ent
       <div className="entry-rest">
         <div className="entry-head">
           <strong>{entry.chatSelf || '我'}</strong>
-          <Verb action="对话" />
+          <Verb action="会话" />
         </div>
         <a
           className="entry-quote"

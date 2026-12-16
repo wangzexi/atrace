@@ -25,7 +25,7 @@ func TestRefresh(t *testing.T) {
 	other, _ := s.CreateToken("write:other")
 	post := store.PutRecord{Type: "entry", Source: "notes", NativeID: "post", Kind: "post", ContainerNativeID: "feed", ActorNativeID: "alex", Text: "archive", TS: 1}
 	if err = s.PutBatch(t.Context(), "admin", []store.PutRecord{
-		{Type: "container", Source: "notes", NativeID: "session", Kind: "ai", Title: "Chat"},
+		{Type: "container", Source: "notes", NativeID: "session", Kind: "session", Title: "Session"},
 		{Type: "container", Source: "notes", NativeID: "feed", Kind: "feed"}, post,
 	}); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestRefresh(t *testing.T) {
 	}
 	const stream = "/v1/refresh/stream?source=notes"
 	const conversation = "/api/entry?ref=c01"
-	if w := request("GET", conversation+"&wait=5", owner, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Chat") {
+	if w := request("GET", conversation+"&wait=5", owner, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Session") {
 		t.Fatal(w.Code, w.Body)
 	}
 	if w := request("GET", stream, other, ""); w.Code != 403 {

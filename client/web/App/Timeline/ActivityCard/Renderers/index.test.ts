@@ -20,7 +20,7 @@ describe('renderer selection', () => {
   })
 
   it('has a card and a page of its own for posts and conversations alike', () => {
-    for (const [source, kind] of [['github', 'Create'], ['weibo', 'Announce'], ['codex-laptop', 'Chat']]) {
+    for (const [source, kind] of [['github', 'Create'], ['weibo', 'Announce'], ['codex-laptop', 'Session']]) {
       const picked = pickRenderer(source, kind)
       expect(picked.card).not.toBe(picked.page)
     }
@@ -28,16 +28,16 @@ describe('renderer selection', () => {
 
   it('draws a conversation by its kind, whatever its source is called', () => {
     for (const source of ['codex-laptop', 'pi-desk', 'chat', '']) {
-      const picked = pickRenderer(source, 'Chat')
-      expect(picked.name).toBe('conversation')
+      const picked = pickRenderer(source, 'Session')
+      expect(picked.name).toBe('session')
     }
   })
 
   it('lets a renderer of one source take over the conversation page and card', () => {
-    const own: Renderer = { name: 'own', match: { source: ['codex-*'], kind: ['Chat'] }, card, page: card }
-    const all: Renderer[] = [{ name: 'conversation', match: { kind: ['Chat'] }, card, page: card }, own]
-    expect(pickRenderer('codex-laptop', 'Chat', all).name).toBe('own')
-    expect(pickRenderer('pi-desk', 'Chat', all).name).toBe('conversation')
+    const own: Renderer = { name: 'own', match: { source: ['codex-*'], kind: ['Session'] }, card, page: card }
+    const all: Renderer[] = [{ name: 'session', match: { kind: ['Session'] }, card, page: card }, own]
+    expect(pickRenderer('codex-laptop', 'Session', all).name).toBe('own')
+    expect(pickRenderer('pi-desk', 'Session', all).name).toBe('session')
   })
 })
 
@@ -45,7 +45,7 @@ describe('the renderer list', () => {
   it('names each built-in renderer with what it adapts, and the Markdown one as the fallback', () => {
     const list = listRenderers()
     expect(list.find((r) => r.name === 'weibo')?.match).toEqual(['source=weibo*'])
-    expect(list.find((r) => r.name === 'conversation')?.match).toEqual(['kind=Chat'])
+    expect(list.find((r) => r.name === 'session')?.match).toEqual(['kind=Session'])
     expect(list.at(-1)).toEqual({ name: 'markdown', match: [], fallback: true })
     expect(list.filter((r) => r.fallback)).toHaveLength(1)
   })

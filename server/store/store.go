@@ -56,6 +56,10 @@ func Open(dbPath, blobsDir string) (*Store, error) {
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
+	if err := upgradeSessionKind(w); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("upgrade session kind: %w", err)
+	}
 	if _, err = w.Exec(schema); err != nil {
 		w.Close()
 		return nil, fmt.Errorf("initialize schema: %w", err)

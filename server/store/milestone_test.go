@@ -31,8 +31,8 @@ func TestMilestoneArchive(t *testing.T) {
 	if _, e = s.PutBlob(h, strings.NewReader("blob secret")); e != nil {
 		t.Fatal(e)
 	}
-	c := PutRecord{Type: "container", Source: "pi-air", NativeID: "s", Kind: "ai", HeadNativeID: "m3"}
-	other := PutRecord{Type: "container", Source: "pi-mini-eu", NativeID: "s", Kind: "ai"}
+	c := PutRecord{Type: "container", Source: "pi-air", NativeID: "s", Kind: "session", HeadNativeID: "m3"}
+	other := PutRecord{Type: "container", Source: "pi-mini-eu", NativeID: "s", Kind: "session"}
 	put(c, other)
 	entry := func(id, ref, text string, ts int64) PutRecord {
 		return PutRecord{Type: "entry", Source: "pi-air", NativeID: id, ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", RefNativeID: ref, TS: ts, ObservedAt: ts, Text: text}
@@ -65,7 +65,7 @@ func TestMilestoneArchive(t *testing.T) {
 	if e != nil || len(v) != 0 {
 		t.Fatalf("boundary %v %v", v, e)
 	}
-	cs, e := s.ListContainers(ctx, "admin", "ai", 10)
+	cs, e := s.ListContainers(ctx, "admin", "session", 10)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -156,7 +156,7 @@ func TestMergeScopeAndReposts(t *testing.T) {
 	if _, e = s.PutBlob(h, strings.NewReader("full")); e != nil {
 		t.Fatal(e)
 	}
-	recs := []PutRecord{{Type: "container", Source: "wechat", NativeID: "public", Kind: "feed"}, {Type: "container", Source: "pi-air", NativeID: "session", Kind: "ai"}, {Type: "container", Source: "pi-mini-eu", NativeID: "session", Kind: "ai"}, {Type: "entry", Source: "wechat", NativeID: "repost:a:1", ContainerNativeID: "public", ActorNativeID: "a", Kind: "repost", Text: "", ObservedAt: 1}, {Type: "entry", Source: "wechat", NativeID: "repost:a:2", ContainerNativeID: "public", ActorNativeID: "a", Kind: "repost", Text: "quote", ObservedAt: 1}, {Type: "entry", Source: "pi-air", NativeID: "m", ContainerNativeID: "session", ActorNativeID: "a", Kind: "message", Text: "voice transcript", State: "gone", ObservedAt: 10, Blobs: []PutBlob{{Idx: 0, Kind: "audio", SHA256: h}}}, {Type: "entry", Source: "pi-mini-eu", NativeID: "m", ContainerNativeID: "session", ActorNativeID: "a", Kind: "message", Text: "other", ObservedAt: 1}}
+	recs := []PutRecord{{Type: "container", Source: "wechat", NativeID: "public", Kind: "feed"}, {Type: "container", Source: "pi-air", NativeID: "session", Kind: "session"}, {Type: "container", Source: "pi-mini-eu", NativeID: "session", Kind: "session"}, {Type: "entry", Source: "wechat", NativeID: "repost:a:1", ContainerNativeID: "public", ActorNativeID: "a", Kind: "repost", Text: "", ObservedAt: 1}, {Type: "entry", Source: "wechat", NativeID: "repost:a:2", ContainerNativeID: "public", ActorNativeID: "a", Kind: "repost", Text: "quote", ObservedAt: 1}, {Type: "entry", Source: "pi-air", NativeID: "m", ContainerNativeID: "session", ActorNativeID: "a", Kind: "message", Text: "voice transcript", State: "gone", ObservedAt: 10, Blobs: []PutBlob{{Idx: 0, Kind: "audio", SHA256: h}}}, {Type: "entry", Source: "pi-mini-eu", NativeID: "m", ContainerNativeID: "session", ActorNativeID: "a", Kind: "message", Text: "other", ObservedAt: 1}}
 	if e = s.PutBatch(ctx, "write:*", recs); e != nil {
 		t.Fatal(e)
 	}
@@ -213,11 +213,11 @@ func TestActiveBranchAndAllBranches(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer s.Close()
-	rs := []PutRecord{{Type: "container", Source: "pi", NativeID: "s", Kind: "ai", HeadNativeID: "c"}, {Type: "entry", Source: "pi", NativeID: "a", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "a", TS: 1}, {Type: "entry", Source: "pi", NativeID: "b", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "b", RefNativeID: "a", TS: 2}, {Type: "entry", Source: "pi", NativeID: "c", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "c", RefNativeID: "a", TS: 3}}
+	rs := []PutRecord{{Type: "container", Source: "pi", NativeID: "s", Kind: "session", HeadNativeID: "c"}, {Type: "entry", Source: "pi", NativeID: "a", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "a", TS: 1}, {Type: "entry", Source: "pi", NativeID: "b", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "b", RefNativeID: "a", TS: 2}, {Type: "entry", Source: "pi", NativeID: "c", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "c", RefNativeID: "a", TS: 3}}
 	if e = s.PutBatch(ctx, "admin", rs); e != nil {
 		t.Fatal(e)
 	}
-	cs, e := s.ListContainers(ctx, "admin", "ai", 10)
+	cs, e := s.ListContainers(ctx, "admin", "session", 10)
 	if e != nil || len(cs) != 1 {
 		t.Fatal(e)
 	}

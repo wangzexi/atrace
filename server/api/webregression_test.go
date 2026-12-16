@@ -106,7 +106,7 @@ func TestWebChatRegexSearchIncludesLaterTurnsAndKeepsSourcesSeparate(t *testing.
 	base := time.Date(2026, time.January, 7, 10, 0, 0, 0, time.UTC).UnixMilli()
 	records := []store.PutRecord{}
 	for _, source := range []string{"alpha", "beta"} {
-		container := store.PutRecord{Type: "container", Source: source, NativeID: "same-native-session", Kind: "ai", Title: source + " chat", HeadNativeID: "turn-11", CreatedAt: base}
+		container := store.PutRecord{Type: "container", Source: source, NativeID: "same-native-session", Kind: "session", Title: source + " chat", HeadNativeID: "turn-11", CreatedAt: base}
 		if source == "beta" {
 			container.HeadNativeID = "turn-3"
 		}
@@ -125,13 +125,13 @@ func TestWebChatRegexSearchIncludesLaterTurnsAndKeepsSourcesSeparate(t *testing.
 	}
 	_, h := webRegressionSetup(t, records)
 
-	path := "/api/entries?types=Chat&q=" + url.QueryEscape("late-regex-marker") + "&regex=1"
+	path := "/api/entries?types=Session&q=" + url.QueryEscape("late-regex-marker") + "&regex=1"
 	matched := webRegressionEntries(t, h, path)
 	if len(matched) != 1 || matched[0].Post == nil || matched[0].Post.Author != "alpha" {
 		t.Fatalf("regex search for turn 11 returned %#v", matched)
 	}
 
-	cards := webRegressionEntries(t, h, "/api/entries?types=Chat")
+	cards := webRegressionEntries(t, h, "/api/entries?types=Session")
 	if len(cards) != 2 {
 		t.Fatalf("got %d chat day cards, want two: %#v", len(cards), cards)
 	}
@@ -175,7 +175,7 @@ func TestWebPlainSearchMatchesFeedTitleAndAuthor(t *testing.T) {
 
 func TestAdminSourcesShowsWhatEachSourceWroteAndWhoIsOnline(t *testing.T) {
 	s, h := webRegressionSetup(t, []store.PutRecord{
-		{Type: "container", Source: "pi-air", NativeID: "chat", Kind: "ai"},
+		{Type: "container", Source: "pi-air", NativeID: "chat", Kind: "session"},
 		{Type: "container", Source: "weibo", NativeID: "public", Kind: "feed"},
 		{Type: "account", Source: "pi-air", NativeID: "user", Name: "Alex", IsSelf: true},
 		{Type: "account", Source: "weibo", NativeID: "alex", Name: "Alex", IsSelf: true},
@@ -200,5 +200,28 @@ func TestAdminSourcesShowsWhatEachSourceWroteAndWhoIsOnline(t *testing.T) {
 	}
 	if len(body.Sources) != 2 || body.Sources[0].Name != "weibo" || body.Sources[0].Online || body.Sources[1].Name != "pi-air" || !body.Sources[1].Online || body.Sources[1].Entries != 1 {
 		t.Fatalf("%+v", body.Sources)
+	}
+}
+
+func TestSessionTimelineUsesLastMessageOfEachDay(t *testing.T) {
+	// Midnight in the archive's UTC+8 time zone falls between these messages.
+	midnight := time.Date(2026, 1, 7, 16, 0, 0, 0, time.UTC).UnixMilli()
+	s, h := webRegressionSetup(t, []store.PutRecord{
+		{Type: "container", Source: "example", NativeID: "thread", Kind: "session", Title: "A session", CreatedAt: 1},
+		{Type: "container", Source: "example", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "example", NativeID: "me", IsSelf: true},
+		{Type: "entry", Source: "example", NativeID: "yesterday", ContainerNativeID: "thread", ActorNativeID: "me", Kind: "message", TS: midnight - 1000, Text: "Previous day"},
+		{Type: "entry", Source: "example", NativeID: "first", ContainerNativeID: "thread", ActorNativeID: "me", Kind: "message", TS: midnight + 1000, Text: "First today"},
+		{Type: "entry", Source: "example", NativeID: "post", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", TS: midnight + 2000, Text: "Activity between messages"},
+		{Type: "entry", Source: "example", NativeID: "last", ContainerNativeID: "thread", ActorNativeID: "me", Kind: "message", TS: midnight + 3000, Text: "Last today", RefNativeID: "yesterday"},
+		{Type: "entry", Source: "example", NativeID: "tool", ContainerNativeID: "thread", ActorNativeID: "me", Kind: "event", TS: midnight + 86400001},
+	})
+	cards := webRegressionEntries(t, h, "/api/entries?types=Create,Session")
+	if len(cards) != 3 || cards[0].Day != "20260108" || cards[0].Post.Content != "Last today" || cards[1].Type != "Create" || cards[2].Day != "20260107" {
+		t.Fatalf("unexpected timeline: %#v", cards)
+	}
+	items, err := s.BrowserTimeline(t.Context(), "admin", 10, 0, "", "")
+	if err != nil || len(items) != 3 || items[0].Day != "2026-01-08" || items[0].TS != midnight+3000 || items[1].Entry == nil || items[2].Day != "2026-01-07" {
+		t.Fatalf("unexpected core timeline: %#v (%v)", items, err)
 	}
 }
