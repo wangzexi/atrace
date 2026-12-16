@@ -17,8 +17,8 @@ test("synthetic responses produce the golden contract", async () => {
     await put(...r.dynamic(data.forward));
     await put(...r.dynamic(data.quote));
     await put(...r.reaction(data.video, "like"));
-    await put(...r.reaction(data.video, "bookmark", "coins"));
-    await put(...r.reaction(data.video, "bookmark", "5"));
+    await put(...r.reaction(data.video, "bookmark"));
+    await put(...r.reaction(data.video, "bookmark"));
   } finally { setSystemTime(); log.mockRestore(); }
   const actual = lines.join("\n") + "\n", path = import.meta.dir + "/testdata/golden.ndjson";
   if (process.env.UPDATE_GOLDEN === "1") await Bun.write(path, actual);

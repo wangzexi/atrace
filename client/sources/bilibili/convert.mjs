@@ -51,10 +51,10 @@ export function recordsFor(source, user) {
     if (!/^\s*(转发动态)?\s*$/.test(text(item))) return [original, note(item, ref)];
     return [original, { records: [entry("repost", "announce/bilibili:dynamic:" + item.id_str, uid, ref, time(item.modules?.module_author?.pub_ts))] }];
   }
-  function reaction(v, kind, folder) {
+  function reaction(v, kind) {
     const target = "video:" + v.bvid;
     const native = kind + ":" + uid + ":" + target;
-    return [video(v), { records: [{ ...entry(kind, native, uid, target, time(kind === "bookmark" ? v.fav_time || v.time : 0)), ...(folder ? { attrs: { folder } } : {}) }] }];
+    return [video(v), { records: [entry(kind, native, uid, target, time(kind === "bookmark" ? v.fav_time || v.time : 0))] }];
   }
   return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, video, dynamic, reaction };
 }

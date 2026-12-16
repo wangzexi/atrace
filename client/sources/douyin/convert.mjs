@@ -34,9 +34,9 @@ export function recordsFor(source, user) {
     if (media.length) attrs.attachment = [media[0].url];
     return { records: [...account(video.author), { ...entry("post", id, String(video.author?.uid || "unknown"), undefined, Number(video.create_time || 0) * 1000), text: video.desc || "", attrs }], media: media.length ? [media[0]] : [] };
   }
-  function reaction(video, kind, list) {
+  function reaction(video, kind) {
     const id = idOf(video);
-    return [post(video), { records: [{ ...entry(kind, `${kind}:${uid}:${id}`, uid, id), ...(list === "recommends" ? { attrs: { list: "recommends" } } : {}) }] }];
+    return [post(video), { records: [entry(kind, `${kind}:${uid}:${id}`, uid, id)] }];
   }
   return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, post, reaction };
 }

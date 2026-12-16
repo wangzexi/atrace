@@ -117,7 +117,7 @@ export async function sync(page, options, put, wait = delay) {
       if (done || !body.has_more || !body.aweme_list.length || next === cursor) break;
       cursor = next; await wait(8000);
     }
-    for (const video of found.reverse()) await put(...(name === "works" ? [records.post(video)] : records.reaction(video, name === "likes" ? "like" : "bookmark", name)));
+    for (const video of found.reverse()) await put(...(name === "works" ? [records.post(video)] : records.reaction(video, name === "likes" ? "like" : "bookmark")));
     if (newest) state[name] = newest;
   }
   return state;

@@ -139,7 +139,7 @@ export async function sync(page, options, put, wait = delay) {
         const ref = await post(row.content);
         if (!ref) return;
         favorites.add(ref);
-        await put(records.reaction("bookmark", ref, row.created, id));
+        await put(records.reaction("bookmark", ref, row.created));
         if (row.content.type === "answer" && row.content.relationship?.voting === 1) votes.set(ref, true);
       }, row => `${row.content?.type}:${idOf(row.content?.id)}`);
     }
@@ -163,7 +163,7 @@ export async function sync(page, options, put, wait = delay) {
     const found = targetOf(highlight.ref);
     const entry = await read(`/api/v4/${found.type}s/${found.id}?include=content,created_time,updated_time`);
     if (!await post(entry)) return;
-    await put(highlight.group, records.reaction("bookmark", highlight.native, undefined, "highlights"));
+    await put(highlight.group, records.reaction("bookmark", highlight.native));
   }, segment => idOf(segment.id));
   return state;
 }

@@ -138,7 +138,7 @@ export async function sync(page, options, put, wait = delay) {
     return;
   }
   const state = options.state.uid === uid ? { ...options.state } : { uid };
-  async function reactions(key, path, kind, folder) {
+  async function reactions(key, path, kind) {
     const data = await api(path);
     const list = Array.isArray(data) ? data : data.list || [];
     const fresh = [];
@@ -147,10 +147,10 @@ export async function sync(page, options, put, wait = delay) {
       if (!options.full && item.bvid === state[key]) break;
       fresh.push(item);
     }
-    for (const item of fresh.reverse()) await put(...records.reaction(item, kind, folder));
+    for (const item of fresh.reverse()) await put(...records.reaction(item, kind));
     if (fresh.length) state[key] = fresh.at(-1).bvid;
   }
-  await reactions("coins", "/x/space/coin/video?vmid=" + uid, "bookmark", "coins");
+  await reactions("coins", "/x/space/coin/video?vmid=" + uid, "bookmark");
   await reactions("likes", "/x/space/like/video?vmid=" + uid, "like");
   const folders = (await api("/x/v3/fav/folder/created/list-all?up_mid=" + uid)).list || [];
   for (const folder of folders) {
@@ -165,7 +165,7 @@ export async function sync(page, options, put, wait = delay) {
         newest ??= item.bvid;
         fresh.push(item);
       }
-      for (const item of fresh.reverse()) await put(...records.reaction(item, "bookmark", String(folder.id)));
+      for (const item of fresh.reverse()) await put(...records.reaction(item, "bookmark"));
       if (stopped || !data.has_more || !data.medias?.length) break;
     }
     if (newest) state[key] = newest;

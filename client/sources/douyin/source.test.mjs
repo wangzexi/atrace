@@ -11,9 +11,9 @@ test("synthetic conversion matches golden", async () => {
   try {
     const put = writer({ dry: true }, () => { throw Error("unexpected request"); }, skip, image);
     await put(r.start); await put(r.post(data.work));
-    await put(...r.reaction(data.other, "like", "likes"));
-    await put(...r.reaction(data.other, "bookmark", "favorites"));
-    await put(...r.reaction(data.other, "bookmark", "recommends"));
+    await put(...r.reaction(data.other, "like"));
+    await put(...r.reaction(data.other, "bookmark"));
+    await put(...r.reaction(data.other, "bookmark"));
   } finally { setSystemTime(); log.mockRestore(); }
   const actual = lines.join("\n") + "\n", path = import.meta.dir + "/testdata/golden.ndjson";
   if (process.env.UPDATE_GOLDEN === "1") await Bun.write(path, actual);

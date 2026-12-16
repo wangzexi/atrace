@@ -457,11 +457,6 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		r := store.PutRecord{Type: "entry", Source: src, NativeID: native, ContainerNativeID: "public", ActorNativeID: a, Kind: k, TS: tm(pub), ObservedAt: observed(seen, pub), State: state}
 		if kind != "Create" {
 			r.RefNativeID = target
-			if kind == "Add" && targetID != "" {
-				// the folder the bookmark was kept in
-				_, folder := split(targetID)
-				r.Attrs = json.RawMessage(fmt.Sprintf(`{"folder":%q}`, folder))
-			}
 		} else if old, ok := latest[object]; ok {
 			r = old
 			r.ActorNativeID = a
