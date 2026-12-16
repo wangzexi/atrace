@@ -539,7 +539,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		if !owner(r) {
 			person, visFilter = 0, "public"
 		}
-		filter := store.WebFilter{Types: typesFilter, Query: q.Get("q"), Regex: re, Person: person, Visibility: visFilter}
+		filter := store.WebFilter{Types: typesFilter, Query: q.Get("q"), Regex: re, Person: person, Visibility: visFilter, Visitor: !owner(r)}
 		out := []webEntry{}
 		for offset := 0; ; offset += 50 {
 			chunk, err := st.WebTimeline(r.Context(), 50, offset, filter)

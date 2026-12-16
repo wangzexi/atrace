@@ -70,11 +70,16 @@ func (s *Store) publish(ctx context.Context, id int64, alias string, container b
 	return out, err
 }
 
+// PublishEntryAlone marks one entry public and nothing else (the importer restores exactly what was public).
+func (s *Store) PublishEntryAlone(ctx context.Context, id int64, alias string) (Publication, error) {
+	return s.publish(ctx, id, alias, false)
+}
+
 // PublishEntry makes an entry public. A comment, repost or quote points at another post, and a visitor would
 // read it as an answer to nothing, so the post it points at is published too, and the one that post points
 // at, and so on. Unpublishing does not cascade.
 func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publication, error) {
-	out, err := s.publish(ctx, id, alias, false)
+	out, err := s.PublishEntryAlone(ctx, id, alias)
 	if err != nil {
 		return out, err
 	}

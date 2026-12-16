@@ -282,6 +282,18 @@ func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
 	if w := read("c2"); w.Code != 200 || !strings.Contains(w.Body.String(), "the post") {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	search := func(q string) string {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entries?types=Create&q="+q, nil))
+		return w.Body.String()
+	}
+	// a word that only a stranger's private reply holds must not find the post
+	if got := search("stranger"); strings.Contains(got, "the post") {
+		t.Fatal("search matched text the visitor cannot read:", got)
+	}
+	if got := search("public+answer"); !strings.Contains(got, "the post") {
+		t.Fatal("search missed a public reply:", got)
+	}
 	w := read("p")
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, "my public answer") || strings.Contains(body, "stranger words") || strings.Contains(body, "my private answer") {

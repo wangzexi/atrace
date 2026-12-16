@@ -478,7 +478,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 				return stats, e
 			}
 		} else if public {
-			if _, e = dst.PublishEntry(ctx, eid, alias); e != nil {
+			if _, e = dst.PublishEntryAlone(ctx, eid, alias); e != nil {
 				rows.Close()
 				return stats, e
 			}
