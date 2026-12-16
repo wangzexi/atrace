@@ -2,7 +2,7 @@
 
 每个平台、每种角色各建一个独立数据源。例如，归档自己的内容用 `notes`，归档另一个人的内容用 `notes-user`。每个数据源自行处理平台格式、权限、限速和同步游标。各数据源之间不共享代码。纯展示映射可交给 Web 服务中的可选渲染器。
 
-本目录里的数据源就是参考实现：`weibo`、`weibo-user`、`xiaohongshu`、`xiaohongshu-user`、`x`、`bilibili`、`zhihu`、`github`、`douyin` 是用 Ego 浏览器读已登录会话的平台数据源（JavaScript），`codex`、`pi`、`claude`、`agy` 是读本机会话文件的数据源（Go）。照最接近的一个复制，再改。
+本目录里的数据源就是参考实现：`weibo`、`weibo-user`、`xiaohongshu`、`xiaohongshu-user`、`x`、`bilibili`、`zhihu`、`github`、`douyin` 是用 Ego 浏览器读已登录会话的平台数据源（JavaScript），`blog` 下载公开 GitHub 仓库的归档读文章（不需要登录和浏览器，JavaScript），`codex`、`pi`、`claude`、`agy` 是读本机会话文件的数据源（Go）。照最接近的一个复制，再改。
 
 ## 安装和运行
 
