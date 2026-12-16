@@ -697,7 +697,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			if e == nil && req.Alias != nil {
 				if pub == "" {
 					e = fmt.Errorf("entry is private")
-				} else if *req.Alias != "" && (!regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`).MatchString(*req.Alias) || regexp.MustCompile(`^[a-z0-9]{8}$`).MatchString(*req.Alias) || *req.Alias == "login" || *req.Alias == "settings") {
+				} else if *req.Alias != "" && !store.ValidAlias(*req.Alias) {
 					e = fmt.Errorf("invalid alias")
 				} else {
 					e = st.WebAlias(ctx, pub, *req.Alias)

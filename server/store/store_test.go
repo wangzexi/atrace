@@ -174,3 +174,34 @@ func TestWebSourcesCountsEntriesAndSkipsDeleted(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestAnUnknownTimeNeverErasesAKnownOne(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	s, err := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	base := []PutRecord{
+		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
+	}
+	like := PutRecord{Type: "entry", Source: "x", NativeID: "like:me:1", ContainerNativeID: "public", ActorNativeID: "me", Kind: "like", RefNativeID: "1", TS: 1700000000000, ObservedAt: 1}
+	if err = s.PutBatch(ctx, "admin", append(base, like)); err != nil {
+		t.Fatal(err)
+	}
+	// a source that does not know when the like happened writes it again
+	like.TS, like.ObservedAt = 0, 2
+	if err = s.PutBatch(ctx, "admin", []PutRecord{like}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.EntryID(ctx, "x", "like:me:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ts int64
+	if err = s.reader.QueryRowContext(ctx, `SELECT ts FROM entry WHERE id=?`, id).Scan(&ts); err != nil || ts != 1700000000000 {
+		t.Fatalf("the known time was erased: %d %v", ts, err)
+	}
+}

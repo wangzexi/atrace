@@ -217,10 +217,10 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			if r.Type != "entry" {
 				continue
 			}
-			var cid, aid, id, oldcid, obs int64
+			var cid, aid, id, oldcid, obs, oldts int64
 			var oldtext, state string
 			var oldattrs sql.NullString
-			err := tx.QueryRowContext(ctx, `SELECT id,container_id,text,attrs,state,observed_at FROM entry WHERE source=? AND native_id=?`, r.Source, r.NativeID).Scan(&id, &oldcid, &oldtext, &oldattrs, &state, &obs)
+			err := tx.QueryRowContext(ctx, `SELECT id,container_id,text,attrs,state,observed_at,ts FROM entry WHERE source=? AND native_id=?`, r.Source, r.NativeID).Scan(&id, &oldcid, &oldtext, &oldattrs, &state, &obs, &oldts)
 			if err != nil && err != sql.ErrNoRows {
 				return err
 			}
@@ -252,6 +252,10 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			}
 			if exists && r.Text == "" {
 				r.Text = oldtext
+			}
+			// A source that does not know when (a like has no time of its own) never erases a time that is known.
+			if exists && r.TS == 0 {
+				r.TS = oldts
 			}
 			if exists && attrs == nil && oldattrs.Valid {
 				attrs = oldattrs.String

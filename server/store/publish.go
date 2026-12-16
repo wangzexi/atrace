@@ -23,12 +23,47 @@ type Publication struct {
 	Also []int64 `json:"also,omitempty"`
 }
 
-var aliasPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+var (
+	aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
+	refPattern   = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
+	// an address that would be read as something else: an entry or a conversation by its number, a page of the site
+	reservedAlias = regexp.MustCompile(`^([ce][0-9]+|d[0-9]+-[0-9]+|login|settings|index)$`)
+)
 
-func (s *Store) publish(ctx context.Context, id int64, alias string, container bool) (Publication, error) {
+// ValidAlias says whether a readable address is allowed: lower case, digits and hyphens, three to forty
+// characters, and neither a name the site already uses nor one that looks like a random ref.
+func ValidAlias(alias string) bool {
+	return aliasPattern.MatchString(alias) && !refPattern.MatchString(alias) && !reservedAlias.MatchString(alias)
+}
+
+// newRef is a random ref: eight letters and digits, the ones an address can hold.
+func newRef() (string, error) {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	ref := make([]byte, 0, 8)
+	var b [16]byte
+	for len(ref) < 8 {
+		if _, err := rand.Read(b[:]); err != nil {
+			return "", err
+		}
+		for _, c := range b {
+			// 62 does not divide 256: bytes past the last multiple would favour the first names.
+			if c < 248 && len(ref) < 8 {
+				ref = append(ref, alphabet[int(c)%62])
+			}
+		}
+	}
+	return string(ref), nil
+}
+
+// publish marks an entry or a conversation public under a ref: the one given (an importer keeping the
+// address people already have), or a new random one.
+func (s *Store) publish(ctx context.Context, id int64, ref, alias string, container bool) (Publication, error) {
 	var out Publication
-	if alias != "" && (!aliasPattern.MatchString(alias) || alias == "p" || alias == "media" || alias == "index.html" || alias == "index.json") {
+	if alias != "" && !ValidAlias(alias) {
 		return out, fmt.Errorf("invalid alias")
+	}
+	if ref != "" && !refPattern.MatchString(ref) {
+		return out, fmt.Errorf("invalid ref")
 	}
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		if container {
@@ -42,21 +77,13 @@ func (s *Store) publish(ctx context.Context, id int64, alias string, container b
 		} else if _, e := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.id=? AND e.state<>'deleted'`, id)); e != nil {
 			return e
 		}
-		var bytes [6]byte
-		if _, e := rand.Read(bytes[:]); e != nil {
-			return e
-		}
-		const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-		ref := make([]byte, 8)
-		for i := 0; i < 8; i++ {
-			bit := i * 6
-			v := uint16(bytes[bit/8]) << 8
-			if bit/8+1 < len(bytes) {
-				v |= uint16(bytes[bit/8+1])
+		if ref == "" {
+			var e error
+			if ref, e = newRef(); e != nil {
+				return e
 			}
-			ref[i] = alphabet[(v>>uint(10-bit%8))&63]
 		}
-		out = Publication{Ref: string(ref), PublishedAt: time.Now().UnixMilli()}
+		out = Publication{Ref: ref, PublishedAt: time.Now().UnixMilli()}
 		if alias != "" {
 			out.Alias = &alias
 		}
@@ -72,9 +99,15 @@ func (s *Store) publish(ctx context.Context, id int64, alias string, container b
 	return out, err
 }
 
-// PublishEntryAlone marks one entry public and nothing else (the importer restores exactly what was public).
+// PublishEntryAs marks one entry public under the ref it already has and nothing else: the importer keeps
+// the addresses that were shared.
+func (s *Store) PublishEntryAs(ctx context.Context, id int64, ref, alias string) (Publication, error) {
+	return s.publish(ctx, id, ref, alias, false)
+}
+
+// PublishEntryAlone marks one entry public and nothing else.
 func (s *Store) PublishEntryAlone(ctx context.Context, id int64, alias string) (Publication, error) {
-	return s.publish(ctx, id, alias, false)
+	return s.publish(ctx, id, "", alias, false)
 }
 
 // PublishEntry makes an entry public. A comment, repost or quote points at another post, and a visitor would
@@ -102,7 +135,7 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 		} else if ref != "" {
 			break
 		}
-		if _, e = s.publish(ctx, target.ID, "", false); e != nil {
+		if _, e = s.publish(ctx, target.ID, "", "", false); e != nil {
 			return out, e
 		}
 		out.Also = append(out.Also, target.ID)
@@ -111,7 +144,7 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 	return out, nil
 }
 func (s *Store) PublishContainer(ctx context.Context, id int64, alias string) (Publication, error) {
-	return s.publish(ctx, id, alias, true)
+	return s.publish(ctx, id, "", alias, true)
 }
 
 // Unpublish takes a publication away. It refuses (*DependentsError) while public entries point at the entry,

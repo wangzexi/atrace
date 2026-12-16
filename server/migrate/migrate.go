@@ -387,7 +387,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e = flush(); e != nil {
 		return stats, e
 	}
-	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),'') FROM activity a ORDER BY a.id`)
+	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),''),COALESCE(a.ref,'') FROM activity a ORDER BY a.id`)
 	if e != nil {
 		return stats, e
 	}
@@ -395,9 +395,9 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	activityRawIDs := map[int64][2]string{}
 	for rows.Next() {
 		var id int64
-		var typ, kind, actor, object, pub, announce, targetID, alias string
+		var typ, kind, actor, object, pub, announce, targetID, alias, v1ref string
 		var hidden, dropped, public bool
-		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &alias); e != nil {
+		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &alias, &v1ref); e != nil {
 			rows.Close()
 			return stats, e
 		}
@@ -478,7 +478,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 				return stats, e
 			}
 		} else if public {
-			if _, e = dst.PublishEntryAlone(ctx, eid, alias); e != nil {
+			if _, e = dst.PublishEntryAs(ctx, eid, v1ref, alias); e != nil {
 				rows.Close()
 				return stats, e
 			}
