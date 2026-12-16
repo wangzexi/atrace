@@ -1,4 +1,4 @@
-import { formatWhen } from '../Timeline/ActivityCard/time'
+import { formatWhen } from '../../time'
 import { memo } from 'react'
 import {
   type LucideIcon,
@@ -9,9 +9,9 @@ import {
   Eye,
   Wrench,
 } from 'lucide-react'
-import type { Entry, Reply } from '../api'
-import Verb from '../Timeline/ActivityCard/Verb'
-import { renderChatMarkdown } from '../Timeline/ActivityCard/Content/markdown'
+import type { Entry, Reply } from '../../../../api'
+import Verb from '../../Verb'
+import { renderChatMarkdown } from '../../Content/markdown'
 
 type Turn = Reply
 const date = new Intl.DateTimeFormat('zh-CN', {

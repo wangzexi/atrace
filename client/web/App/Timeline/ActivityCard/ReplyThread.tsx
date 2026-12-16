@@ -8,10 +8,6 @@ import { ContentText } from './Content/Content'
 import type { Body } from './Renderers/body'
 import { formatDate } from './time'
 
-// How many levels a thread is set in. Below that the replies stay at the last indent, as on Reddit, so a
-// long chain does not squeeze its text into a column; there they say who they answer, which the place
-// no longer does.
-
 // One comment in the thread of a post. The thread is one flat list; a reply names whom it answers.
 export default function ReplyThread({
   reply,

@@ -1,8 +1,8 @@
 import { Transcript, dayTarget, archiveDay, sourceInfo } from './ChatRenderer'
 import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { Check, Ellipsis, Globe, GlobeOff, Info } from 'lucide-react'
-import Verb from '../Timeline/ActivityCard/Verb'
-import type { Entry } from '../api'
+import Verb from '../../Verb'
+import type { Entry } from '../../../../api'
 
 // A popover closes on a click elsewhere or on Esc.
 function useDismiss(open: boolean, set: (open: boolean) => void) {

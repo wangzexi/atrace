@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { Entry } from '../api'
+import type { Entry } from '../../../../api'
 import { ChatCard, Transcript, dayTarget, stamp, workSummary } from './ChatRenderer'
 
 const ts = '2026-12-14T16:08:00Z'

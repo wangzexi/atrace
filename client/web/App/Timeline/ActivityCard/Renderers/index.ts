@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import type { Entry } from '../../../api'
 import type { Actions } from '../ActivityCard'
-import { conversation } from './conversation'
+import { conversation } from './conversation/conversation'
 import { markdownBody } from './markdown'
 import { plainBody, plainSources } from './plain'
 import { postRenderer } from './post'

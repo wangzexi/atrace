@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"sort"
 	"strings"
 )
 
@@ -136,67 +135,6 @@ func (s *Store) ReadContainerEntries(ctx context.Context, scope string, id int64
 	return readEntries(ctx, s.reader, c, allBranches)
 }
 
-type TimelineItem struct {
-	Type      string     `json:"type"`
-	TS        int64      `json:"ts"`
-	Entry     *Entry     `json:"entry,omitempty"`
-	Container *Container `json:"container,omitempty"`
-}
-
-func (s *Store) Timeline(ctx context.Context, scope string, limit int) ([]TimelineItem, error) {
-	f, a, e := scopeFilter(scope)
-	if e != nil {
-		return nil, e
-	}
-	if limit <= 0 || limit > 1000 {
-		limit = 100
-	}
-	rows, e := s.reader.QueryContext(ctx, `SELECT `+entryColumns+` FROM entry e JOIN container c ON c.id=e.container_id JOIN account a ON a.id=e.actor_id WHERE e.state<>'deleted' AND a.is_self=1 AND `+f+` ORDER BY e.ts DESC LIMIT ?`, append(a, limit)...)
-	if e != nil {
-		return nil, e
-	}
-	out := []TimelineItem{}
-	for rows.Next() {
-		x, e := scanEntry(rows)
-		if e != nil {
-			rows.Close()
-			return nil, e
-		}
-		out = append(out, TimelineItem{Type: "entry", TS: x.TS, Entry: &x})
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		return nil, e
-	}
-	cf, ca, e := containerFilter(scope)
-	if e != nil {
-		return nil, e
-	}
-	ca = append(ca, limit)
-	rows, e = s.reader.QueryContext(ctx, `SELECT `+containerCols+` FROM container c WHERE c.kind='ai' AND `+cf+` ORDER BY c.created_at DESC,c.id DESC LIMIT ?`, ca...)
-	if e != nil {
-		return nil, e
-	}
-	for rows.Next() {
-		c, err := scanContainer(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, TimelineItem{Type: "container", TS: c.CreatedAt, Container: &c})
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		return nil, e
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].TS > out[j].TS })
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
-}
 func (s *Store) CanReadBlob(ctx context.Context, scope, hash string) (string, bool) {
 	f, a, e := scopeFilter(scope)
 	if e != nil {
