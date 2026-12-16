@@ -155,3 +155,19 @@ func TestBatchVersions(t *testing.T) {
 		t.Fatalf("revisions %d %q %q", n, first, last)
 	}
 }
+
+func TestSplitKeepsTheTypeWhereTheSourceDoes(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"weibo:post:123":      {"weibo", "123"},
+		"github:repo:a/b":     {"github", "a/b"},
+		"zhihu:answer:2076":   {"zhihu", "answer:2076"},
+		"zhihu:pin:17":        {"zhihu", "pin:17"},
+		"zhihu:highlight:9":   {"zhihu", "highlight:9"},
+		"zhihu:user:abcdef01": {"zhihu", "abcdef01"},
+		"plain":               {"v1", "plain"},
+	} {
+		if source, native := split(in); source != want[0] || native != want[1] {
+			t.Errorf("%s -> %s %s, want %v", in, source, native, want)
+		}
+	}
+}

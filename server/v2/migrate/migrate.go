@@ -21,9 +21,15 @@ import (
 
 type Stats struct{ Persons, Accounts, Versions, Activities, Blobs, Publications int }
 
+// split separates a V1 id, <source>:<type>:<id>, into the source and the native id. The type is dropped, except
+// where the V2 data source keeps it in the native id because the type is needed to read the item again: a Zhihu
+// answer, article, pin or highlight is answer:<id> and so on.
 func split(s string) (string, string) {
 	p := strings.SplitN(s, ":", 3)
 	if len(p) == 3 {
+		if p[0] == "zhihu" && (p[1] == "answer" || p[1] == "article" || p[1] == "pin" || p[1] == "highlight") {
+			return p[0], p[1] + ":" + p[2]
+		}
 		return p[0], p[2]
 	}
 	if len(p) == 2 {
