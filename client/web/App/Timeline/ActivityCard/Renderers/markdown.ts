@@ -1,5 +1,5 @@
 import { renderMarkdown } from '../Content/markdown'
-import type { Renderer } from './index'
+import type { Body } from './body'
 
-const markdown: Renderer = { name: 'markdown', text: (post) => renderMarkdown(post).html, html: true }
-export default markdown
+// The default words: Markdown, with raw HTML disabled.
+export const markdownBody: Body = { text: (post) => renderMarkdown(post).html, html: true }

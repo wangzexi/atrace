@@ -2,7 +2,7 @@
 // hidden. They follow from the entry's standard fields; a platform's renderer may draw it differently.
 import type { Entry, Post } from '../../api'
 import { renderMarkdown } from './Content/markdown'
-import { pickRenderer } from './Renderers'
+import type { Body } from './Renderers/body'
 
 const VERBS: Record<string, string> = { Announce: '转发', Like: '点赞', Add: '收藏', Chat: '对话' }
 
@@ -26,12 +26,12 @@ export function titleOf(entry: Entry): string {
 }
 
 // Pictures and videos of a post; those a Markdown text shows in place are not shown twice.
-export function galleryOf(post: Post, source: string, kind: string): {
+export function galleryOf(post: Post, body: Body): {
   images: string[]
   videos: string[]
   livePhotos: Record<string, string>
 } {
-  const inlined = pickRenderer(source, kind).html ? renderMarkdown(post).inlined : new Set<string>()
+  const inlined = body.html ? renderMarkdown(post).inlined : new Set<string>()
   const images = (post.images ?? []).filter((src) => !inlined.has(src))
   const pairedVideos = new Set(images.map((src) => post.livePhotos?.[src]).filter(Boolean))
   return {

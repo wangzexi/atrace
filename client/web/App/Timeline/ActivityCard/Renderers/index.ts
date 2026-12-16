@@ -1,18 +1,37 @@
-import type { ReactNode } from 'react'
-import type { Post } from '../../../api'
-import markdown from './markdown'
-import weibo from './weibo'
-import xiaohongshu from './xiaohongshu'
-import plain from './plain'
+import type { ComponentType } from 'react'
+import type { Entry } from '../../../api'
+import Chats from '../../../Chats/Chats'
+import { ChatCard } from '../../../Chats/ChatRenderer'
+import type { Actions } from '../ActivityCard'
+import { markdownBody } from './markdown'
+import { plainBody, plainSources } from './plain'
+import { postRenderer } from './post'
+import { weiboBody } from './weibo'
+import { xiaohongshuBody } from './xiaohongshu'
 
+interface CardProps extends Actions {
+  entry: Entry
+}
+
+// A renderer says what it adapts (source globs, optionally kinds) and how to draw it. The page shell draws
+// nothing of its own about any platform or kind: it asks pickRenderer and uses the answer.
+//   card: the entry in the timeline; for a post it is also the post's own page (with the detail flag).
+//   page: for what has a page of its own at an address of its own (a conversation, /c<id>); it loads its data itself.
 export interface Renderer {
   name: string
   match?: { source?: string[]; kind?: string[] }
-  text: (post: Post) => ReactNode
-  html?: boolean
+  card: ComponentType<CardProps>
+  page?: ComponentType<{ id: number; targetDay?: string }>
 }
 
-const builtins = [weibo, xiaohongshu, plain]
+const conversation: Renderer = { name: 'conversation', match: { kind: ['Chat'] }, card: ChatCard, page: Chats }
+const markdown = postRenderer('markdown', markdownBody)
+const builtins = [
+  postRenderer('weibo', weiboBody, { source: ['weibo*'] }),
+  postRenderer('xiaohongshu', xiaohongshuBody, { source: ['xiaohongshu*'] }),
+  postRenderer('plain', plainBody, { source: plainSources }),
+  conversation,
+]
 
 // The built-in renderers and what each adapts, for the settings page. The Markdown one is the fallback.
 export function listRenderers(): { name: string; match: string[]; fallback: boolean }[] {
@@ -26,8 +45,8 @@ export function listRenderers(): { name: string; match: string[]; fallback: bool
   ]
 }
 
-export function pickRenderer(source: string, kind: string, renderers: Renderer[] = builtins): Renderer {
-  let best = markdown
+export function pickRenderer(source: string, kind: string, renderers: Renderer[] = builtins, fallback: Renderer = markdown): Renderer {
+  let best = fallback
   let score = [-1, -1, -1]
   for (const renderer of renderers) {
     const match = renderer.match

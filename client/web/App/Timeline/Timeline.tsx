@@ -2,7 +2,7 @@ import { ArrowUpRight, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOAD_FAILED, personOfAccount, readEntry, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
-import { chatKind, postKind, pickKind } from './kindRegistry'
+import { pickRenderer } from './ActivityCard/Renderers'
 import type { Actions } from './ActivityCard/ActivityCard'
 import Share from './Share'
 import { useEntryActions } from './useEntryActions'
@@ -36,7 +36,8 @@ export default function Timeline({
   onBack: () => void
   onTitleClick: (event: React.MouseEvent) => boolean
 }) {
-  const ConversationDetail = chatKind.detail
+  // A conversation has a page of its own, at /c<id>. Which renderer draws it is not known from the address alone, so the default one does.
+  const ConversationPage = pickRenderer('', 'Chat').page
   const subpage = postId !== null || !!chat
   const markdownHref = chat
     ? `/c${String(chat.id).padStart(2, '0')}.md`
@@ -92,8 +93,8 @@ export default function Timeline({
   function open(entry: EntryData) {
     setDetail(entry)
     setDetailError('')
-    // A card of a conversation is one day of it: the page is the whole conversation, at that day.
-    const day = pickKind(entry.type).conversation ? /^d\d+-(\d{8})$/.exec(entry.ref)?.[1] : undefined
+    // A card of a conversation is one day of it (its ref says so): the page is the whole conversation, at that day.
+    const day = /^d\d+-(\d{8})$/.exec(entry.ref)?.[1]
     navigate(day ? `${entry.url}#${day}` : `/${entry.ref}`)
   }
 
@@ -232,8 +233,8 @@ export default function Timeline({
         )}
       </PageHeader>
 
-      {chat ? (
-        <ConversationDetail key={path} id={chat.id} targetDay={chat.day} />
+      {chat && ConversationPage ? (
+        <ConversationPage key={path} id={chat.id} targetDay={chat.day} />
       ) : postId === null ? (
         <>
           <section className="feed" aria-label="个人时间线">
@@ -336,6 +337,6 @@ export default function Timeline({
 }
 
 function EntryCard({ entry, ...actions }: { entry: EntryData } & Actions) {
-  const Card = actions.detail && !pickKind(entry.type).conversation ? postKind.detail : pickKind(entry.type).card
+  const Card = pickRenderer(entry.source, entry.type).card
   return <Card entry={entry} {...actions} />
 }

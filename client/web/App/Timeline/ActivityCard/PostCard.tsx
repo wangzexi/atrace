@@ -4,6 +4,7 @@ import Content from './Content/Content'
 import Media from './Media'
 import Name from './Name'
 import { galleryOf } from './activity'
+import type { Body } from './Renderers/body'
 import { formatWhen } from './time'
 
 // Someone else's post, as a card that opens the original (as on X). The card is not a link
@@ -15,18 +16,16 @@ export default function PostCard({
   onImage,
   onPerson,
   reply,
-  source,
-  kind,
+  body,
 }: {
   post: Post
   onImage: (images: string[], index: number) => void
   onPerson?: (account: string, name: string) => void
-  source: string
-  kind: string
+  body: Body
   reply?: boolean
 }) {
   const when = formatWhen(post.published)
-  const gallery = galleryOf(post, source, kind)
+  const gallery = galleryOf(post, body)
   return (
     <div
       className={
@@ -56,7 +55,7 @@ export default function PostCard({
         {post.title && (
           <p className={'entry-title' + (post.content ? '' : ' entry-title--only')}>{post.title}</p>
         )}
-        <Content post={post} source={source} kind={kind} clamp more={!!reply} />
+        <Content post={post} body={body} clamp more={!!reply} />
         <Media
           images={gallery.images}
           videos={gallery.videos}

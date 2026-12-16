@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Post } from '../../../api'
 import { galleryOf } from '../activity'
+import { markdownBody } from '../Renderers/markdown'
 import { renderChatMarkdown, renderMarkdown } from './markdown'
 
 function post(
@@ -107,7 +108,7 @@ describe('Pictures in a Markdown text', () => {
       '/files/aaaaaaaa',
       '/files/cccccccc',
     ])
-    expect(galleryOf(article, 'example', 'Create').images).toEqual(['/files/aaaaaaaa'])
+    expect(galleryOf(article, markdownBody).images).toEqual(['/files/aaaaaaaa'])
   })
 })
 

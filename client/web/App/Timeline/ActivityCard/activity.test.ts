@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, Post } from '../../api'
 import { galleryOf, timeOf, titleOf, verbOf } from './activity'
+import { markdownBody } from './Renderers/markdown'
 import { formatDate, formatWhen } from './time'
 
 const post = (extra: Partial<Post> = {}): Post => ({
@@ -90,7 +91,8 @@ it('keeps Live Photo motion in its image slot rather than repeating it as a stan
       images: ['/still.jpg'],
       videos: ['/motion.mov', '/ordinary.mp4'],
       livePhotos: { '/still.jpg': '/motion.mov' },
-    }), "example", "Create",
+    }),
+    markdownBody,
   )
   expect(gallery.images).toEqual(['/still.jpg'])
   expect(gallery.videos).toEqual(['/ordinary.mp4'])
@@ -99,7 +101,7 @@ it('keeps Live Photo motion in its image slot rather than repeating it as a stan
 
 it('keeps a motion clip accessible when its still image is absent from the gallery', () => {
   expect(
-    galleryOf(post({ videos: ['/motion.mov'], livePhotos: { '/still.jpg': '/motion.mov' } }), 'example', 'Create')
+    galleryOf(post({ videos: ['/motion.mov'], livePhotos: { '/still.jpg': '/motion.mov' } }), markdownBody)
       .videos,
   ).toEqual(['/motion.mov'])
 })

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Renderer } from './index'
+import type { Body } from './body'
 
 export function links(text: string): ReactNode[] {
   const nodes: ReactNode[] = []
@@ -13,9 +13,5 @@ export function links(text: string): ReactNode[] {
   return nodes
 }
 
-const plain: Renderer = {
-  name: 'plain',
-  match: { source: ['zhihu*', 'bilibili*', 'douyin*', 'x', 'x-*', 'github-star*'] },
-  text: (post) => links(post.content),
-}
-export default plain
+export const plainBody: Body = { text: (post) => links(post.content) }
+export const plainSources = ['zhihu*', 'bilibili*', 'douyin*', 'x', 'x-*', 'github-star*']

@@ -1,7 +1,7 @@
 // Text of a post, cut after six lines with a 显示更多 button.
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Post } from '../../../api'
-import { pickRenderer } from '../Renderers'
+import type { Body } from '../Renderers/body'
 
 const EXCERPT_HEIGHT = 120 // six lines of 20px
 
@@ -12,17 +12,14 @@ export default function Content({
   post,
   clamp,
   more = true,
-  source,
-  kind,
+  body,
 }: {
   post: Post
   clamp: boolean
   more?: boolean
-  source: string
-  kind: string
+  body: Body
 }) {
-  const renderer = pickRenderer(source, kind)
-  const content = renderer.text(post)
+  const content = body.text(post)
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [excerpt, setExcerpt] = useState<number | null>(null)
@@ -39,16 +36,16 @@ export default function Content({
     }
     const height = Math.min(EXCERPT_HEIGHT, Math.ceil(bottom))
     setExcerpt(el.scrollHeight > height + 1 ? height : null)
-  }, [post.content, renderer, open, clamp])
+  }, [post.content, body, open, clamp])
   if (!post.content) return null
   return (
     <>
       <div
         ref={ref}
-        className={'entry-text' + (renderer.html ? ' entry-md' : '')}
+        className={'entry-text' + (body.html ? ' entry-md' : '')}
         data-clamped={clamp && !open}
         style={clamp && !open && excerpt !== null ? { maxHeight: excerpt } : undefined}
-        {...(renderer.html
+        {...(body.html
           ? { dangerouslySetInnerHTML: { __html: content as string } }
           : { children: content })}
       />
@@ -61,8 +58,7 @@ export default function Content({
   )
 }
 
-export function ContentText({ source, kind, text }: { source: string; kind: string; text: string }) {
-  const renderer = pickRenderer(source, kind)
-  const content = renderer.text({ content: text } as Post)
-  return renderer.html ? <div className="entry-md" dangerouslySetInnerHTML={{ __html: content as string }} /> : <>{content}</>
+export function ContentText({ body, text }: { body: Body; text: string }) {
+  const content = body.text({ content: text } as Post)
+  return body.html ? <div className="entry-md" dangerouslySetInnerHTML={{ __html: content as string }} /> : <>{content}</>
 }

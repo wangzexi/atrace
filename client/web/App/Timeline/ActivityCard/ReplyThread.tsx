@@ -5,6 +5,7 @@ import type { Reply as ReplyData } from '../../api'
 import Name from './Name'
 import Media from './Media'
 import { ContentText } from './Content/Content'
+import type { Body } from './Renderers/body'
 import { formatDate } from './time'
 
 // How many levels a thread is set in. Below that the replies stay at the last indent, as on Reddit, so a
@@ -14,16 +15,14 @@ import { formatDate } from './time'
 // One comment in the thread of a post. The thread is one flat list; a reply names whom it answers.
 export default function ReplyThread({
   reply,
-  source,
-  kind,
+  body,
   onDelete,
   onPublic,
   onPerson,
   onImage,
 }: {
   reply: ReplyData
-  source: string
-  kind: string
+  body: Body
   onDelete: (reply: ReplyData) => void
   // The owner's own reply has its own entry, so it can be made public or private on its own.
   onPublic?: (reply: ReplyData) => void
@@ -103,7 +102,7 @@ export default function ReplyThread({
       </p>
       {reply.content && (
         <div className="reply-text">
-          <ContentText source={source} kind={kind} text={reply.content} />
+          <ContentText body={body} text={reply.content} />
         </div>
       )}
       {reply.images && <Media images={reply.images} videos={null} onImage={onImage} />}
