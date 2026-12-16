@@ -82,16 +82,27 @@ export function useEntryActions(
   async function togglePublicComment(entry: EntryData, reply: { ref?: string; public?: boolean }) {
     if (!reply.ref) return
     try {
-      if (!(await setPublic(reply.ref, !reply.public))) return
+      const also = await setPublic(reply.ref, !reply.public)
+      if (!also) return
+      announce(also)
       replace(await readEntry(entry.ref))
     } catch (e) {
       tell((e as Error).message)
     }
   }
 
+  // What was published along with an entry (the posts it points at) shows as public too, and the owner is told.
+  function announce(also: string[]) {
+    if (!also.length) return
+    setEntries((current) => current.map((item) => (also.includes(item.ref) ? { ...item, public: true } : item)))
+    tell(`同时公开了它指向的 ${also.length} 条内容。`)
+  }
+
   async function togglePublic(entry: EntryData) {
     try {
-      if (!(await setPublic(entry.ref, !entry.public))) return
+      const also = await setPublic(entry.ref, !entry.public)
+      if (!also) return
+      announce(also)
       replace({ ...entry, public: !entry.public })
     } catch (e) {
       tell((e as Error).message)

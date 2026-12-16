@@ -280,7 +280,12 @@ func (s *Store) WebDaySummary(ctx context.Context, id int64, day string) (count 
 }
 
 // WebSetHidden leaves the archived entry, its attachments and its publication intact.
-func (s *Store) WebSetHidden(ctx context.Context, id int64, hidden bool) error {
+func (s *Store) WebSetHidden(ctx context.Context, id int64, hidden, confirm bool) error {
+	if hidden {
+		if e := s.checkDependents(ctx, id, confirm); e != nil {
+			return e
+		}
+	}
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
 		if !hidden {
 			_, err := tx.ExecContext(ctx, "DELETE FROM web_hidden WHERE entry_id=?", id)

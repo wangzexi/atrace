@@ -297,13 +297,7 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 					fail(err)
 					return
 				}
-				if r.URL.Query().Get("confirm") != "true" {
-					if e = st.CheckDependents(ctx, id); e != nil {
-						fail(e)
-						return
-					}
-				}
-				e = st.DeleteEntry(ctx, id)
+				e = st.DeleteEntry(ctx, id, r.URL.Query().Get("confirm") == "true")
 			} else if strings.HasPrefix(path, "/v1/containers/") {
 				id, err := parseID(strings.TrimSuffix(strings.TrimPrefix(path, "/v1/containers/"), "/delete"))
 				if err != nil {
@@ -355,14 +349,7 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 			if !admin() {
 				return
 			}
-			ref := strings.TrimPrefix(path, "/v1/publish/")
-			if typ, id, e := st.WebResolve(ctx, ref); e == nil && typ == "entry" && r.URL.Query().Get("confirm") != "true" {
-				if e = st.CheckDependents(ctx, id); e != nil {
-					fail(e)
-					return
-				}
-			}
-			e = st.Unpublish(ctx, ref)
+			e = st.Unpublish(ctx, strings.TrimPrefix(path, "/v1/publish/"), r.URL.Query().Get("confirm") == "true")
 			if e != nil {
 				fail(e)
 				return

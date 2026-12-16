@@ -114,5 +114,12 @@ func (s *Store) delete(ctx context.Context, id int64, container bool) error {
 	}
 	return nil
 }
-func (s *Store) DeleteEntry(ctx context.Context, id int64) error     { return s.delete(ctx, id, false) }
+
+// DeleteEntry erases an entry. It refuses (*DependentsError) while public entries point at it, unless confirmed.
+func (s *Store) DeleteEntry(ctx context.Context, id int64, confirm bool) error {
+	if e := s.checkDependents(ctx, id, confirm); e != nil {
+		return e
+	}
+	return s.delete(ctx, id, false)
+}
 func (s *Store) DeleteContainer(ctx context.Context, id int64) error { return s.delete(ctx, id, true) }

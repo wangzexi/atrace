@@ -473,7 +473,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			return stats, er
 		}
 		if hidden {
-			if e = dst.DeleteEntry(ctx, eid); e != nil {
+			if e = dst.DeleteEntry(ctx, eid, true); e != nil {
 				rows.Close()
 				return stats, e
 			}

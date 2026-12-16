@@ -63,7 +63,7 @@ func TestWebHideOnlyRemovedFeedEntriesAndRestore(t *testing.T) {
 	_, h := webRegressionSetup(t, records)
 	for _, ref := range []string{"e01", "e02"} {
 		w := webRegressionRequest(h, http.MethodPatch, "/admin/entry/"+ref, `{"hidden":true}`)
-		if w.Code != http.StatusNoContent {
+		if w.Code != http.StatusOK {
 			t.Errorf("hide %s = %d: %s", ref, w.Code, w.Body.String())
 			continue
 		}
@@ -77,7 +77,7 @@ func TestWebHideOnlyRemovedFeedEntriesAndRestore(t *testing.T) {
 			t.Errorf("hidden detail %s = %d, want 404: %s", ref, w.Code, w.Body.String())
 		}
 		w = webRegressionRequest(h, http.MethodPatch, "/admin/entry/"+ref, `{"hidden":false}`)
-		if w.Code != http.StatusNoContent {
+		if w.Code != http.StatusOK {
 			t.Errorf("restore %s = %d: %s", ref, w.Code, w.Body.String())
 			continue
 		}
@@ -90,7 +90,7 @@ func TestWebHideOnlyRemovedFeedEntriesAndRestore(t *testing.T) {
 		}
 	}
 	w := webRegressionRequest(h, http.MethodPatch, "/admin/entry/e03", `{"hidden":true}`)
-	if w.Code == http.StatusNoContent {
+	if w.Code == http.StatusOK {
 		t.Error("hiding a live entry unexpectedly succeeded")
 	}
 	foundLive := false

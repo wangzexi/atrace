@@ -65,6 +65,8 @@ type webEntry struct {
 	Quote        *webPost   `json:"quote"`
 	ReplyTo      *webPost   `json:"replyTo"`
 	Replies      []webReply `json:"replies"`
+	// conversation marks an entry that stands for a whole conversation (a day of it, or all of it).
+	conversation bool
 }
 
 func webFeedPost(e *store.Entry, name, account string) *webPost {
@@ -101,48 +103,60 @@ func webRef(typ string, id int64) string {
 	return fmt.Sprintf("e%02d", id)
 }
 
-// visitorView is what a visitor sees of an entry: the words and pictures of what the owner published,
-// never other people's replies, quoted posts that are not public themselves, or internal ids.
+// visitorView is what a visitor sees of an entry. It is built field by field from an allow-list, so a field
+// added to webEntry later is private until it is listed here: the words and pictures of what the owner
+// published, the owner's replies that were published one by one, a quoted post only when it is public itself.
+// Never other people's replies, internal ids, or the machine a conversation ran on (its source name carries
+// the device, its native id is the session id).
 func visitorView(x webEntry) webEntry {
-	x.ActivityID = 0
-	if x.Type == "Chat" || strings.HasPrefix(x.Ref, "c") {
-		// A conversation's id on its platform is the session id, and its source name carries the machine's name.
-		x.ID, x.Source, x.ActorID = x.Ref, "chat", ""
+	conversation := x.conversation
+	v := webEntry{conversation: conversation, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
+		Ref: x.Ref, Gone: x.Gone, Dropped: x.Dropped, Public: x.Public, Alias: x.Alias, ID: x.ID, Type: x.Type, Source: x.Source, Actor: x.Actor, ActorID: x.ActorID,
+		URL: x.URL, Observed: x.Observed, Quote: visitorPost(x.Quote, conversation), ReplyTo: visitorPost(x.ReplyTo, conversation)}
+	v.Published = x.Published
+	v.Post = visitorPost(x.Post, conversation)
+	if v.Post != nil && v.ReplyTo == nil {
+		v.Post.InReplyTo = ""
+	}
+	if conversation {
+		v.ID, v.Source, v.ActorID = x.Ref, visitorConversationSource, ""
+		if v.Post != nil {
+			v.Post.ID = x.Ref
+		}
 		if x.Type == "Chat" {
-			x.Actor = "chat"
-		}
-		if x.Post != nil {
-			p := *x.Post
-			p.ID, p.AuthorID = x.Ref, ""
-			if x.Type == "Chat" {
-				p.Author = "chat"
-			}
-			x.Post = &p
-		}
-		replies := make([]webReply, len(x.Replies))
-		for i, v := range x.Replies {
-			v.AuthorID = ""
-			replies[i] = v
-		}
-		x.Replies = replies
-	}
-	if !strings.HasPrefix(x.Ref, "c") && !strings.HasPrefix(x.Ref, "d") {
-		// Other people's replies stay private; the owner's own replies that were published one by one stay.
-		replies := []webReply{}
-		for _, v := range x.Replies {
-			if v.Public {
-				v.ActivityID = 0
-				replies = append(replies, v)
+			v.Actor = visitorConversationSource
+			if v.Post != nil {
+				v.Post.Author = visitorConversationSource
 			}
 		}
-		x.Replies = replies
-		if x.ReplyTo == nil && x.Post != nil && x.Post.InReplyTo != "" {
-			p := *x.Post
-			p.InReplyTo = ""
-			x.Post = &p
-		}
 	}
-	return x
+	v.Replies = []webReply{}
+	for _, r := range x.Replies {
+		// a conversation is public as a whole; for a post only the replies that are public themselves
+		if !conversation && !r.Public {
+			continue
+		}
+		reply := webReply{Ref: r.Ref, Gone: r.Gone, Public: r.Public, Kind: r.Kind, IsSelf: r.IsSelf, Tools: r.Tools, Author: r.Author, AuthorID: r.AuthorID, Published: r.Published, Content: r.Content}
+		if conversation {
+			reply.AuthorID = ""
+		}
+		v.Replies = append(v.Replies, reply)
+	}
+	return v
+}
+
+// visitorConversationSource is what a visitor is told about where a conversation came from.
+const visitorConversationSource = "chat"
+
+func visitorPost(p *webPost, conversation bool) *webPost {
+	if p == nil {
+		return nil
+	}
+	v := &webPost{InReplyTo: p.InReplyTo, ID: p.ID, Author: p.Author, AuthorID: p.AuthorID, Title: p.Title, Content: p.Content, Published: p.Published, URL: p.URL, Images: p.Images, Videos: p.Videos}
+	if conversation {
+		v.AuthorID = ""
+	}
+	return v
 }
 
 type SiteConfig struct {
@@ -358,6 +372,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			x.Source = c.Source
 			id = c.ID
 			typ = "container"
+			x.conversation = true
 			x.ID = c.NativeID
 			x.Actor = c.Source
 			title := c.Title
@@ -409,7 +424,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
 		url := fmt.Sprintf("/c%d", c.ID)
-		x := webEntry{Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+		x := webEntry{conversation: true, Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
 		if err != nil {
@@ -529,7 +544,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return
 		}
 		if !owner(r) {
-			c["meta"], c["nativeId"], c["source"] = json.RawMessage("{}"), "", "chat"
+			c["meta"], c["nativeId"], c["source"] = json.RawMessage("{}"), "", visitorConversationSource
 		}
 		respond(w, map[string]any{"owner": owner(r), "container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
 	})
@@ -825,22 +840,13 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				return
 			}
 			pub, alias, e := st.WebPublication(ctx, typ, id)
-			takesAway := typ == "entry" && (req.Hidden != nil && *req.Hidden || req.Public != nil && !*req.Public && pub != "")
-			if e == nil && takesAway && !req.Confirm {
-				var d *store.DependentsError
-				if e = st.CheckDependents(ctx, id); errors.As(e, &d) {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(409)
-					_ = json.NewEncoder(w).Encode(dependentsBody(d))
-					return
-				}
-			}
+			also := []string{}
 			if e == nil && req.Hidden != nil {
 				if typ != "entry" || req.Public != nil || req.Alias != nil {
 					http.Error(w, "invalid hide operation", 400)
 					return
 				}
-				e = st.WebSetHidden(ctx, id, *req.Hidden)
+				e = st.WebSetHidden(ctx, id, *req.Hidden, req.Confirm)
 			}
 			if e == nil && req.Public != nil {
 				if *req.Public && pub == "" {
@@ -851,8 +857,11 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 						p, e = st.PublishContainer(ctx, id, alias)
 					}
 					pub = p.Ref
+					for _, other := range p.Also {
+						also = append(also, webRef("entry", other))
+					}
 				} else if !*req.Public && pub != "" {
-					e = st.Unpublish(ctx, pub)
+					e = st.Unpublish(ctx, pub, req.Confirm)
 					pub = ""
 				}
 			}
@@ -865,11 +874,19 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 					e = st.WebAlias(ctx, pub, *req.Alias)
 				}
 			}
+			var d *store.DependentsError
+			if errors.As(e, &d) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(409)
+				_ = json.NewEncoder(w).Encode(dependentsBody(d))
+				return
+			}
 			if e != nil {
 				http.Error(w, e.Error(), 400)
 				return
 			}
-			w.WriteHeader(204)
+			// also: the entries published along with this one, so the page can show them as public too
+			respond(w, map[string]any{"also": also})
 			return
 		}
 		http.NotFound(w, r)

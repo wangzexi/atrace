@@ -19,6 +19,8 @@ type Publication struct {
 	Ref         string  `json:"ref"`
 	Alias       *string `json:"alias,omitempty"`
 	PublishedAt int64   `json:"published_at"`
+	// Also lists the entries that were published along with it (what a comment, repost, quote, like or bookmark points at).
+	Also []int64 `json:"also,omitempty"`
 }
 
 var aliasPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -83,7 +85,7 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 	if err != nil {
 		return out, err
 	}
-	for depth := 0; depth < 20; depth++ {
+	for {
 		from, e := scanEntry(s.reader.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.id=?`, id))
 		if e != nil {
 			return out, e
@@ -103,6 +105,7 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 		if _, e = s.publish(ctx, target.ID, "", false); e != nil {
 			return out, e
 		}
+		out.Also = append(out.Also, target.ID)
 		id = target.ID
 	}
 	return out, nil
@@ -110,7 +113,19 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 func (s *Store) PublishContainer(ctx context.Context, id int64, alias string) (Publication, error) {
 	return s.publish(ctx, id, alias, true)
 }
-func (s *Store) Unpublish(ctx context.Context, ref string) error {
+
+// Unpublish takes a publication away. It refuses (*DependentsError) while public entries point at the entry,
+// unless confirmed: they would be left answering nothing.
+func (s *Store) Unpublish(ctx context.Context, ref string, confirm bool) error {
+	var entry sql.NullInt64
+	if e := s.reader.QueryRowContext(ctx, `SELECT entry_id FROM publication WHERE ref=?`, ref).Scan(&entry); e != nil {
+		return e
+	}
+	if entry.Valid {
+		if e := s.checkDependents(ctx, entry.Int64, confirm); e != nil {
+			return e
+		}
+	}
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
 		r, e := tx.ExecContext(ctx, `DELETE FROM publication WHERE ref=?`, ref)
 		if e != nil {
@@ -158,8 +173,11 @@ func (e *DependentsError) Error() string {
 	return fmt.Sprintf("%d public entries point at this one", e.Count)
 }
 
-// CheckDependents returns a *DependentsError when public entries point at the entry.
-func (s *Store) CheckDependents(ctx context.Context, id int64) error {
+// checkDependents returns a *DependentsError when public entries point at the entry and the caller has not confirmed.
+func (s *Store) checkDependents(ctx context.Context, id int64, confirm bool) error {
+	if confirm {
+		return nil
+	}
 	var n int
 	err := s.reader.QueryRowContext(ctx, `SELECT count(*) FROM entry t JOIN entry d ON d.source=t.source AND d.ref_native_id=t.native_id WHERE t.id=? AND d.state<>'deleted' AND d.id IN (SELECT entry_id FROM publication WHERE entry_id IS NOT NULL)`, id).Scan(&n)
 	if err != nil {

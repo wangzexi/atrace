@@ -100,7 +100,7 @@ func TestMilestoneArchive(t *testing.T) {
 		t.Fatal("restored blob missing")
 	}
 	restore.Close()
-	if e = s.DeleteEntry(ctx, mid); e != nil {
+	if e = s.DeleteEntry(ctx, mid, false); e != nil {
 		t.Fatal(e)
 	}
 	entries, e = s.ReadContainerEntries(ctx, "admin", cid, false)
@@ -191,7 +191,7 @@ func TestMergeScopeAndReposts(t *testing.T) {
 	if e != nil || len(found) != 1 {
 		t.Fatalf("transcript search %v %v", found, e)
 	}
-	if e = s.DeleteEntry(ctx, found[0].ID); e != nil {
+	if e = s.DeleteEntry(ctx, found[0].ID, false); e != nil {
 		t.Fatal(e)
 	}
 	if e = s.PutBatch(ctx, "admin", []PutRecord{recs[5]}); e != nil {

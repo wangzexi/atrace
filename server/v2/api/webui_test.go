@@ -368,13 +368,13 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Unpublish(ctx, quotedRef); err != nil {
+	if err = s.Unpublish(ctx, quotedRef, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.PublishContainer(ctx, 2, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.WebSetHidden(ctx, entryID("hidden"), true); err != nil {
+	if err = s.WebSetHidden(ctx, entryID("hidden"), true, false); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(d, "web")
@@ -473,7 +473,7 @@ func TestTakingAwayAPostWithPublicAnswersAsksFirst(t *testing.T) {
 	if ref, _, _ := s.WebPublication(ctx, "entry", root); ref == "" {
 		t.Fatal("unpublished without being confirmed")
 	}
-	if w = patch(`{"public":false,"confirm":true}`); w.Code != 204 {
+	if w = patch(`{"public":false,"confirm":true}`); w.Code != 200 {
 		t.Fatalf("confirmed: %d %s", w.Code, w.Body.String())
 	}
 	if ref, _, _ := s.WebPublication(ctx, "entry", root); ref != "" {
@@ -482,19 +482,27 @@ func TestTakingAwayAPostWithPublicAnswersAsksFirst(t *testing.T) {
 	// the leaf has nothing pointing at it
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("PATCH", fmt.Sprintf("/admin/entry/e%02d", liked), strings.NewReader(`{"public":false}`)))
-	if w.Code != 204 {
+	if w.Code != 200 {
 		t.Fatalf("leaf: %d %s", w.Code, w.Body.String())
+	}
+	if ref, _, _ := s.WebPublication(ctx, "entry", answer); ref != "" {
+		if err = s.Unpublish(ctx, ref, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// publishing the like over the web says what else was published with it, so the page can show it
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("PATCH", fmt.Sprintf("/admin/entry/e%02d", liked), strings.NewReader(`{"public":true}`)))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), fmt.Sprintf("e%02d", root)) || !strings.Contains(w.Body.String(), fmt.Sprintf("e%02d", answer)) {
+		t.Fatalf("also: %d %s", w.Code, w.Body.String())
+	}
+	if _, err = s.PublishEntry(ctx, liked, ""); err == nil {
+		// liked is public again: a second PublishEntry is a duplicate and must fail, nothing else
+		t.Fatal("published twice")
 	}
 	// the same rule on the core API
 	core := NewHandlerWithOptions(s, true)
-	if _, err = s.PublishEntry(ctx, liked, ""); err != nil {
-		t.Fatal(err)
-	}
-	rootRef, _, _ := s.WebPublication(ctx, "entry", root)
 	answerRef, _, _ := s.WebPublication(ctx, "entry", answer)
-	if rootRef != "" {
-		t.Fatal("root was published again")
-	}
 	do := func(method, path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		core.ServeHTTP(w, httptest.NewRequest(method, path, nil))
