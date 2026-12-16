@@ -160,7 +160,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal("a day of a conversation answered as an address", w.Code)
 	}
 	w = get("/api/entry?ref=c01&branches=false")
-	for _, want := range []string{`"custom":"value"`, `"cwd":"/Users/alex/project"`, `"chatSelf":"alex"`, `"chatPeer":"Helper"`} {
+	for _, want := range []string{`"custom":"value"`, `"cwd":"/Users/alex/project"`, `"chatSelf":"alex"`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("missing %s: %s", want, w.Body.String())
 		}

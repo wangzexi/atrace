@@ -17,7 +17,7 @@ const post = (extra: Partial<Post> = {}): Post => ({
 })
 const entry = (extra: Partial<Entry>): Entry => ({
   source: "example",
-  activityId: 1,
+  canManage: true,
   ref: 'r',
   gone: false,
   dropped: false,

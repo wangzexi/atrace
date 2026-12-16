@@ -42,7 +42,6 @@ type PutRecord struct {
 	Name              string          `json:"name"`
 	IsSelf            bool            `json:"is_self"`
 	PersonID          *int64          `json:"person_id"`
-	ParentNativeID    string          `json:"parent_native_id"`
 	Title             string          `json:"title"`
 	HeadNativeID      string          `json:"head_native_id"`
 	Meta              json.RawMessage `json:"meta"`
@@ -107,7 +106,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 		if err != nil || !utf8.Valid(raw) {
 			return fmt.Errorf("invalid UTF-8")
 		} // Marshal replaces invalid UTF-8, so check the original strings too.
-		for _, v := range []string{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.ParentNativeID, r.Title, r.HeadNativeID, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.Text, r.State} {
+		for _, v := range []string{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.Title, r.HeadNativeID, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.Text, r.State} {
 			if !utf8.ValidString(v) {
 				return fmt.Errorf("invalid UTF-8")
 			}
@@ -126,7 +125,6 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 		r.Kind = strings.ReplaceAll(r.Kind, "\x00", "")
 		r.Name = strings.ReplaceAll(r.Name, "\x00", "")
 		r.Title = strings.ReplaceAll(r.Title, "\x00", "")
-		r.ParentNativeID = strings.ReplaceAll(r.ParentNativeID, "\x00", "")
 		r.HeadNativeID = strings.ReplaceAll(r.HeadNativeID, "\x00", "")
 		r.ContainerNativeID = strings.ReplaceAll(r.ContainerNativeID, "\x00", "")
 		r.ActorNativeID = strings.ReplaceAll(r.ActorNativeID, "\x00", "")
@@ -161,7 +159,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 				if err != nil {
 					return err
 				}
-				_, err = tx.ExecContext(ctx, `INSERT INTO container(source,native_id,kind,parent_native_id,title,head_native_id,meta,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(source,native_id) DO UPDATE SET kind=excluded.kind,parent_native_id=excluded.parent_native_id,title=excluded.title,head_native_id=excluded.head_native_id,meta=excluded.meta,updated_at=max(container.updated_at,excluded.updated_at)`, r.Source, r.NativeID, r.Kind, nullable(r.ParentNativeID), r.Title, nullable(r.HeadNativeID), meta, r.CreatedAt, r.UpdatedAt)
+				_, err = tx.ExecContext(ctx, `INSERT INTO container(source,native_id,kind,title,head_native_id,meta,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(source,native_id) DO UPDATE SET kind=excluded.kind,title=excluded.title,head_native_id=excluded.head_native_id,meta=excluded.meta,updated_at=max(container.updated_at,excluded.updated_at)`, r.Source, r.NativeID, r.Kind, r.Title, nullable(r.HeadNativeID), meta, r.CreatedAt, r.UpdatedAt)
 				if err != nil {
 					return err
 				}

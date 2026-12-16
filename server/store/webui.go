@@ -270,19 +270,15 @@ func (s *Store) WebComments(ctx context.Context, parent *Entry) ([]Entry, error)
 	return replies, rows.Err()
 }
 
-// WebChatNames looks across the conversation because one day can contain only one side.
-func (s *Store) WebChatNames(ctx context.Context, id int64) (string, string, error) {
-	var self, peer string
+// WebChatSelf is the owner's name in a conversation. It looks across the whole conversation because one day
+// can hold only the other side.
+func (s *Store) WebChatSelf(ctx context.Context, id int64) (string, error) {
+	var self string
 	err := s.reader.QueryRowContext(ctx, `
- WITH participants AS (
-  SELECT a.is_self, COALESCE(NULLIF(p.name,''),NULLIF(a.name,''),a.native_id) AS name
-  FROM account a LEFT JOIN person p ON p.id=a.person_id
-  WHERE a.id IN (SELECT DISTINCT actor_id FROM entry WHERE container_id=? AND kind='message' AND state<>'deleted')
- )
- SELECT COALESCE(MAX(CASE WHEN is_self=1 THEN name END),'我'),
-   COALESCE(CASE WHEN count(DISTINCT CASE WHEN is_self=0 THEN name END)=1 THEN MAX(CASE WHEN is_self=0 THEN name END) END,'')
- FROM participants`, id).Scan(&self, &peer)
-	return self, peer, err
+SELECT COALESCE(MAX(COALESCE(NULLIF(p.name,''),NULLIF(a.name,''),a.native_id)),'我')
+FROM account a LEFT JOIN person p ON p.id=a.person_id
+WHERE a.is_self=1 AND a.id IN (SELECT DISTINCT actor_id FROM entry WHERE container_id=? AND kind='message' AND state<>'deleted')`, id).Scan(&self)
+	return self, err
 }
 
 // WebSource is one data source as the archive knows it: what it has written.

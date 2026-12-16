@@ -118,7 +118,7 @@ func TestWebDaySummaryBoundary(t *testing.T) {
 	}
 }
 
-func TestWebChatNamesUsesWhatTheSourceReported(t *testing.T) {
+func TestWebChatSelfUsesWhatTheSourceReported(t *testing.T) {
 	d := t.TempDir()
 	s, err := Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
 	if err != nil {
@@ -139,12 +139,12 @@ func TestWebChatNamesUsesWhatTheSourceReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The reported name stands, even a plain "Me": nothing is guessed from other accounts.
-	if self, peer, err := s.WebChatNames(ctx, 1); err != nil || self != "Me" || peer != "Helper" {
-		t.Fatalf("%q %q %v", self, peer, err)
+	if self, err := s.WebChatSelf(ctx, 1); err != nil || self != "Me" {
+		t.Fatalf("%q %v", self, err)
 	}
 	// With no self side in the conversation only the plain default is left.
-	if self, peer, err := s.WebChatNames(ctx, 2); err != nil || self != "我" || peer != "Helper" {
-		t.Fatalf("%q %q %v", self, peer, err)
+	if self, err := s.WebChatSelf(ctx, 2); err != nil || self != "我" {
+		t.Fatalf("%q %v", self, err)
 	}
 }
 

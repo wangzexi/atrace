@@ -83,7 +83,7 @@ export default function Share({
         <span>{location.origin}/</span>
         <input
           aria-label="自定义链接"
-          readOnly={entry.activityId <= 0}
+          readOnly={!entry.canManage}
           value={alias}
           maxLength={40}
           placeholder={entry.ref}

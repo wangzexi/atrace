@@ -7,7 +7,7 @@ package api
 // directory and environment are in its meta, and its native id is the session id).
 func visitorView(x webEntry) webEntry {
 	conversation := x.conversation
-	v := webEntry{conversation: conversation, Day: x.Day, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
+	v := webEntry{conversation: conversation, Day: x.Day, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ChatSelf: x.ChatSelf, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
 		Gone: x.Gone, Dropped: x.Dropped, Public: x.Public, Alias: x.Alias, PublicRef: x.PublicRef, ID: x.ID, Type: x.Type, Source: x.Source, Actor: x.Actor, ActorID: x.ActorID,
 		URL: x.URL, Observed: x.Observed, Quote: visitorPost(x.Quote, conversation), ReplyTo: visitorPost(x.ReplyTo, conversation)}
 	v.Published = x.Published

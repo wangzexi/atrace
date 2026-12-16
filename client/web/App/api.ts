@@ -17,7 +17,7 @@ export interface Reply {
   // Named by its ref for the owner's edits. The owner's own reply also has its entry, and whether it is public.
   ref?: string
   publicRef?: string
-  activityId?: number
+  canManage?: boolean
   public?: boolean
   // Who a reply inside a thread answers; absent for a comment on the post itself.
   replyTo?: string
@@ -48,13 +48,12 @@ export interface Entry {
   // The card of one day of a conversation (YYYYMMDD): its page opens at that day.
   day?: string
   chatSelf?: string
-  chatPeer?: string
   // A conversation page's extras: its messages are the replies; the data source's own words about it (meta).
   hasMultipleBranches?: boolean
   createdAt?: string
   updatedAt?: string
   meta?: { platform?: string; device?: string; cwd?: string; environment?: unknown }
-  activityId: number
+  canManage?: boolean
   ref: string
   gone: boolean
   dropped: boolean

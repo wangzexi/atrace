@@ -46,7 +46,7 @@ export function PostPage(props: Props) {
               reply={reply}
               body={body}
               onDelete={(gone) => onDeleteComment(entry, gone)}
-              onPublic={entry.activityId > 0 ? (reply) => onPublicComment(entry, reply) : undefined}
+              onPublic={entry.canManage ? (reply) => onPublicComment(entry, reply) : undefined}
               onPerson={onPerson}
               onImage={onImage}
             />
@@ -69,7 +69,7 @@ function Article({
   detail,
   onOpen,
 }: Props & { detail?: boolean }) {
-  const canManage = entry.activityId > 0
+  const canManage = entry.canManage
   const visibilityAction = entry.public ? '已公开' : '未公开'
   const quote = entry.quote
   const post = entry.post

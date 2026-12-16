@@ -171,7 +171,7 @@ export default function Timeline({
       }
       if (signal.aborted) return
       setDetail(initial)
-      if (initial.type !== 'Chat') setOwner(initial.activityId > 0)
+      if (initial.type !== 'Chat') setOwner(!!initial.canManage)
       // The post shown is read again when the server says something changed, and replaced if it is different.
       unsubscribe = subscribe(
         'entries',

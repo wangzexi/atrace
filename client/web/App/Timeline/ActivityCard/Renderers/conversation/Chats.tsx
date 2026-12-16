@@ -49,7 +49,7 @@ export default function Chats({
 }) {
   const section = useRef<HTMLElement>(null)
   const located = useRef(false)
-  const owner = entry.activityId > 0
+  const owner = entry.canManage
   const branches = new URLSearchParams(search).get('branches') === 'true'
   const [menu, setMenu] = useState(false)
   const menuRef = useDismiss(menu, setMenu)

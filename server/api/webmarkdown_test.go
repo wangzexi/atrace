@@ -102,12 +102,10 @@ func TestConversationMarkdown(t *testing.T) {
 			t.Errorf("unexpected %q in %s", unwanted, got)
 		}
 	}
-	c.ChatKind = "group"
 	c.Post.Title = ""
 	c.Meta = json.RawMessage(`{"platform":"Example","device":"laptop"}`)
-	c.Replies[3].Author = "peer"
 	got = webConversationMarkdown(c)
-	for _, want := range []string{"位置: laptop\n", "# Example", "**alex**：", "**peer**：answer"} {
+	for _, want := range []string{"位置: laptop\n", "# Example"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}

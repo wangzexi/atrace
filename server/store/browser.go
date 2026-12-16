@@ -63,9 +63,9 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 			return " AND " + alias + ".id IN (SELECT entry_id FROM publication WHERE entry_id IS NOT NULL)"
 		}
 		feedText = ` ,
-    e.text || char(10) || coalesce(json_extract(e.attrs,'$.title'),'') || char(10) ||
+    e.text || char(10) || coalesce(nullif(json_extract(e.attrs,'$.title'),''),json_extract(e.attrs,'$.name'),'') || char(10) ||
     coalesce((SELECT coalesce(nullif(p.name,''),a.name) FROM account a LEFT JOIN person p ON p.id=a.person_id WHERE a.id=e.actor_id),'') || char(10) ||
-    coalesce((SELECT t.text || char(10) || coalesce(json_extract(t.attrs,'$.title'),'') || char(10) || ta.name FROM entry t JOIN account ta ON ta.id=t.actor_id WHERE t.source=e.source AND t.native_id=e.ref_native_id AND t.state<>'deleted' AND t.id NOT IN (SELECT entry_id FROM web_hidden)` + onlyPublic("t") + `),'') || char(10) ||
+    coalesce((SELECT t.text || char(10) || coalesce(nullif(json_extract(t.attrs,'$.title'),''),json_extract(t.attrs,'$.name'),'') || char(10) || ta.name FROM entry t JOIN account ta ON ta.id=t.actor_id WHERE t.source=e.source AND t.native_id=e.ref_native_id AND t.state<>'deleted' AND t.id NOT IN (SELECT entry_id FROM web_hidden)` + onlyPublic("t") + `),'') || char(10) ||
     coalesce((SELECT group_concat(r.text,char(10)) FROM entry r WHERE r.source=e.source AND r.ref_native_id=e.native_id AND r.kind='comment' AND r.state<>'deleted' AND r.id NOT IN (SELECT entry_id FROM web_hidden)` + onlyPublic("r") + `),'') searchable`
 		chatText = `,c.title || char(10) || c.source || char(10) || group_concat(e.text,char(10)) searchable`
 	}

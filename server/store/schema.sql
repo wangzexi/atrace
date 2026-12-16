@@ -16,16 +16,15 @@ CREATE TABLE IF NOT EXISTS account (
 
 CREATE INDEX IF NOT EXISTS account_person ON account (person_id);
 
--- 2. 容器（动态广场 / 私聊 / 群聊 / 话题 / AI 会话 / 邮件线程）
+-- 2. 容器（feed：一个平台上的内容广场；ai：一段和 AI 的对话）
 CREATE TABLE IF NOT EXISTS container (
   id INTEGER PRIMARY KEY,
   source TEXT NOT NULL,
-  native_id TEXT NOT NULL,                  -- 如 'public'、'123@chatroom'、'<pi_session_uuid>'
-  kind TEXT NOT NULL CHECK (kind IN ('feed', 'direct', 'group', 'topic', 'ai', 'notice')),
-  parent_native_id TEXT,                    -- 可选：同源父容器 native_id（如飞书话题挂在群下）
+  native_id TEXT NOT NULL,                  -- 如 'public'、'<pi_session_uuid>'
+  kind TEXT NOT NULL CHECK (kind IN ('feed', 'ai')),
   title TEXT NOT NULL DEFAULT '',
   head_native_id TEXT,                      -- 可选：分支型 AI 会话的当前活跃末尾 entry native_id
-  meta TEXT CHECK (meta IS NULL OR json_valid(meta)), -- 轻量元信息（如 cwd/model/邮件 cc）
+  meta TEXT CHECK (meta IS NULL OR json_valid(meta)), -- 轻量元信息（如 cwd、model）
   created_at BIGINT NOT NULL,               -- 创建时间（UTC 毫秒，AI 会话按此排进时间线）
   updated_at BIGINT NOT NULL,               -- 最近活跃时间（UTC 毫秒）
   UNIQUE (source, native_id)
@@ -34,19 +33,19 @@ CREATE TABLE IF NOT EXISTS container (
 CREATE INDEX IF NOT EXISTS container_kind_created ON container (kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS container_kind_updated ON container (kind, updated_at DESC);
 
--- 3. 统一条目（帖子 / 评论 / 消息 / 事件 / 转发 / 点赞 / 收藏 / 表情回应）
+-- 3. 统一条目（帖子 / 评论 / 消息 / 事件 / 转发 / 点赞 / 收藏）
 CREATE TABLE IF NOT EXISTS entry (
   id INTEGER PRIMARY KEY AUTOINCREMENT,     -- 永不复用 ID，同时作为 entry_fts 的稳定 rowid
   source TEXT NOT NULL,
   native_id TEXT NOT NULL,                  -- 同 source 内全局唯一
   container_id INTEGER NOT NULL REFERENCES container (id) ON DELETE RESTRICT,
-  kind TEXT NOT NULL CHECK (kind IN ('post', 'comment', 'message', 'event', 'repost', 'like', 'bookmark', 'reaction')),
+  kind TEXT NOT NULL CHECK (kind IN ('post', 'comment', 'message', 'event', 'repost', 'like', 'bookmark')),
   actor_id INTEGER NOT NULL REFERENCES account (id),
   ref_native_id TEXT,                       -- 可选：指向同源的另一条 entry（评论目标 / 引用回复 / 转发 / 点赞 / 收藏 / AI 分支上一句）
   ts BIGINT NOT NULL,                       -- 发生时间（UTC 毫秒）
   seq INTEGER NOT NULL DEFAULT 0,           -- 同毫秒排序序号
   text TEXT NOT NULL DEFAULT '',            -- 正文（语音转写、转发评语、表情 emoji 均直接写在此列）
-  attrs TEXT CHECK (attrs IS NULL OR json_valid(attrs)), -- 轻量扩展（如工具调用骨架、链接卡片）
+  attrs TEXT CHECK (attrs IS NULL OR json_valid(attrs)), -- 轻量扩展（如标题、链接、工具名）
   state TEXT NOT NULL DEFAULT 'live' CHECK (state IN ('live', 'undone', 'gone', 'deleted')),
   observed_at BIGINT NOT NULL,              -- 数据源上报的观察时间（UTC 毫秒）
   UNIQUE (source, native_id)

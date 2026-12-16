@@ -29,26 +29,25 @@ type webPost struct {
 	Videos    []string `json:"videos"`
 }
 type webReply struct {
-	Ref        string   `json:"ref,omitempty"`
-	PublicRef  string   `json:"publicRef,omitempty"`
-	Gone       bool     `json:"gone,omitempty"`
-	Public     bool     `json:"public,omitempty"`
-	ActivityID int64    `json:"activityId,omitempty"`
-	ReplyTo    string   `json:"replyTo,omitempty"`
-	Kind       string   `json:"kind,omitempty"`
-	IsSelf     bool     `json:"isSelf,omitempty"`
-	Tools      []string `json:"tools,omitempty"`
-	Author     string   `json:"author"`
-	AuthorID   string   `json:"authorId,omitempty"`
-	Published  string   `json:"published"`
-	Content    string   `json:"content"`
+	Ref       string   `json:"ref,omitempty"`
+	PublicRef string   `json:"publicRef,omitempty"`
+	Gone      bool     `json:"gone,omitempty"`
+	Public    bool     `json:"public,omitempty"`
+	CanManage bool     `json:"canManage,omitempty"`
+	ReplyTo   string   `json:"replyTo,omitempty"`
+	Kind      string   `json:"kind,omitempty"`
+	IsSelf    bool     `json:"isSelf,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
+	Author    string   `json:"author"`
+	AuthorID  string   `json:"authorId,omitempty"`
+	Published string   `json:"published"`
+	Content   string   `json:"content"`
 }
 type webEntry struct {
 	ChatSelf     string `json:"chatSelf,omitempty"`
-	ChatPeer     string `json:"chatPeer,omitempty"`
 	MessageCount int    `json:"messageCount,omitempty"`
 	ChatKind     string `json:"chatKind,omitempty"`
-	ActivityID   int64  `json:"activityId"`
+	CanManage    bool   `json:"canManage,omitempty"`
 	Ref          string `json:"ref"`
 	Gone         bool   `json:"gone"`
 	Dropped      bool   `json:"dropped"`
@@ -83,9 +82,12 @@ type webEntry struct {
 func webFeedPost(e *store.Entry, name, account string) *webPost {
 	p := &webPost{ID: e.Source + ":" + e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: webTime(e.TS)}
 	if e.Attrs != nil {
-		var a struct{ Title, URL string }
+		var a struct{ Title, URL, Name string }
 		_ = json.Unmarshal([]byte(*e.Attrs), &a)
 		p.Title = a.Title
+		if p.Title == "" {
+			p.Title = a.Name // Older imports stored the title as name.
+		}
 		if strings.HasPrefix(a.URL, "https://") || strings.HasPrefix(a.URL, "http://") {
 			p.URL = a.URL
 		}
@@ -241,7 +243,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			}
 			person = pid
 			x.Source = e.Source
-			x.ActivityID = id
+			x.CanManage = true
 			x.ID = e.Source + ":" + e.NativeID
 			x.Actor = name
 			x.ActorID = account
@@ -313,7 +315,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 						if err != nil {
 							return x, 0, err
 						}
-						v.ActivityID = reply.ID
+						v.CanManage = true
 						v.Public = pub != ""
 						v.PublicRef = pub
 					}
@@ -340,7 +342,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			x.Post = &webPost{ID: c.NativeID, Author: source, Title: title, Published: x.Published}
 			// The whole conversation, as the page needs it: the messages are the replies. Branches the
 			// owner did not pick are left out unless branches=true.
-			x.ActivityID, x.MessageCount, x.CreatedAt, x.UpdatedAt, x.Meta = c.ID, item.MessageCount, webTime(c.CreatedAt), webTime(c.UpdatedAt), json.RawMessage(item.Meta)
+			x.CanManage, x.MessageCount, x.CreatedAt, x.UpdatedAt, x.Meta = true, item.MessageCount, webTime(c.CreatedAt), webTime(c.UpdatedAt), json.RawMessage(item.Meta)
 			active, err := st.ReadContainerEntries(ctx, "admin", c.ID, false)
 			if err != nil {
 				return x, 0, err
@@ -354,7 +356,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				turns = all
 			}
 			x.HasMultipleBranches = len(all) > len(active)
-			x.ChatSelf, x.ChatPeer, err = st.WebChatNames(ctx, c.ID)
+			x.ChatSelf, err = st.WebChatSelf(ctx, c.ID)
 			if err != nil {
 				return x, 0, err
 			}
@@ -394,12 +396,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		source := c.Source
 		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: source, ChatKind: c.Kind, MessageCount: count, Actor: source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
-		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
+		x.ChatSelf, err = st.WebChatSelf(r.Context(), c.ID)
 		if err != nil {
 			return x, err
-		}
-		if c.Kind == "group" || c.Kind == "topic" {
-			x.ChatPeer = c.Title
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""

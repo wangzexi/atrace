@@ -287,13 +287,8 @@ func webUser(text string) string {
 	return "<user>\n" + text + "\n</user>"
 }
 
-// webBlockStart is a first line that would not stay a line of its own after a speaker's name.
-var webBlockStart = regexp.MustCompile("^(?:#{1,6} |[-*+] |\\d+[.)] |>|```|\\||---)")
-
-// webConversationMarkdown writes a conversation as a transcript, as light as it can be: facts in
-// the front matter, then who said what, "**Name**：" before the words and no more. The time is
-// said once for a stretch of talk, after a pause of ten minutes or on a new day, as in a chat app.
-// Runs of tool calls fold into one line and the runtime's own envelopes are left out.
+// webConversationMarkdown tags the owner's messages and leaves the AI's text as Markdown.
+// It shows the time after a pause of ten minutes or on a new day.
 func webConversationMarkdown(c webEntry) string {
 	var meta struct {
 		Platform string `json:"platform"`
@@ -302,22 +297,13 @@ func webConversationMarkdown(c webEntry) string {
 	}
 	_ = json.Unmarshal(c.Meta, &meta)
 	platform, device, cwd := meta.Platform, meta.Device, meta.Cwd
-	kind := c.ChatKind
 	title := ""
 	if c.Post != nil {
 		title = c.Post.Title
 	}
-	self := c.ChatSelf
-	if self == "" {
-		self = "我"
-	}
-	peer := platform
-	if kind != "ai" && c.ChatPeer != "" {
-		peer = c.ChatPeer
-	}
 	type line struct {
-		at         time.Time
-		name, body string
+		at   time.Time
+		body string
 	}
 	var lines []line
 	tools, names := 0, []string{}
@@ -351,22 +337,12 @@ func webConversationMarkdown(c webEntry) string {
 			continue
 		}
 		flush()
-		// With an AI there are two sides: the owner's words are tagged and the AI's stand plain, so
-		// no one is named, and the front matter says who the AI is. Other talk names everyone.
-		name := peer
-		if kind == "ai" {
-			name = ""
-		}
+		// A conversation is with an AI: the owner's words are tagged and the AI's stand plain, so no one is
+		// named, and the front matter says who the AI is.
 		if t.IsSelf {
-			name = self
-			if kind == "ai" {
-				name = ""
-				text = webUser(text)
-			}
-		} else if kind != "ai" && t.Author != "" {
-			name = t.Author
+			text = webUser(text)
 		}
-		lines = append(lines, line{at: at, name: name, body: text})
+		lines = append(lines, line{at: at, body: text})
 	}
 	flush()
 	var out strings.Builder
@@ -395,16 +371,7 @@ func webConversationMarkdown(c webEntry) string {
 			fmt.Fprintf(&out, "*%s*\n\n", l.at.In(zone).Format("2006-01-02 15:04"))
 		}
 		before = l.at
-		if l.name == "" {
-			out.WriteString(l.body + "\n\n")
-			continue
-		}
-		first, _, _ := strings.Cut(l.body, "\n")
-		if webBlockStart.MatchString(first) {
-			fmt.Fprintf(&out, "**%s**：\n\n%s\n\n", l.name, l.body)
-		} else {
-			fmt.Fprintf(&out, "**%s**：%s\n\n", l.name, l.body)
-		}
+		out.WriteString(l.body + "\n\n")
 	}
 	return out.String()
 }
