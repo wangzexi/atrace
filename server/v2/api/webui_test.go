@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -227,5 +228,57 @@ func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
 		if w = get(path); w.Code != 404 && w.Code != 401 {
 			t.Fatalf("%s: %d", path, w.Code)
 		}
+	}
+}
+
+func TestVisitorSeesOnlyPublishedReplies(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{
+		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "account", Source: "x", NativeID: "other", Name: "Other"},
+		{Type: "entry", Source: "x", NativeID: "p", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "the post", TS: 1, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "c1", ContainerNativeID: "public", ActorNativeID: "other", Kind: "comment", RefNativeID: "p", Text: "stranger words", TS: 2, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "c2", ContainerNativeID: "public", ActorNativeID: "me", Kind: "comment", RefNativeID: "p", Text: "my public answer", TS: 3, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "c3", ContainerNativeID: "public", ActorNativeID: "me", Kind: "comment", RefNativeID: "p", Text: "my private answer", TS: 4, ObservedAt: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(native string) int64 {
+		var n int64
+		items, e := s.WebTimeline(ctx, 50, 0, store.WebFilter{Types: "Create,Reply"})
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, it := range items {
+			if it.Entry != nil && it.Entry.NativeID == native {
+				n = it.Entry.ID
+			}
+		}
+		return n
+	}
+	for _, native := range []string{"p", "c2"} {
+		if _, err = s.PublishEntry(ctx, id(native), ""); err != nil {
+			t.Fatal(native, err)
+		}
+	}
+	dir := filepath.Join(d, "web")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
+	w := httptest.NewRecorder()
+	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/entry?ref=e"+fmt.Sprintf("%02d", id("p")), nil))
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "my public answer") || strings.Contains(body, "stranger words") || strings.Contains(body, "my private answer") {
+		t.Fatal(w.Code, body)
 	}
 }

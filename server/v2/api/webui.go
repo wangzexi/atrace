@@ -114,7 +114,16 @@ func visitorView(x webEntry) webEntry {
 		}
 	}
 	if !strings.HasPrefix(x.Ref, "c") && !strings.HasPrefix(x.Ref, "d") {
-		x.Quote, x.ReplyTo, x.Replies = nil, nil, nil
+		// Other people's replies stay private; the owner's own replies that were published one by one stay.
+		x.Quote, x.ReplyTo = nil, nil
+		replies := []webReply{}
+		for _, v := range x.Replies {
+			if v.Public {
+				v.ActivityID = 0
+				replies = append(replies, v)
+			}
+		}
+		x.Replies = replies
 		if x.Post != nil {
 			p := *x.Post
 			p.InReplyTo = ""
