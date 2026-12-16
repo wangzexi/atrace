@@ -375,26 +375,8 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				title = source
 			}
 			x.Post = &webPost{ID: c.NativeID, Author: source, Title: title, Published: x.Published}
-			turns, err := st.ReadContainerEntries(ctx, "admin", c.ID, false)
-			if err != nil {
-				return x, 0, err
-			}
-			for i, t := range turns {
-				name, account, _, _, e := st.WebActor(ctx, t.ActorID)
-				if e != nil {
-					return x, 0, e
-				}
-				if i == 0 {
-					x.Post.Content = t.Text
-					x.Actor = name
-					x.ActorID = account
-					x.Post.Author = name
-					x.Post.AuthorID = account
-					x.Observed = webTime(t.ObservedAt)
-				} else {
-					x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text})
-				}
-			}
+			// The entry of a conversation only says what it is (its source and kind, so a renderer can be chosen);
+			// the transcript is read from /api/conversations/<id> by the page.
 		}
 		ref, alias, err := st.WebPublication(ctx, typ, id)
 		if err != nil {

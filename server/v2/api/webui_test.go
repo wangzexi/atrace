@@ -46,8 +46,12 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if w := get(mux, "/c01"); w.Code != 200 || w.Body.String() != "original" {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	// the entry of a conversation only says what it is; the transcript is read from the conversation
 	w := get(mux, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), `"type":"Chat"`) || strings.Contains(w.Body.String(), "answer") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w = get(mux, "/api/conversations/1"); w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
@@ -64,8 +68,11 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "revised answer", TS: 2, ObservedAt: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	w = get(visitor, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "revised answer") || strings.Contains(w.Body.String(), "inactive") || strings.Contains(w.Body.String(), `"id":"s"`) {
+	w = get(visitor, "/api/conversations/1")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "revised answer") || strings.Contains(w.Body.String(), "inactive") || strings.Contains(w.Body.String(), `"nativeId":"s"`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w = get(visitor, "/api/entry?ref=c01"); w.Code != 200 || strings.Contains(w.Body.String(), `"id":"s"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if md := get(visitor, "/c01.md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
@@ -73,10 +80,6 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	}
 	if md := get(visitor, "/index.md?types=Chat"); md.Code != 200 || !strings.Contains(md.Body.String(), "Chat") {
 		t.Fatal(md.Code, md.Body.String())
-	}
-	var v webEntry
-	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "ai" || len(v.Replies) != 1 {
-		t.Fatal(err, w.Body.String())
 	}
 }
 
