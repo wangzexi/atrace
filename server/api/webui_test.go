@@ -388,7 +388,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	visitor := http.NewServeMux()
 	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
 	var paths []string
-	for _, types := range []string{"", "Create", "Create,Reply,Announce,Like,Add,Chat", "Session", "Announce", "Like"} {
+	for _, types := range []string{"", "Create", "Create,Reply,Announce,Like,Add,Session", "Session", "Announce", "Like"} {
 		paths = append(paths, "/api/entries?types="+types, "/index.md?types="+types)
 		for _, q := range append([]string{"open", "post", "chat"}, secrets...) {
 			paths = append(paths, "/api/entries?types="+types+"&q="+q, "/api/entries?types="+types+"&q="+q+"&regex=1", "/index.md?types="+types+"&q="+q)

@@ -181,5 +181,4 @@ func TestBrowserEndpoints(t *testing.T) {
 	get("/v1/stats")
 	get("/v1/publications")
 	get("/v1/sessions")
-	get("/v1/conversations")
 }

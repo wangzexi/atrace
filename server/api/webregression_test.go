@@ -159,16 +159,15 @@ func TestWebPlainSearchMatchesFeedTitleAndAuthor(t *testing.T) {
 		{Type: "account", Source: "feed", NativeID: "foreign-author", Name: "distinctive-author-token"},
 		{Type: "entry", Source: "feed", NativeID: "foreign-post", ContainerNativeID: "home", ActorNativeID: "foreign-author", Kind: "post", Text: "foreign text", TS: 3},
 		{Type: "entry", Source: "feed", NativeID: "title-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "post", Text: "title body", Attrs: json.RawMessage(`{"title":"distinctive-title-token"}`), TS: 2},
-		{Type: "entry", Source: "feed", NativeID: "older-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "post", Text: "title body", Attrs: json.RawMessage(`{"name":"older-title-token"}`), TS: 2},
 		{Type: "entry", Source: "feed", NativeID: "author-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "like", RefNativeID: "foreign-post", TS: 1},
 	}
 	_, h := webRegressionSetup(t, records)
-	for _, token := range []string{"distinctive-title-token", "older-title-token", "distinctive-author-token"} {
+	for _, token := range []string{"distinctive-title-token", "distinctive-author-token"} {
 		entries := webRegressionEntries(t, h, "/api/entries?q="+url.QueryEscape(token))
 		if len(entries) != 1 {
 			t.Errorf("search %q returned %d entries: %#v", token, len(entries), entries)
-		} else if token == "older-title-token" && (entries[0].Post == nil || entries[0].Post.Title != token) {
-			t.Errorf("older entry lost its title: %#v", entries[0].Post)
+		} else if token == "distinctive-title-token" && (entries[0].Post == nil || entries[0].Post.Title != token) {
+			t.Errorf("entry lost its title: %#v", entries[0].Post)
 		}
 	}
 }

@@ -49,7 +49,7 @@ func TestSourceGoldenPutIsIdempotent(t *testing.T) {
 	if err != nil || before.Entries != after.Entries || before.Sources["codex-mini-eu"] != after.Sources["codex-mini-eu"] {
 		t.Fatalf("second put changed counts: before=%+v after=%+v", before, after)
 	}
-	cs, err := s.ListContainers(context.Background(), "admin", "ai", 10)
+	cs, err := s.ListContainers(context.Background(), "admin", "session", 10)
 	if err != nil || len(cs) != 1 {
 		t.Fatalf("containers: %v %v", cs, err)
 	}
@@ -71,7 +71,7 @@ func TestSourceGoldenPutIsIdempotent(t *testing.T) {
 		t.Fatal("envelope entered as an entry")
 	}
 	post("pi")
-	cs, err = s.ListContainers(context.Background(), "admin", "ai", 10)
+	cs, err = s.ListContainers(context.Background(), "admin", "session", 10)
 	if err != nil || len(cs) != 2 {
 		t.Fatalf("both source containers: %v %v", cs, err)
 	}

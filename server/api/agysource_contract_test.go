@@ -48,7 +48,7 @@ func TestAgySourceGoldenPut(t *testing.T) {
 	if after, err := s.BrowserStats(context.Background(), "admin"); err != nil || after.Entries != before.Entries {
 		t.Fatalf("second put changed counts: %+v -> %+v (%v)", before, after, err)
 	}
-	cs, err := s.ListContainers(context.Background(), "admin", "ai", 10)
+	cs, err := s.ListContainers(context.Background(), "admin", "session", 10)
 	if err != nil || len(cs) != 2 {
 		t.Fatalf("containers: %v %v", cs, err)
 	}

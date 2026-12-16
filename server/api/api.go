@@ -244,7 +244,7 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 				}
 				respond(v)
 				return
-			case "/v1/sessions", "/v1/conversations":
+			case "/v1/sessions":
 				v, e := st.BrowserContainers(ctx, scope)
 				if e != nil {
 					fail(e)

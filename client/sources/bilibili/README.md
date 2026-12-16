@@ -14,7 +14,7 @@ Refresh reads only the requested videos or own dynamics. Plain reposts can also 
 
 Without targets, the source reads the signed-in account's coins, likes, favorite folders, and own dynamics. Coins and favorites become bookmarks; folders do not become containers. It reads the first page of coins and likes and up to ten pages per folder and dynamics. After successful writes it saves list checkpoints in `state.json` beside the script. Keep the file with its destination archive. `ATRACE_FULL=1` bypasses checkpoints and page limits for folders and dynamics. Keep targets small during development.
 
-Video and dynamic IDs retain their migrated prefixes; plain forwards retain their migrated announce IDs. Likes and bookmarks use stable IDs derived from the actor, target, and, for bookmarks, folder. Migrated reactions keyed by historical database row numbers can overlap with the first scan.
+Video and dynamic IDs retain their migrated prefixes; plain forwards retain their migrated announce IDs. Likes and bookmarks use stable IDs based on the action, actor and target.
 
 Exit 0 means success, 10 means sign-in is required, and 11 means blocked. Stop scheduling on 11. Other failures exit 1.
 

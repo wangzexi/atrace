@@ -6,7 +6,7 @@ Preview a small sample with `ATRACE_TARGET=101 bun index.mjs --dry-run`. Targets
 
 For writes, set `ATRACE_SERVER` and optionally `ATRACE_TOKEN`. Without targets, the source reads own works, likes, favorites and recommendations. It stores videos, authors, a feed, likes and bookmarks; recommendations are distinct bookmarks. It saves list checkpoints in `state.json` after successful writes. Normal runs read at most ten pages per list; `ATRACE_FULL=1` bypasses checkpoints and limits. Keep development samples small. Comments are not read, matching the previous source.
 
-The previous source fell back to scrolling the profile when signed list requests failed. This source reports the failure instead; that fallback has not been ported. Historical migrated reactions use database row IDs, so stable new reaction IDs can overlap with migrated reactions. Cover URLs are normalized and downloaded as blobs. Exit 0 means success, 10 means sign-in required, and 11 means blocked; do not retry after 11.
+The previous source fell back to scrolling the profile when signed list requests failed. This source reports the failure instead; that fallback has not been ported. Likes and bookmarks use stable IDs based on the action, actor and target. Cover URLs are normalized and downloaded as blobs. Exit 0 means success, 10 means sign-in required, and 11 means blocked; do not retry after 11.
 
 Run `bun test` offline. Regenerate the synthetic contract with `UPDATE_GOLDEN=1 bun test`. Live verification of profile discovery, list requests, media and platform blocking is still needed.
 

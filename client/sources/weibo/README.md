@@ -20,7 +20,7 @@ Refresh accepts post IDs and plain repost IDs (`announce/weibo:post:123`). It re
 
 Without a target, the source scans the signed-in timeline, likes and favorites newest first. After successful writes it saves the newest non-pinned post and each reaction list's newest post ID in `state.json` beside the script. Keep the file with its destination archive. Normal scans stop at those IDs or the page limits (30 timeline pages, three per reaction list). `ATRACE_FULL=1` bypasses checkpoints and limits. Leave it unset in development.
 
-Posts and comments use numeric strings. A quoted post remains a post with a reference. Likes and bookmarks use `kind:actor:target` because Weibo supplies no action ID. Migrated actions keyed by historical database row numbers can overlap with the first scan.
+Posts and comments use numeric strings. A quoted post remains a post with a reference. Likes and bookmarks use `kind:actor:target` because Weibo supplies no action ID.
 
 Exit 0 means success, 10 means sign-in is required, and 11 means blocked. Stop scheduling on 11. Other failures exit 1.
 
