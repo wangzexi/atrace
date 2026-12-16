@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -816,12 +817,24 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 				Hidden *bool   `json:"hidden"`
 				Public *bool   `json:"public"`
 				Alias  *string `json:"alias"`
+				// Confirm goes ahead although public entries point at this one.
+				Confirm bool `json:"confirm"`
 			}
 			if e = json.NewDecoder(r.Body).Decode(&req); e != nil {
 				http.Error(w, e.Error(), 400)
 				return
 			}
 			pub, alias, e := st.WebPublication(ctx, typ, id)
+			takesAway := typ == "entry" && (req.Hidden != nil && *req.Hidden || req.Public != nil && !*req.Public && pub != "")
+			if e == nil && takesAway && !req.Confirm {
+				var d *store.DependentsError
+				if e = st.CheckDependents(ctx, id); errors.As(e, &d) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(409)
+					_ = json.NewEncoder(w).Encode(dependentsBody(d))
+					return
+				}
+			}
 			if e == nil && req.Hidden != nil {
 				if typ != "entry" || req.Public != nil || req.Alias != nil {
 					http.Error(w, "invalid hide operation", 400)

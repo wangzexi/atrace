@@ -55,6 +55,7 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 		fail := func(err error) {
 			var m *store.MissingError
 			var c *store.ConflictError
+			var d *store.DependentsError
 			switch {
 			case errors.As(err, &m):
 				w.Header().Set("Content-Type", "application/json")
@@ -64,6 +65,10 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(409)
 				json.NewEncoder(w).Encode(c)
+			case errors.As(err, &d):
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(409)
+				json.NewEncoder(w).Encode(dependentsBody(d))
 			case errors.Is(err, store.ErrForbidden):
 				http.Error(w, "forbidden", 403)
 			case errors.Is(err, sql.ErrNoRows):
@@ -292,6 +297,12 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 					fail(err)
 					return
 				}
+				if r.URL.Query().Get("confirm") != "true" {
+					if e = st.CheckDependents(ctx, id); e != nil {
+						fail(e)
+						return
+					}
+				}
 				e = st.DeleteEntry(ctx, id)
 			} else if strings.HasPrefix(path, "/v1/containers/") {
 				id, err := parseID(strings.TrimSuffix(strings.TrimPrefix(path, "/v1/containers/"), "/delete"))
@@ -344,7 +355,14 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 			if !admin() {
 				return
 			}
-			e = st.Unpublish(ctx, strings.TrimPrefix(path, "/v1/publish/"))
+			ref := strings.TrimPrefix(path, "/v1/publish/")
+			if typ, id, e := st.WebResolve(ctx, ref); e == nil && typ == "entry" && r.URL.Query().Get("confirm") != "true" {
+				if e = st.CheckDependents(ctx, id); e != nil {
+					fail(e)
+					return
+				}
+			}
+			e = st.Unpublish(ctx, ref)
 			if e != nil {
 				fail(e)
 				return

@@ -1,12 +1,6 @@
 // What the owner can do with an entry: delete with undo, make public, delete a comment, share.
 import { useRef, useState } from 'react'
-import {
-  readEntry,
-  setHidden,
-  setPublic,
-  type Visibility,
-  type Entry as EntryData,
-} from '../api'
+import { readEntry, setHidden, setPublic, type Visibility, type Entry as EntryData } from '../api'
 import { matchesVisibility } from './useTimeline'
 
 interface Timeline {
@@ -32,7 +26,7 @@ export function useEntryActions(
   async function remove(entry: EntryData) {
     const index = entries.findIndex((item) => item.ref === entry.ref)
     try {
-      await setHidden(entry.ref, true)
+      if (!(await setHidden(entry.ref, true))) return
     } catch (e) {
       setError((e as Error).message)
       return
@@ -77,7 +71,7 @@ export function useEntryActions(
   async function deleteComment(entry: EntryData, reply: { ref?: string }) {
     if (!reply.ref) return
     try {
-      await setHidden(reply.ref, true)
+      if (!(await setHidden(reply.ref, true))) return
       replace(await readEntry(entry.ref))
     } catch (e) {
       tell((e as Error).message)
@@ -88,7 +82,7 @@ export function useEntryActions(
   async function togglePublicComment(entry: EntryData, reply: { ref?: string; public?: boolean }) {
     if (!reply.ref) return
     try {
-      await setPublic(reply.ref, !reply.public)
+      if (!(await setPublic(reply.ref, !reply.public))) return
       replace(await readEntry(entry.ref))
     } catch (e) {
       tell((e as Error).message)
@@ -97,7 +91,7 @@ export function useEntryActions(
 
   async function togglePublic(entry: EntryData) {
     try {
-      await setPublic(entry.ref, !entry.public)
+      if (!(await setPublic(entry.ref, !entry.public))) return
       replace({ ...entry, public: !entry.public })
     } catch (e) {
       tell((e as Error).message)

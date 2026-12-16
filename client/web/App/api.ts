@@ -181,19 +181,34 @@ export async function fetchSources(): Promise<Source[]> {
 // One entry's or comment's edits, named by its ref: only the fields given are changed.
 function editEntry(
   ref: string,
-  fields: { hidden?: boolean; public?: boolean; alias?: string },
+  fields: { hidden?: boolean; public?: boolean; alias?: string; confirm?: boolean },
 ): Promise<Response> {
   return fetch(`/admin/entry/${ref}`, json('PATCH', fields))
 }
 
-// Deleting is soft: the entry, or a comment the platform says is deleted, is hidden from every reader and can be restored.
-export async function setHidden(ref: string, hidden: boolean): Promise<void> {
-  if (!(await editEntry(ref, { hidden })).ok) throw new Error('操作失败，请重试。')
+// Taking an entry away can leave public entries pointing at nothing. The server then answers 409 with the
+// reason; the owner confirms and the same edit is sent again with confirm. false: the owner said no.
+async function edit(ref: string, fields: { hidden?: boolean; public?: boolean }): Promise<boolean> {
+  let response = await editEntry(ref, fields)
+  if (response.status === 409) {
+    const body = await response.json().catch(() => null)
+    if (body?.error !== 'public_dependents') throw new Error('操作失败，请重试。')
+    if (!window.confirm(body.message)) return false
+    response = await editEntry(ref, { ...fields, confirm: true })
+  }
+  if (!response.ok) throw new Error('操作失败，请重试。')
+  return true
 }
 
-// Entries are private until made public.
-export async function setPublic(ref: string, value: boolean): Promise<void> {
-  if (!(await editEntry(ref, { public: value })).ok) throw new Error('操作失败，请重试。')
+// Deleting is soft: the entry, or a comment the platform says is deleted, is hidden from every reader and can be restored.
+export async function setHidden(ref: string, hidden: boolean): Promise<boolean> {
+  return edit(ref, { hidden })
+}
+
+// Entries are private until made public. Publishing a comment, repost, quote, like or bookmark publishes
+// what it points at too. false: the owner declined to leave public entries pointing at nothing.
+export async function setPublic(ref: string, value: boolean): Promise<boolean> {
+  return edit(ref, { public: value })
 }
 
 // A readable address for the entry, /<alias>; an empty alias takes it away.

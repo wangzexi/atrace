@@ -147,3 +147,26 @@ func (s *Store) IsPublicBlob(ctx context.Context, hash string) bool {
 	err := s.reader.QueryRowContext(ctx, `SELECT count(*) FROM entry_blob b JOIN entry e ON e.id=b.entry_id WHERE b.sha256=? AND b.kind<>'draft' AND e.state<>'deleted' AND (e.id IN (SELECT entry_id FROM publication WHERE entry_id IS NOT NULL) OR e.container_id IN (SELECT container_id FROM publication WHERE container_id IS NOT NULL))`, hash).Scan(&n)
 	return err == nil && n > 0
 }
+
+// DependentsError says that public entries point at the entry (comments, reposts, quotes, likes, bookmarks):
+// taking it away leaves them answering nothing.
+type DependentsError struct {
+	Count int `json:"count"`
+}
+
+func (e *DependentsError) Error() string {
+	return fmt.Sprintf("%d public entries point at this one", e.Count)
+}
+
+// CheckDependents returns a *DependentsError when public entries point at the entry.
+func (s *Store) CheckDependents(ctx context.Context, id int64) error {
+	var n int
+	err := s.reader.QueryRowContext(ctx, `SELECT count(*) FROM entry t JOIN entry d ON d.source=t.source AND d.ref_native_id=t.native_id WHERE t.id=? AND d.state<>'deleted' AND d.id IN (SELECT entry_id FROM publication WHERE entry_id IS NOT NULL)`, id).Scan(&n)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return &DependentsError{Count: n}
+	}
+	return nil
+}

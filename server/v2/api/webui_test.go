@@ -428,3 +428,85 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 		}
 	}
 }
+
+func TestTakingAwayAPostWithPublicAnswersAsksFirst(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{
+		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
+		{Type: "entry", Source: "x", NativeID: "root", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "root", TS: 1, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "answer", ContainerNativeID: "public", ActorNativeID: "me", Kind: "comment", RefNativeID: "root", Text: "answer", TS: 2, ObservedAt: 1},
+		{Type: "entry", Source: "x", NativeID: "liked", ContainerNativeID: "public", ActorNativeID: "me", Kind: "like", RefNativeID: "answer", TS: 3, ObservedAt: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := s.EntryID(ctx, "x", "answer")
+	root, _ := s.EntryID(ctx, "x", "root")
+	liked, _ := s.EntryID(ctx, "x", "liked")
+	// publishing a like publishes what is liked, and that publishes what it answers
+	if _, err = s.PublishEntry(ctx, liked, ""); err != nil {
+		t.Fatal(err)
+	}
+	for native, id := range map[string]int64{"root": root, "answer": answer, "liked": liked} {
+		if ref, _, e := s.WebPublication(ctx, "entry", id); e != nil || ref == "" {
+			t.Fatalf("%s is not public (%v)", native, e)
+		}
+	}
+	mux := http.NewServeMux()
+	RegisterWebUI(mux, s, d, true, SiteConfig{})
+	patch := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("PATCH", fmt.Sprintf("/admin/entry/e%02d", root), strings.NewReader(body)))
+		return w
+	}
+	w := patch(`{"public":false}`)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), `"public_dependents"`) || !strings.Contains(w.Body.String(), `"count":1`) {
+		t.Fatalf("expected to be asked first: %d %s", w.Code, w.Body.String())
+	}
+	if ref, _, _ := s.WebPublication(ctx, "entry", root); ref == "" {
+		t.Fatal("unpublished without being confirmed")
+	}
+	if w = patch(`{"public":false,"confirm":true}`); w.Code != 204 {
+		t.Fatalf("confirmed: %d %s", w.Code, w.Body.String())
+	}
+	if ref, _, _ := s.WebPublication(ctx, "entry", root); ref != "" {
+		t.Fatal("still public after confirming")
+	}
+	// the leaf has nothing pointing at it
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("PATCH", fmt.Sprintf("/admin/entry/e%02d", liked), strings.NewReader(`{"public":false}`)))
+	if w.Code != 204 {
+		t.Fatalf("leaf: %d %s", w.Code, w.Body.String())
+	}
+	// the same rule on the core API
+	core := NewHandlerWithOptions(s, true)
+	if _, err = s.PublishEntry(ctx, liked, ""); err != nil {
+		t.Fatal(err)
+	}
+	rootRef, _, _ := s.WebPublication(ctx, "entry", root)
+	answerRef, _, _ := s.WebPublication(ctx, "entry", answer)
+	if rootRef != "" {
+		t.Fatal("root was published again")
+	}
+	do := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		core.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	if w := do("DELETE", "/v1/publish/"+answerRef); w.Code != 409 {
+		t.Fatalf("core unpublish: %d %s", w.Code, w.Body.String())
+	}
+	if w := do("POST", fmt.Sprintf("/v1/entries/%d/delete", answer)); w.Code != 409 {
+		t.Fatalf("core delete: %d %s", w.Code, w.Body.String())
+	}
+	if w := do("DELETE", "/v1/publish/"+answerRef+"?confirm=true"); w.Code != 200 {
+		t.Fatalf("core unpublish confirmed: %d %s", w.Code, w.Body.String())
+	}
+}
