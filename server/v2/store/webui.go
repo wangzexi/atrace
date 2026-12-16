@@ -196,23 +196,6 @@ func (s *Store) WebConversation(ctx context.Context, id int64) (BrowserItem, err
 	return x, err
 }
 
-func (s *Store) WebDayEntries(ctx context.Context, id int64, day string, limit int) ([]Entry, error) {
-	rows, err := s.reader.QueryContext(ctx, `SELECT `+entryColumns+` FROM entry e WHERE e.container_id=? AND e.state<>'deleted' AND e.ts>=? AND e.ts<? ORDER BY e.ts,e.seq,e.id LIMIT ?`, id, dayStart(day), dayStart(day)+86400000, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Entry{}
-	for rows.Next() {
-		e, err := scanEntry(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
-}
-
 func dayStart(day string) int64 {
 	t, _ := time.ParseInLocation("2006-01-02", day, time.FixedZone("CST", 8*3600))
 	return t.UnixMilli()

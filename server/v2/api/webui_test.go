@@ -149,10 +149,12 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 	if page.Entries[0].Post.Content != "answer" || page.Entries[0].Published != "2026-12-14T00:00:00Z" || len(page.Entries[0].Replies) != 0 {
 		t.Fatal(w.Body.String())
 	}
-	w = get("/api/entry?ref=d1-20261214")
-	var entry webEntry
-	if err = json.Unmarshal(w.Body.Bytes(), &entry); err != nil || len(entry.Replies) != 2 {
-		t.Fatal(err, w.Body.String())
+	// a day of a conversation is a card, not an address: it carries its day, and the page is /c1#<day>
+	if page.Entries[0].Day != "20261214" || page.Entries[0].URL != "/c1" {
+		t.Fatal(w.Body.String())
+	}
+	if w = get("/api/entry?ref=d1-20261214"); w.Code != 404 {
+		t.Fatal("a day of a conversation answered as an address", w.Code)
 	}
 	w = get("/api/conversations/1?branches=false")
 	for _, want := range []string{`"custom":"value"`, `"cwd":"/Users/alex/project"`, `"chatSelf":"alex"`, `"chatPeer":"Helper"`} {

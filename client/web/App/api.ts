@@ -44,6 +44,8 @@ export interface Entry {
   source: string
   messageCount?: number
   chatKind?: string
+  // The card of one day of a conversation (YYYYMMDD): its page opens at that day.
+  day?: string
   chatSelf?: string
   chatPeer?: string
   activityId: number

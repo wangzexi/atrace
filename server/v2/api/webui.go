@@ -67,6 +67,8 @@ type webEntry struct {
 	Replies      []webReply `json:"replies"`
 	// conversation marks an entry that stands for a whole conversation (a day of it, or all of it).
 	conversation bool
+	// Day, for the card of one day of a conversation (YYYYMMDD): the page opens at that day, /c<id>#<day>.
+	Day string `json:"day,omitempty"`
 }
 
 func webFeedPost(e *store.Entry, name, account string) *webPost {
@@ -110,7 +112,7 @@ func webRef(typ string, id int64) string {
 // the device, its native id is the session id).
 func visitorView(x webEntry) webEntry {
 	conversation := x.conversation
-	v := webEntry{conversation: conversation, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
+	v := webEntry{conversation: conversation, Day: x.Day, ChatSelf: x.ChatSelf, ChatPeer: x.ChatPeer, MessageCount: x.MessageCount, ChatKind: x.ChatKind,
 		Ref: x.Ref, Gone: x.Gone, Dropped: x.Dropped, Public: x.Public, Alias: x.Alias, ID: x.ID, Type: x.Type, Source: x.Source, Actor: x.Actor, ActorID: x.ActorID,
 		URL: x.URL, Observed: x.Observed, Quote: visitorPost(x.Quote, conversation), ReplyTo: visitorPost(x.ReplyTo, conversation)}
 	v.Published = x.Published
@@ -414,7 +416,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		return x, person, nil
 	}
 
-	buildSlice := func(r *http.Request, item store.BrowserItem, full bool) (webEntry, error) {
+	buildSlice := func(r *http.Request, item store.BrowserItem) (webEntry, error) {
 		c := item.Container
 		ref := fmt.Sprintf("d%d-%s", c.ID, strings.ReplaceAll(item.Day, "-", ""))
 		count, latest, latestAt, err := st.WebDaySummary(r.Context(), c.ID, item.Day)
@@ -425,7 +427,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			return webEntry{}, fmt.Errorf("empty slice")
 		}
 		url := fmt.Sprintf("/c%d", c.ID)
-		x := webEntry{conversation: true, Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
+		x := webEntry{conversation: true, Day: strings.ReplaceAll(item.Day, "-", ""), Ref: ref, ID: ref, Type: "Chat", Source: c.Source, ChatKind: c.Kind, MessageCount: count, Actor: c.Source, Published: webTime(latestAt), Observed: webTime(item.TS), URL: url,
 			Post: &webPost{ID: ref, Author: c.Source, Title: c.Title, Content: latest, Published: webTime(latestAt), URL: url}}
 		x.ChatSelf, x.ChatPeer, err = st.WebChatNames(r.Context(), c.ID)
 		if err != nil {
@@ -433,20 +435,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 		}
 		if c.Kind == "group" || c.Kind == "topic" {
 			x.ChatPeer = c.Title
-		}
-		// The timeline shows the title and the latest word; only the whole day reads every turn.
-		if full {
-			turns, err := st.WebDayEntries(r.Context(), c.ID, item.Day, -1)
-			if err != nil {
-				return x, err
-			}
-			for _, t := range turns {
-				name, account, self, _, e := st.WebActor(r.Context(), t.ActorID)
-				if e != nil {
-					return x, e
-				}
-				x.Replies = append(x.Replies, webReply{Author: name, AuthorID: account, Published: webTime(t.TS), Content: t.Text, IsSelf: self, Kind: t.Kind, Tools: webTools(t)})
-			}
 		}
 		pub, alias, e := st.WebPublication(r.Context(), "container", c.ID)
 		x.Public = pub != ""
@@ -577,7 +565,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			for _, item := range chunk {
 				var x webEntry
 				if item.Type == "slice" {
-					x, err = buildSlice(r, item, false)
+					x, err = buildSlice(r, item)
 				} else {
 					x, _, err = build(r, item)
 				}
@@ -637,36 +625,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			respond(w, x)
 		}
 		ref := r.URL.Query().Get("ref")
-		if m := regexp.MustCompile(`^d([1-9][0-9]*)-([0-9]{8})$`).FindStringSubmatch(ref); m != nil {
-			id, err := strconv.ParseInt(m[1], 10, 64)
-			day := m[2][:4] + "-" + m[2][4:6] + "-" + m[2][6:]
-			_, dateErr := time.Parse("2006-01-02", day)
-			item, e := st.WebConversation(r.Context(), id)
-			if err != nil || dateErr != nil || e != nil || !published("container", id) {
-				http.NotFound(w, r)
-				return
-			}
-			turns, e := st.WebDayEntries(r.Context(), id, day, -1)
-			if e == nil && len(turns) > 0 && refresh(r, item) {
-				item, e = st.WebConversation(r.Context(), id)
-				if e == nil {
-					turns, e = st.WebDayEntries(r.Context(), id, day, -1)
-				}
-			}
-			item.Day = day
-			if e != nil || len(turns) == 0 {
-				http.NotFound(w, r)
-				return
-			}
-			item.TS = turns[len(turns)-1].TS
-			x, e := buildSlice(r, item, true)
-			if e != nil {
-				http.Error(w, e.Error(), 500)
-				return
-			}
-			send(w, x)
-			return
-		}
 		typ, id, e := st.WebResolve(r.Context(), ref)
 		if e != nil {
 			if len(ref) < 3 {

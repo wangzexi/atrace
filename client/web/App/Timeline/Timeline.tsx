@@ -93,9 +93,8 @@ export default function Timeline({
   function open(entry: EntryData) {
     setDetail(entry)
     setDetailError('')
-    // A card of a conversation is one day of it (its ref says so): the page is the whole conversation, at that day.
-    const day = /^d\d+-(\d{8})$/.exec(entry.ref)?.[1]
-    navigate(day ? `${entry.url}#${day}` : `/${entry.ref}`)
+    // A card of a conversation is one day of it: its page is the whole conversation, at that day.
+    navigate(entry.day ? `${entry.url}#${entry.day}` : `/${entry.ref}`)
   }
 
   // Browsing a name never creates or changes a configured person.

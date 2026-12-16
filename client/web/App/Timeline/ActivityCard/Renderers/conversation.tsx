@@ -8,5 +8,5 @@ export const conversation: Renderer = {
   name: 'conversation',
   match: { kind: ['Chat'] },
   card: ChatCard,
-  page: ({ entry, targetDay }) => <Chats id={Number(entry.ref.slice(1))} targetDay={targetDay} />,
+  page: ({ entry, targetDay }) => <Chats id={Number(entry.url.slice(2))} targetDay={targetDay} />,
 }
