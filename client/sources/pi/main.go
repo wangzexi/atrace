@@ -16,13 +16,6 @@ import (
 	"time"
 )
 
-type blob struct {
-	Idx    int    `json:"idx"`
-	Kind   string `json:"kind"`
-	SHA256 string `json:"sha256"`
-	Name   string `json:"name"`
-	MIME   string `json:"mime"`
-}
 type record struct {
 	Type              string          `json:"type"`
 	Source            string          `json:"source"`
@@ -43,7 +36,6 @@ type record struct {
 	Text              string          `json:"text,omitempty"`
 	Attrs             json.RawMessage `json:"attrs,omitempty"`
 	ObservedAt        int64           `json:"observed_at,omitempty"`
-	Blobs             []blob          `json:"blobs,omitempty"`
 }
 
 func str(v any) string         { s, _ := v.(string); return s }

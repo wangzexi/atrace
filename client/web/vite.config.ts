@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 
 // The page is served at / by atrace; in development the API is proxied to a
 // running atrace (ATRACE_URL defaults to the local Go service).
-const target = process.env.ATRACE_URL ?? 'http://127.0.0.1:8183'
+const target = process.env.ATRACE_URL ?? 'http://127.0.0.1:8184'
 
 export default defineConfig({
   base: '/',

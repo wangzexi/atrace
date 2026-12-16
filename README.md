@@ -17,7 +17,7 @@
 
 ## 读取档案
 
-运行 `atrace sh` 浏览档案目录。主人从 `/atrace` 按人物和月份进入条目目录，访客按月份浏览默认人物的公开记录。用 `grep` 找正文和文本附件，用 `cat` 读 `entry.md` 或 `entry.json`，用 `atrace download` 保存附件。站点时间线 Markdown 的尾部介绍只读档案 API，`atrace sh --help` 列出 CLI 可用命令。
+网页是读档案的主要方式：主人登录后看到全部，访客只看到公开的部分。每个页面都有 Markdown 版本给 AI 读：`/index.md` 是时间线（可以搜索和翻页），`/<标识>.md` 是单条，`/c<编号>.md` 是一段对话。`atrace` 命令行用来管理（人物、标题、公开和隐藏一条内容）和手动运行数据源，`atrace --help` 列出命令。
 
 ## 开始使用
 

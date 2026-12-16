@@ -744,9 +744,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		ctx := r.Context()
 		path := r.URL.Path
 		switch {
-		case path == "/admin/fetch" && r.Method == "POST":
-			respond(w, map[string]bool{"asked": false})
-			return
 		case path == "/admin/sources" && r.Method == "GET":
 			sources, e := st.WebSources(ctx)
 			if e != nil {

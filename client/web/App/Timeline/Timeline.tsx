@@ -1,6 +1,6 @@
 import { ArrowUpRight, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LOAD_FAILED, personOfAccount, readEntry, wantPost, type Entry as EntryData } from '../api'
+import { LOAD_FAILED, personOfAccount, readEntry, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
 import { chatKind, postKind, pickKind } from './kindRegistry'
 import type { Actions } from './ActivityCard/ActivityCard'
@@ -170,7 +170,6 @@ export default function Timeline({
       if (signal.aborted) return
       setDetail(initial)
       if (initial.type !== 'Chat') setOwner(initial.activityId > 0)
-      if (initial.activityId > 0) wantPost(initial.ref)
       // The post shown is read again when the server says something changed, and replaced if it is different.
       unsubscribe = subscribe(
         'entries',

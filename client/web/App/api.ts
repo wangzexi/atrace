@@ -221,12 +221,6 @@ export async function readEntry(ref: string, signal?: AbortSignal): Promise<Entr
   return response.json()
 }
 
-// The owner opened the entry: a device is asked to read its post again, comments included. What it finds arrives
-// through the entries signal like any other change; nothing here waits for it, and a failure changes nothing.
-export function wantPost(ref: string): void {
-  void fetch('/admin/fetch', json('POST', { ref })).catch(() => {})
-}
-
 // Thrown when the viewer is not the owner.
 export class Unauthorized extends Error {}
 

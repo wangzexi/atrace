@@ -19,10 +19,6 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-type blob struct {
-	Idx                      int `json:"idx"`
-	Kind, SHA256, Name, MIME string
-}
 type record struct {
 	Type, Source, NativeID, Kind, Name                                 string
 	IsSelf                                                             bool `json:"is_self,omitempty"`
@@ -31,7 +27,6 @@ type record struct {
 	CreatedAt, UpdatedAt, TS, Seq, ObservedAt                          int64
 	Text                                                               string
 	Attrs                                                              json.RawMessage
-	Blobs                                                              []blob
 }
 
 func (r record) MarshalJSON() ([]byte, error) {
@@ -55,9 +50,8 @@ func (r record) MarshalJSON() ([]byte, error) {
 		Text              string          `json:"text,omitempty"`
 		Attrs             json.RawMessage `json:"attrs,omitempty"`
 		ObservedAt        int64           `json:"observed_at,omitempty"`
-		Blobs             []blob          `json:"blobs,omitempty"`
 	}
-	return json.Marshal(wire{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.IsSelf, r.Title, r.HeadNativeID, r.Meta, r.CreatedAt, r.UpdatedAt, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.TS, r.Seq, r.Text, r.Attrs, r.ObservedAt, r.Blobs})
+	return json.Marshal(wire{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.IsSelf, r.Title, r.HeadNativeID, r.Meta, r.CreatedAt, r.UpdatedAt, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.TS, r.Seq, r.Text, r.Attrs, r.ObservedAt})
 }
 
 var secretPatterns = []*regexp.Regexp{regexp.MustCompile(`(?s)-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----`), regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]+|ghp_[A-Za-z0-9_]+|gho_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16})\b`)}

@@ -21,7 +21,7 @@ A JavaScript source takes `ATRACE_SERVER`, `ATRACE_TOKEN`, `ATRACE_SOURCE` (defa
 
 ## The local session sources
 
-The Codex source runs with `codex-source sync` and defaults to `~/.codex/sessions`. The Pi source runs with `pi-source sync` and defaults to `~/.pi/agent/sessions`. The Claude Code source runs with `claude-source sync` and defaults to `~/.claude/projects`. The Antigravity source runs with `agy-source sync` and defaults to `~/.gemini/antigravity-cli/conversations`. The owner's display name is `ATRACE_SELF_NAME`. They store tool names only, never commands, arguments or output.
+The Codex source runs with `codex-source sync` and defaults to `~/.codex/sessions`. The Pi source runs with `pi-source sync` and defaults to `~/.pi/agent/sessions`. The Claude Code source runs with `claude-source sync` and defaults to `~/.claude/projects`. The Antigravity source runs with `agy-source sync` and defaults to `~/.gemini/antigravity-cli/conversations`. The owner's display name is `ATRACE_SELF_NAME`. They archive the words only: tool names, never commands, arguments or output; and no attachments, images or referenced files (the record has no place for one). The source is recorded, so anything more can be looked up there.
 
 For a local preview without authentication, for example:
 

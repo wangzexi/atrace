@@ -16,9 +16,8 @@ type settings struct {
 }
 
 type appConfig struct {
-	DevHost string `json:"devHost,omitempty"`
-	Server  string `json:"server"`
-	Token   string `json:"token,omitempty"`
+	Server string `json:"server"`
+	Token  string `json:"token,omitempty"`
 }
 
 func loadSettings() (settings, error) {
@@ -64,7 +63,7 @@ func loadSettings() (settings, error) {
 		k, v, _ := strings.Cut(pair, "=")
 		cfg.env[k] = v
 	}
-	for _, candidate := range []string{cfg.env["ATRACE_SERVER"], stored.Server, "http://127.0.0.1:8183"} {
+	for _, candidate := range []string{cfg.env["ATRACE_SERVER"], stored.Server, "http://127.0.0.1:8184"} {
 		if address, err := serverAddress(candidate); err == nil {
 			cfg.server = address
 			break

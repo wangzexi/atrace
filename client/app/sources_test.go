@@ -18,7 +18,7 @@ import (
 func testSettings(t *testing.T) settings {
 	t.Helper()
 	home := t.TempDir()
-	return settings{home: home, directory: filepath.Join(home, "sources"), file: filepath.Join(home, "source-server"), server: "http://127.0.0.1:8183", env: map[string]string{"PATH": os.Getenv("PATH"), "ATRACE_TOKEN": "fixture-token"}}
+	return settings{home: home, directory: filepath.Join(home, "sources"), file: filepath.Join(home, "source-server"), server: "http://127.0.0.1:8184", env: map[string]string{"PATH": os.Getenv("PATH"), "ATRACE_TOKEN": "fixture-token"}}
 }
 func putSource(t *testing.T, cfg settings, p sourceConfig, script string) {
 	t.Helper()
@@ -43,7 +43,7 @@ func TestSettingsAddressAndTokens(t *testing.T) {
 			t.Errorf("accepted %q", input)
 		}
 	}
-	for _, input := range []string{"https://example.com/", "http://localhost:8183", "http://[::1]:8183"} {
+	for _, input := range []string{"https://example.com/", "http://localhost:8184", "http://[::1]:8184"} {
 		if _, err := serverAddress(input); err != nil {
 			t.Errorf("rejected %q", input)
 		}
@@ -116,7 +116,7 @@ func TestSettingsIsolationAndPersistence(t *testing.T) {
 	t.Setenv("ATRACE_SERVER", "")
 	t.Setenv("ATRACE_SOURCES", "")
 	root := filepath.Join(home, ".atrace")
-	if err := writeConfig(filepath.Join(root, "config.json"), appConfig{Server: "https://example.com", Token: "fixture-secret", DevHost: "127.0.0.1"}); err != nil {
+	if err := writeConfig(filepath.Join(root, "config.json"), appConfig{Server: "https://example.com", Token: "fixture-secret"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := loadSettings()
@@ -132,7 +132,7 @@ func TestSettingsIsolationAndPersistence(t *testing.T) {
 	raw, _ := os.ReadFile(cfg.file)
 	var saved appConfig
 	json.Unmarshal(raw, &saved)
-	if saved.Token != "fixture-secret" || saved.DevHost != "127.0.0.1" {
+	if saved.Token != "fixture-secret" {
 		t.Fatal("save lost settings")
 	}
 	t.Setenv("ATRACE_SOURCES", filepath.Join(home, "custom"))
@@ -145,7 +145,7 @@ func TestSettingsIsolationAndPersistence(t *testing.T) {
 	if isolated.directory != filepath.Join(home, "custom") || isolated.env["ATRACE_TOKEN"] != "override" {
 		t.Fatal("environment ignored")
 	}
-	if isolated.server != "http://127.0.0.1:8183" {
+	if isolated.server != "http://127.0.0.1:8184" {
 		t.Fatal("isolation imported production settings")
 	}
 	raw, _ = os.ReadFile(isolated.file)

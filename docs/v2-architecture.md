@@ -3,7 +3,7 @@
 Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**与**对话（Thread）**，并按时间线连成一体。
 
 系统由三部分组成：
-- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索、`atrace sh` 读取与单向发布。
+- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索与单向发布（`atrace sh` 读取是计划中的功能，尚未实现）。
 - **数据源（Source）**：运行在任意设备上的数据提供者，由数据源自行命名上报（如 `pi-air`、`pi-mini-eu`、`wechat`、`x`），负责本地筛选与排班，通过 **`put`**（必选）写入核心，按需通过 **`refresh`**（可选）响应刷新。
 - **公开主页（`zexi.me`）**：仅托管由 **`publish`** 单向导出的公开产物（静态文件或只读子集 + 公开媒体），物理上不接触私有库与私有媒体。
 
@@ -249,7 +249,7 @@ END;
    - 导出图片剥离 EXIF/GPS，自动跳过 `kind = 'draft'` 附件；每次发布或撤销均从 `publication` 表全量重建公开产物（删行即撤回并清理公开媒体）。
 4. **一致性备份**
    - 用 SQLite Online Backup API 生成 `archive.sqlite` 快照 → 从该快照枚举引用的 `blob.sha256` 复制并校验哈希（离线清理孤儿 blob 时避开备份窗口）。
-5. **`atrace sh` 视图**
+5. **`atrace sh` 视图（计划，尚未实现）**
    - 分支型 AI 会话（`head_native_id` 非空）默认沿 `head_native_id` 经 `ref_native_id` 回溯单条活跃路径，`--branches` 列出兄弟分支。
 
 ---
