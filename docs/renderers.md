@@ -31,6 +31,6 @@ The "show more" clamp is part of the default post card (a shared component), not
 
 ### Limits to know
 
-- **A visitor is told the source without the machine's name.** A conversation's source often ends with the machine (`codex-studio` on `studio`); the data source declares the machine as `meta.device`, and the visitor gets `codex`. A renderer that matches `codex*` therefore applies to the owner and to visitors alike. A source that does not end with `-<device>` is shown as it is, so a data source that puts its machine in the source name must do it as that ending.
+- **A visitor sees the source as it is**, so renderers match by source for everyone. The machine's other details (device, working directory, environment, session id) are in the conversation's `meta` and native id, which a visitor does not get.
 - **`page` fetches its own data.** `Chats` loads the conversation, reloads when the branch switch or the public switch changes, and owns its windowed scroll. Moving that into a shell loader is a separate, larger change.
 - **Not decided:** how an external renderer (above) returns a card and a page.

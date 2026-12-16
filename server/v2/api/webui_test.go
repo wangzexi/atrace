@@ -328,12 +328,12 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	meta := json.RawMessage(`{"platform":"codex","device":"SECRETDEVICE","cwd":"/SECRETCWD","environment":"SECRETDEVICE"}`)
 	err = s.PutBatch(ctx, "admin", []store.PutRecord{
 		{Type: "container", Source: "x", NativeID: "public", Kind: "feed"},
-		{Type: "container", Source: "codex-SECRETDEVICE", NativeID: "SECRETSESSION-open", Kind: "ai", Title: "open chat", Meta: meta},
-		{Type: "container", Source: "codex-SECRETDEVICE", NativeID: "SECRETSESSION-shut", Kind: "ai", Title: "SECRETTITLE", Meta: meta},
+		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-open", Kind: "ai", Title: "open chat", Meta: meta},
+		{Type: "container", Source: "codex-laptop", NativeID: "SECRETSESSION-shut", Kind: "ai", Title: "SECRETTITLE", Meta: meta},
 		{Type: "account", Source: "x", NativeID: "me", Name: "Me", IsSelf: true},
 		{Type: "account", Source: "x", NativeID: "stranger", Name: "SECRETNAMEDPERSON"},
-		{Type: "account", Source: "codex-SECRETDEVICE", NativeID: "user", Name: "user", IsSelf: true},
-		{Type: "account", Source: "codex-SECRETDEVICE", NativeID: "assistant", Name: "assistant"},
+		{Type: "account", Source: "codex-laptop", NativeID: "user", Name: "user", IsSelf: true},
+		{Type: "account", Source: "codex-laptop", NativeID: "assistant", Name: "assistant"},
 		{Type: "entry", Source: "x", NativeID: "pub", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "open post", TS: 1, ObservedAt: 1, Blobs: []store.PutBlob{{Kind: "image", SHA256: publicImage}, {Kind: "draft", SHA256: draft, Idx: 1}}},
 		{Type: "entry", Source: "x", NativeID: "private", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "SECRETPOST", TS: 2, ObservedAt: 1, Blobs: []store.PutBlob{{Kind: "image", SHA256: privateImage}}},
 		{Type: "entry", Source: "x", NativeID: "stranger-reply", ContainerNativeID: "public", ActorNativeID: "stranger", Kind: "comment", RefNativeID: "pub", Text: "SECRETSTRANGER", TS: 3, ObservedAt: 1},
@@ -342,8 +342,8 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 		{Type: "entry", Source: "x", NativeID: "repost", ContainerNativeID: "public", ActorNativeID: "me", Kind: "repost", RefNativeID: "quoted", Text: "my repost", TS: 6, ObservedAt: 1},
 		{Type: "entry", Source: "x", NativeID: "hidden", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Text: "SECRETHIDDEN", TS: 7, ObservedAt: 1, State: "gone"},
 		{Type: "entry", Source: "x", NativeID: "like", ContainerNativeID: "public", ActorNativeID: "me", Kind: "like", RefNativeID: "quoted", Text: "SECRETLIKE", TS: 8, ObservedAt: 1},
-		{Type: "entry", Source: "codex-SECRETDEVICE", NativeID: "o1", ContainerNativeID: "SECRETSESSION-open", ActorNativeID: "user", Kind: "message", Text: "open question", TS: 9, ObservedAt: 1},
-		{Type: "entry", Source: "codex-SECRETDEVICE", NativeID: "s1", ContainerNativeID: "SECRETSESSION-shut", ActorNativeID: "user", Kind: "message", Text: "SECRETCHAT", TS: 10, ObservedAt: 1},
+		{Type: "entry", Source: "codex-laptop", NativeID: "o1", ContainerNativeID: "SECRETSESSION-open", ActorNativeID: "user", Kind: "message", Text: "open question", TS: 9, ObservedAt: 1},
+		{Type: "entry", Source: "codex-laptop", NativeID: "s1", ContainerNativeID: "SECRETSESSION-shut", ActorNativeID: "user", Kind: "message", Text: "SECRETCHAT", TS: 10, ObservedAt: 1},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func TestVisitorNeverMeetsAPrivateWord(t *testing.T) {
 	entryID := func(native string) int64 {
 		source := "x"
 		if native == "o1" || native == "s1" {
-			source = "codex-SECRETDEVICE"
+			source = "codex-laptop"
 		}
 		n, e := s.EntryID(ctx, source, native)
 		if e != nil {
