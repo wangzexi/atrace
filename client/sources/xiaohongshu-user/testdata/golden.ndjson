@@ -1,0 +1,5 @@
+{"type":"account","source":"xiaohongshu-user","native_id":"000000000000000000000001","name":"alex","is_self":false}
+{"type":"container","source":"xiaohongshu-user","native_id":"public","kind":"feed"}
+{"type":"entry","source":"xiaohongshu-user","native_id":"000000000000000000000002","container_native_id":"public","actor_native_id":"000000000000000000000001","kind":"post","ts":1700000000000,"observed_at":1796083200000,"state":"live","text":"text topic [微笑]","attrs":{"type":"Note","name":"example","url":"https://www.xiaohongshu.com/explore/000000000000000000000002"}}
+{"type":"account","source":"xiaohongshu-user","native_id":"000000000000000000000003","name":"alex","is_self":false}
+{"type":"entry","source":"xiaohongshu-user","native_id":"000000000000000000000004","container_native_id":"public","actor_native_id":"000000000000000000000003","kind":"comment","ref_native_id":"000000000000000000000002","ts":0,"observed_at":1796083200000,"state":"live","text":"hello [微笑]","attrs":{"type":"Note","url":"https://www.xiaohongshu.com/explore/000000000000000000000002"}}
