@@ -93,7 +93,7 @@ func TestMigrationReadOnly(t *testing.T) {
 		{`SELECT count(*) FROM account WHERE native_id='alice' AND name='Alice' AND is_self=1 AND person_id=1`, 1},
 		{`SELECT count(*) FROM account WHERE native_id='bob' AND name='bob'`, 1},
 		{`SELECT count(*) FROM entry WHERE native_id IN ('alice','bob','home')`, 0},
-		{`SELECT count(*) FROM entry WHERE native_id='article' AND json_extract(attrs,'$.name')='A title'`, 1},
+		{`SELECT count(*) FROM entry WHERE native_id='article' AND json_extract(attrs,'$.title')='A title'`, 1},
 		{`SELECT count(*) FROM entry_blob WHERE kind='draft'`, 1},
 		{`SELECT count(*) FROM entry_blob WHERE kind='image'`, 1},
 		{`SELECT count(*) FROM entry WHERE state='deleted' AND text='' AND attrs IS NULL`, 1},

@@ -21,8 +21,7 @@ export function recordsFor(source, me, self = true) {
   function post(card, note) {
     const media = (note.images || []).map(imageOf).filter(Boolean);
     if (note.video) { const u = new URL(note.video); const source = u.href; u.search = u.hash = ""; media.push({ url: u.href, source, kind: "video" }); }
-    const attrs = { type: "Note", ...(note.title || card.title ? { name: note.title || card.title } : {}), url: url(card.id) };
-    if (media.length) attrs.attachment = media.map(x => x.url);
+    const attrs = { ...(note.title || card.title ? { title: note.title || card.title } : {}), url: url(card.id) };
     return { records: [entry("post", card.id, me.id, null, note.time || card.time, String(note.desc || "").replace(/\[话题\]#?/g, ""), attrs)], media };
   }
   function comment(noteId, item) {
@@ -34,8 +33,7 @@ export function recordsFor(source, me, self = true) {
     let text = item.rich || item.text || "";
     if (item.reply) text = text.replace(/^回复\s*\S+\s*[:：]\s*/, "");
     if (item.pictures?.length && !media.length) text = `${text} [图片]`.trim();
-    const attrs = { type: "Note", url: url(noteId) };
-    if (media.length) attrs.attachment = media.map(x => x.url);
+    const attrs = { url: url(noteId) };
     return { records: [...account(id, item.author), entry("comment", item.id, id, ref, Date.parse(item.published) || 0, text, attrs)], media };
   }
   return { start: { records: [...account(me.id, me.name), { type: "container", source, native_id: "public", kind: "feed" }] }, post, comment };

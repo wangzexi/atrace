@@ -31,16 +31,13 @@ export function recordsFor(source, user) {
   }
   function video(v) {
     const native = "video:" + v.bvid, owner = v.owner || v.upper, media = [image(v.pic || v.cover)].filter(Boolean);
-    const attrs = { type: "Video", name: v.title || "", url: "https://www.bilibili.com/video/" + v.bvid };
+    const attrs = { title: v.title || "", url: "https://www.bilibili.com/video/" + v.bvid };
     const summary = String(v.desc || v.intro || "").trim();
-    if (summary && summary !== "-") attrs.summary = summary;
-    if (media.length) attrs.attachment = media.map(x => x.url);
-    return { records: [...account(owner), { ...entry("post", native, id(owner?.mid), undefined, time(v.pubdate || v.pubtime)), text: "", attrs }], media };
+    return { records: [...account(owner), { ...entry("post", native, id(owner?.mid), undefined, time(v.pubdate || v.pubtime)), text: summary && summary !== "-" ? summary : "", attrs }], media };
   }
   function note(item, ref) {
     const author = item.modules?.module_author, native = "dynamic:" + item.id_str, media = pictures(item);
-    const attrs = { type: "Note", url: "https://www.bilibili.com/opus/" + item.id_str };
-    if (media.length) attrs.attachment = media.map(x => x.url);
+    const attrs = { url: "https://www.bilibili.com/opus/" + item.id_str };
     return { records: [...account(author), { ...entry("post", native, id(author?.mid), ref, time(author?.pub_ts)), text: text(item), attrs }], media };
   }
   function dynamic(item) {

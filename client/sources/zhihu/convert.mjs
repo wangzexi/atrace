@@ -46,11 +46,10 @@ export function recordsFor(source, me) {
     const media = [...new Map(body.attachment.map(image).filter(Boolean).map(file => [file.url, file])).values()];
     const question = idOf(entry.question?.id);
     const url = entry.type === "article" ? `https://zhuanlan.zhihu.com/p/${id}` : entry.type === "pin" ? `https://www.zhihu.com/pin/${id}` : question ? `https://www.zhihu.com/question/${question}/answer/${id}` : `https://www.zhihu.com/answer/${id}`;
-    const attrs = { type: entry.type === "article" ? "Article" : "Note" };
+    const attrs = {};
     const title = entry.question?.title || entry.title;
-    if (title) attrs.name = title;
+    if (title) attrs.title = title;
     attrs.url = url;
-    if (media.length) attrs.attachment = media.map(file => file.url);
     records.push({ ...base("post", native_id, author || "unknown", undefined, entry.created_time ?? entry.created), text: body.content, attrs });
     return { records, media: media.slice(0, 9) };
   }
@@ -61,7 +60,7 @@ export function recordsFor(source, me) {
     const id = idOf(segment.id), src = segment.source_content, sid = idOf(src?.token ?? src?.id);
     if (!id || !sid || !segment.content?.trim() || !["answer", "article"].includes(src.type)) return;
     const ref = `${src.type}:${sid}`, native = `highlight:${id}`;
-    const attrs = { type: "Note" };
+    const attrs = {};
     if (src.url) attrs.url = src.url;
     return { ref, native, group: { records: [{ ...base("post", native, uid, ref), text: segment.content.trim(), attrs }] } };
   }

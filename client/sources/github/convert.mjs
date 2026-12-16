@@ -25,11 +25,11 @@ export function targetRepoOf(target) {
 
 // The V2 records for this account's stars. The page gives no time for a star, so none is written.
 export function recordsFor(source, login) {
-  const entry = (kind, native_id, actor, ref, attrs) => ({ type: "entry", source, native_id, container_native_id: "public", actor_native_id: actor,
-    kind, ...(ref ? { ref_native_id: ref } : {}), ts: 0, observed_at: Date.now(), state: "live", ...(attrs ? { text: "", attrs } : {}) });
+  const entry = (kind, native_id, actor, ref, text, attrs) => ({ type: "entry", source, native_id, container_native_id: "public", actor_native_id: actor,
+    kind, ...(ref ? { ref_native_id: ref } : {}), ts: 0, observed_at: Date.now(), state: "live", ...(attrs ? { text, attrs } : {}) });
   const repo = card => ({ records: [
     { type: "account", source, native_id: card.owner, name: card.owner, is_self: card.owner === login },
-    entry("post", card.fullName, card.owner, null, { name: card.fullName, ...(card.description ? { summary: card.description } : {}), type: "Article", url: `https://github.com/${card.fullName}` }),
+    entry("post", card.fullName, card.owner, null, card.description || "", { title: card.fullName, url: `https://github.com/${card.fullName}` }),
   ] });
   return {
     start: { records: [{ type: "account", source, native_id: login, name: login, is_self: true }, { type: "container", source, native_id: "public", kind: "feed" }] },

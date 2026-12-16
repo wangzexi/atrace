@@ -304,8 +304,7 @@ export function recordsFor(source, me, name = "") {
       address.search = ""; address.hash = "";
       return { kind: item.type.toLowerCase(), url: address.href, source };
     });
-    const attrs = { type: "Note", ...(doc.name ? { name: doc.name } : {}), url: doc.url };
-    if (media.length) attrs.attachment = media.map(file => file.url);
+    const attrs = { ...(doc.name ? { title: doc.name } : {}), url: doc.url };
     let text = doc.content;
     const quoted = tweet.legacy.is_quote_status && unwrap(tweet.quoted_status_result?.result);
     if (quoted) text = withoutTrailingLink(text, statusUrl(quoted));

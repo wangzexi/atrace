@@ -54,7 +54,6 @@ test("synthetic articles produce the exact dry-run contract", async () => {
   expect(entries.map(entry => entry.native_id)).toEqual(["abc123", expect.stringMatching(/^[0-9a-f]{12}$/)]);
   expect(entries[0].text).toBe("Hello ![pic](assets/a.png) and ![again](assets/a.png) and ![odd](assets/b.bmp).");
   expect(entries[0].blobs).toHaveLength(1);
-  expect(entries[0].attrs.attachment).toEqual(["https://raw.githubusercontent.com/example/blog/main/first-post/assets/a.png"]);
 });
 
 test("a target reads one article, and an unknown one is an error", async () => {

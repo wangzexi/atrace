@@ -1,8 +1,8 @@
 {"type":"account","source":"github","native_id":"alex","name":"alex","is_self":true}
 {"type":"container","source":"github","native_id":"public","kind":"feed"}
 {"type":"account","source":"github","native_id":"example","name":"example","is_self":false}
-{"type":"entry","source":"github","native_id":"example/tool","container_native_id":"public","actor_native_id":"example","kind":"post","ts":0,"observed_at":1796083200000,"state":"live","text":"","attrs":{"name":"example/tool","summary":"A tool for things","type":"Article","url":"https://github.com/example/tool"}}
+{"type":"entry","source":"github","native_id":"example/tool","container_native_id":"public","actor_native_id":"example","kind":"post","ts":0,"observed_at":1796083200000,"state":"live","text":"A tool for things","attrs":{"title":"example/tool","url":"https://github.com/example/tool"}}
 {"type":"entry","source":"github","native_id":"bookmark:alex:example/tool","container_native_id":"public","actor_native_id":"alex","kind":"bookmark","ref_native_id":"example/tool","ts":0,"observed_at":1796083200000,"state":"live"}
 {"type":"account","source":"github","native_id":"alex","name":"alex","is_self":true}
-{"type":"entry","source":"github","native_id":"alex/mine","container_native_id":"public","actor_native_id":"alex","kind":"post","ts":0,"observed_at":1796083200000,"state":"live","text":"","attrs":{"name":"alex/mine","type":"Article","url":"https://github.com/alex/mine"}}
+{"type":"entry","source":"github","native_id":"alex/mine","container_native_id":"public","actor_native_id":"alex","kind":"post","ts":0,"observed_at":1796083200000,"state":"live","text":"","attrs":{"title":"alex/mine","url":"https://github.com/alex/mine"}}
 {"type":"entry","source":"github","native_id":"bookmark:alex:alex/mine","container_native_id":"public","actor_native_id":"alex","kind":"bookmark","ref_native_id":"alex/mine","ts":0,"observed_at":1796083200000,"state":"live"}

@@ -30,8 +30,7 @@ export function recordsFor(source, user) {
     const id = idOf(video);
     if (!id) throw new Error("Missing Douyin ID");
     const media = covers(video);
-    const attrs = { type: "Video", url: `https://www.douyin.com/video/${id}` };
-    if (media.length) attrs.attachment = [media[0].url];
+    const attrs = { url: `https://www.douyin.com/video/${id}` };
     return { records: [...account(video.author), { ...entry("post", id, String(video.author?.uid || "unknown"), undefined, Number(video.create_time || 0) * 1000), text: video.desc || "", attrs }], media: media.length ? [media[0]] : [] };
   }
   function reaction(video, kind) {

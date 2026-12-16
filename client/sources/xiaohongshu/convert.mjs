@@ -21,8 +21,7 @@ export function recordsFor(source, me) {
   function post(card, note) {
     const media = (note.images || []).map(imageOf).filter(Boolean);
     if (note.video) { const u = new URL(note.video); const source = u.href; u.search = u.hash = ""; media.push({ url: u.href, source, kind: "video" }); }
-    const attrs = { type: "Note", ...(note.title || card.title ? { name: note.title || card.title } : {}), url: url(card.id) };
-    if (media.length) attrs.attachment = media.map(x => x.url);
+    const attrs = { ...(note.title || card.title ? { title: note.title || card.title } : {}), url: url(card.id) };
     return { records: [entry("post", card.id, me.id, null, note.time || card.time, String(note.desc || "").replace(/\[话题\]#?/g, ""), attrs)], media };
   }
   function comment(noteId, item) {
@@ -34,15 +33,14 @@ export function recordsFor(source, me) {
     let text = item.rich || item.text || "";
     if (item.reply) text = text.replace(/^回复\s*\S+\s*[:：]\s*/, "");
     if (item.pictures?.length && !media.length) text = `${text} [图片]`.trim();
-    const attrs = { type: "Note", url: url(noteId) };
-    if (media.length) attrs.attachment = media.map(x => x.url);
+    const attrs = { url: url(noteId) };
     return { records: [...account(id, item.author), entry("comment", item.id, id, ref, Date.parse(item.published) || 0, text, attrs)], media };
   }
   function reaction(card, kind) {
     const groups = [];
     if (card.author.id !== me.id) {
       const image = imageOf(card.cover);
-      const attrs = { type: "Note", ...(card.title ? { name: card.title } : {}), url: url(card.id), ...(image ? { attachment: [image.url] } : {}) };
+      const attrs = { ...(card.title ? { title: card.title } : {}), url: url(card.id) };
       const seconds = /^[0-9a-f]{24}$/.test(card.id) ? parseInt(card.id.slice(0, 8), 16) : 0;
       groups.push({ records: [...account(card.author.id, card.author.name), entry("post", card.id, card.author.id, null, card.time || (seconds > 1e9 && seconds < 4e9 ? seconds * 1000 : 0), "", attrs)], media: image ? [image] : [] });
     }

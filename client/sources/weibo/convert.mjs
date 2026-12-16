@@ -148,8 +148,7 @@ export function recordsFor(source, user, origin = "https://weibo.com") {
       if (video) media.push({ ...video, kind: "video" });
     }
     const url = origin + "/" + (idOf(status.user) || uid) + "/" + (status.mblogid || idOf(status));
-    const attrs = { type: "Note", url };
-    if (media.length) attrs.attachment = media.map(file => file.url);
+    const attrs = { url };
     const record = entry(comment ? "comment" : "post", idOf(item), idOf(item.user) || "unknown", ref, item);
     return { records: [...account(item.user), { ...record, text, attrs }], media };
   }

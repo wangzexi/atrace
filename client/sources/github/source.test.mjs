@@ -60,7 +60,7 @@ test("a refresh reads one repository again and stores no star", async () => {
   };
   expect(await sync(page, { ...options, targets: ["example/tool"] }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip)).toBeUndefined();
   expect(saved.some(r => r.kind === "bookmark")).toBe(false);
-  expect(saved.find(r => r.kind === "post")).toMatchObject({ native_id: "example/tool", attrs: { summary: "A tool" } });
+  expect(saved.find(r => r.kind === "post")).toMatchObject({ native_id: "example/tool", text: "A tool" });
 });
 
 test("not logged in and platform blocks are told apart", async () => {

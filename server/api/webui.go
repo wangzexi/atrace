@@ -83,9 +83,9 @@ type webEntry struct {
 func webFeedPost(e *store.Entry, name, account string) *webPost {
 	p := &webPost{ID: e.Source + ":" + e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: webTime(e.TS)}
 	if e.Attrs != nil {
-		var a struct{ Name, URL string }
+		var a struct{ Title, URL string }
 		_ = json.Unmarshal([]byte(*e.Attrs), &a)
-		p.Title = a.Name
+		p.Title = a.Title
 		if strings.HasPrefix(a.URL, "https://") || strings.HasPrefix(a.URL, "http://") {
 			p.URL = a.URL
 		}

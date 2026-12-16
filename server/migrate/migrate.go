@@ -257,23 +257,23 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		}
 		lastObserved[id] = observed
 		attrs := map[string]any{}
-		for _, key := range []string{"type", "name", "url", "summary"} {
-			if v, ok := d[key]; ok {
-				attrs[key] = v
-			}
+		if v, ok := d["name"].(string); ok && v != "" {
+			attrs["title"] = v
+		}
+		if v, ok := d["url"].(string); ok && v != "" {
+			attrs["url"] = v
+		}
+		// A description that was the whole of an item (a video, a repository) is its text.
+		if summary, ok := d["summary"].(string); ok && text == "" {
+			text = summary
 		}
 		if attachments, ok := d["attachment"].([]any); ok {
-			urls := []string{}
 			for _, item := range attachments {
 				if a, ok := item.(map[string]any); ok {
 					if u, ok := a["url"].(string); ok && u != "" {
 						urlToObjects[u] = append(urlToObjects[u], id)
-						urls = append(urls, u)
 					}
 				}
-			}
-			if len(urls) > 0 {
-				attrs["attachment"] = urls
 			}
 		}
 		compact, er := json.Marshal(attrs)

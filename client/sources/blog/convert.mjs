@@ -81,8 +81,7 @@ export async function articleRecords(source, options, directory, text, files) {
     media.push({ url: `${raw}/${encodePath(`${directory}/${relative}`)}`, mime, bytes, kind: "image" });
   }
   const id = meta.id || (await sha256Hex(new TextEncoder().encode(directory))).slice(0, 12);
-  const attrs = { type: "Article", name: title, url: `https://github.com/${options.repository}/tree/${options.branch}/${encodePath(directory)}` };
-  if (media.length) attrs.attachment = media.map(file => file.url);
+  const attrs = { title, url: `https://github.com/${options.repository}/tree/${options.branch}/${encodePath(directory)}` };
   const author = options.login;
   return {
     id,

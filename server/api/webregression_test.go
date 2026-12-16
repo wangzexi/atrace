@@ -158,7 +158,7 @@ func TestWebPlainSearchMatchesFeedTitleAndAuthor(t *testing.T) {
 		{Type: "account", Source: "feed", NativeID: "title-owner", Name: "Title Owner", IsSelf: true},
 		{Type: "account", Source: "feed", NativeID: "foreign-author", Name: "distinctive-author-token"},
 		{Type: "entry", Source: "feed", NativeID: "foreign-post", ContainerNativeID: "home", ActorNativeID: "foreign-author", Kind: "post", Text: "foreign text", TS: 3},
-		{Type: "entry", Source: "feed", NativeID: "title-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "post", Text: "title body", Attrs: json.RawMessage(`{"name":"distinctive-title-token"}`), TS: 2},
+		{Type: "entry", Source: "feed", NativeID: "title-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "post", Text: "title body", Attrs: json.RawMessage(`{"title":"distinctive-title-token"}`), TS: 2},
 		{Type: "entry", Source: "feed", NativeID: "author-entry", ContainerNativeID: "home", ActorNativeID: "title-owner", Kind: "like", RefNativeID: "foreign-post", TS: 1},
 	}
 	_, h := webRegressionSetup(t, records)
