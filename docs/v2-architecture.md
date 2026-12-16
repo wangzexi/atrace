@@ -3,9 +3,9 @@
 Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**与**对话（Thread）**，并按时间线连成一体。
 
 系统由三部分组成：
-- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索与单向发布（`atrace sh` 读取是计划中的功能，尚未实现）。
+- **核心服务（Core）**：部署在内网主力机，管理单一私有库 `archive.sqlite`（设计保持标准 SQL，便于后期平滑迁移至 PostgreSQL）与内容寻址媒体库，负责永久归档、中文全文检索与公开发布（`atrace sh` 读取是计划中的功能，尚未实现）。
 - **数据源（Source）**：运行在任意设备上的数据提供者，由数据源自行命名上报（如 `pi-air`、`pi-mini-eu`、`wechat`、`x`），负责本地筛选与排班，通过 **`put`**（必选）写入核心，按需通过 **`refresh`**（可选）响应刷新。
-- **公开主页（`zexi.me`）**：仅托管由 **`publish`** 单向导出的公开产物（静态文件或只读子集 + 公开媒体），物理上不接触私有库与私有媒体。
+- **公开主页（`zexi.me`）**：就是同一个核心、同一个网页的访客视图。同一个数据库读出两种视图：主人看全部，访客只看主人标为公开的内容，实时读取，没有另存的公开副本。
 
 ---
 
@@ -21,7 +21,7 @@ Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**�
 2. **隐私边界在发布出口与查询层**
    - 一切入库内容默认私密；`admin`（个人界面、`atrace sh`、授权 AI）操作私有库 `archive.sqlite` 上的视图。
    - 公开与否完全由主人在 `admin` 中主动标记，支持发布单条 **`entry`**（帖子、评论、转发、点赞、收藏）或整个会话 **`container`**（如分享一段精彩的 GPT / Pi 对话，按创建时间呈现在时间线上）。
-   - 对外公开链接使用 `publication.ref`（随机短串）或自定义 `alias`，内部整数主键不暴露给公网。
+   - 对外公开链接使用 `publication.ref`（随机短串）或自定义 `alias`。`publication` 只是“这条/这段对话是公开的”的标记，访客读到的是库里的当前内容。访客看不到别人的回复和引用，也看不到对话所在的设备、工作目录、会话编号和运行环境。
    - 数据库硬约束禁止发布任何已删除/擦除（`state = 'deleted'`）的条目，并禁止把 `kind = 'feed'` 的社交广场容器整体发布；对含他人隐私的 `direct` / `group` 会话在 `admin` 界面做二次确认提醒。
    - 所有读取请求（含搜索与媒体签名）在 Core 查询层校验 Token 作用域；媒体下载与签名必须确认当前 Token 可见的条目引用了该 `sha256`。
 
@@ -32,7 +32,7 @@ Atrace 是个人数字档案系统，统一归档个人的**动态（Feed）**�
    - **`deleted`（主人删除或擦除敏感内容）**：在单一事务内将该 `entry` 变为不含内容的空壳墓碑（`state = 'deleted'`、`text = ''`、`attrs = NULL`，**保留 `ref_native_id` 避免弄断 AI 分支或评论树链条**），删除其全部 `entry_revision`、`entry_blob` 与 `entry_fts` 行，按 `publication.snapshot_json` 的 `$.entry_ids` 定位并剔除/删除所有包含该条目的发布行并重建公开站；持有写连接确认 `blob` 零引用后立即删除物理文件与 `blob` 行，提交后执行 `PRAGMA wal_checkpoint(TRUNCATE)`。删除整个容器时同理：清空容器 `title`/`meta` 并将其中所有条目批量墓碑化，不物理删行。因为 `(source, native_id)` 仍占坑位，后续历史回灌命中即自动丢弃。注：此前已生成的历史离线备份快照中仍包含旧内容。
 
 4. **媒体存储与计算解耦**
-   所有媒体按 `sha256` 内容寻址，数据库不存本地路径或对象存储 URL。初期存本地 `blobs/ab/cd/<sha256>`，后期可将对象迁至私有 S3/R2（数据库结构不变），Core 验权后签发短时 Presigned URL 直连访问；公开媒体在 `publish` 时剥离 EXIF/GPS 后独立复制到公开目录或公开 Bucket。
+   所有媒体按 `sha256` 内容寻址，数据库不存本地路径或对象存储 URL。初期存本地 `blobs/ab/cd/<sha256>`，后期可将对象迁至私有 S3/R2（数据库结构不变），Core 验权后签发短时 Presigned URL 直连访问；访客只能读取属于公开内容的媒体（草稿附件除外）。
 
 ---
 
@@ -150,7 +150,6 @@ CREATE TABLE IF NOT EXISTS publication (
   entry_id INTEGER REFERENCES entry (id) ON DELETE CASCADE,
   container_id INTEGER REFERENCES container (id) ON DELETE CASCADE,
   alias TEXT UNIQUE,                        -- 可选可读短链 /<alias>
-  snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json) AND json_type(snapshot_json, '$.entry_ids') = 'array'),
   published_at BIGINT NOT NULL,
   CHECK ((entry_id IS NULL) != (container_id IS NULL))
 );
@@ -245,8 +244,8 @@ END;
    - Go 侧按 Unicode rune 预切分入 `entry_fts`：标点与换行输出 **`\uE000`** 作为真实独立哨兵 token；连续汉字 `>= 2` 字切相邻双字（bigram），孤立单字保留单字 token，英文/数字保持完整词。
    - 查询侧同规则切分并用双引号包裹每个 token 防语法注入；Token 作用域过滤与 `MATCH` 在同一 SQL 内完成；单字中文查询在授权范围内用 `instr()` 匹配。
 3. **公开发布（`zexi.me`）**
-   - `publish` 由主人在 `admin` 中主动触发，生成随机短串 `ref`，按公开字段白名单构造快照并**强制写入 `$.entry_ids`**（供 `deleted`/擦除时精准连带清理）：发布 `entry` 锁定当前版本；发布会话 `container`（如 GPT 对话）冻结当前活跃主干路径并自动跳过任何 `state = 'deleted'` 条目。
-   - 导出图片剥离 EXIF/GPS，自动跳过 `kind = 'draft'` 附件；每次发布或撤销均从 `publication` 表全量重建公开产物（删行即撤回并清理公开媒体）。
+   - 主人在网页里把一条帖子或一段对话标为公开：写一行 `publication`（随机短串 `ref`，可选 `alias`）。取消公开就是删这一行，立刻生效。
+   - 访客请求走与主人相同的接口，只是查询限定在已公开的内容；其中跳过 `state = 'deleted'` 的条目和 `kind = 'draft'` 的附件。删除或擦除一条已公开的帖子时，它的公开标记随之删除。
 4. **一致性备份**
    - 用 SQLite Online Backup API 生成 `archive.sqlite` 快照 → 从该快照枚举引用的 `blob.sha256` 复制并校验哈希（离线清理孤儿 blob 时避开备份窗口）。
 5. **`atrace sh` 视图（计划，尚未实现）**
@@ -261,7 +260,7 @@ END;
 - **Phase 2（按需扩展）**：接微信、飞书（`topic` 子容器）、ChatGPT/Gemini；接入 S3/R2 私有/公开对象存储。
 
 ### 测试围栏
-1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整段 `ai` `container` 后可在公开站展示（对外走随机 `ref`），禁止整体发布 `feed` 广场容器，发布后再删除/擦除重建即彻底消失。
+1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整段 `ai` `container` 后可在公开站展示（对外走随机 `ref`），禁止整体发布 `feed` 广场容器，发布后再删除/擦除即彻底消失。
 2. **AI 权限隔离**：只读 `feed` 的 Token 执行搜索、`cat` 或下载私聊媒体 → 全部 403 / 不可见。
 3. **多数据源与乱序**：`pi-air` 与 `pi-mini-eu` 互不冲突；双端共享 `wechat` 靠 `(source, native_id)` 零重复；错传同 `(source, native_id)` 不同容器返回 `409`；子回复先于父条目到达不报错；容器缺失返回 `422 missing_containers`。
 4. **防倒退与补全不覆盖**：一端标 `gone` / `undone` 或导入含附件消息后，另一端重放旧快照或 `text-only` 记录，状态不倒退、附件不消失；语音转写写入 `entry.text` 后可直接被搜索命中。

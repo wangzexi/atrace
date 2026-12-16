@@ -31,8 +31,8 @@ func TestRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", NewHandler(s, ""))
-	RegisterWebUI(mux, s, dir, "", false, SiteConfig{})
+	mux.Handle("/v1/", NewHandler(s))
+	RegisterWebUI(mux, s, dir, false, SiteConfig{})
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	request := func(method, path, token, body string) *httptest.ResponseRecorder {

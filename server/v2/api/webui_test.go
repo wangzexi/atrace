@@ -13,7 +13,7 @@ import (
 	"github.com/wangzexi/atrace/server/v2/store"
 )
 
-func TestWebUIConversationAndSnapshot(t *testing.T) {
+func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	d := t.TempDir()
 	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
 	if err != nil {
@@ -34,7 +34,7 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterWebUI(mux, s, dir, "", true, SiteConfig{})
+	RegisterWebUI(mux, s, dir, true, SiteConfig{})
 	get := func(h http.Handler, path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -47,25 +47,29 @@ func TestWebUIConversationAndSnapshot(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"source":"ai"`) || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "inactive") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	p, err := s.PublishContainer(ctx, 1, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = p
-	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "private revision", TS: 2, ObservedAt: 1}}); err != nil {
-		t.Fatal(err)
-	}
 	visitor := http.NewServeMux()
-	RegisterWebUI(visitor, s, dir, "", false, SiteConfig{})
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
+	for _, path := range []string{"/api/entry?ref=c01", "/api/conversations/1", "/c01.md"} {
+		if w := get(visitor, path); w.Code != 404 {
+			t.Fatalf("%s before publishing: %d", path, w.Code)
+		}
+	}
+	if _, err = s.PublishContainer(ctx, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	// one database, two views: what the owner changes later, the visitor sees
+	if err = s.PutBatch(ctx, "admin", []store.PutRecord{{Type: "entry", Source: "ai", NativeID: "two", Kind: "message", ContainerNativeID: "s", ActorNativeID: "assistant", RefNativeID: "one", Text: "revised answer", TS: 2, ObservedAt: 1}}); err != nil {
+		t.Fatal(err)
+	}
 	w = get(visitor, "/api/entry?ref=c01")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "answer") || strings.Contains(w.Body.String(), "private revision") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "revised answer") || strings.Contains(w.Body.String(), "inactive") || strings.Contains(w.Body.String(), `"id":"s"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, path := range []string{"/c01.md", "/index.md"} {
-		md := get(visitor, path)
-		if md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "answer") || strings.Contains(md.Body.String(), "private revision") {
-			t.Fatal(path, md.Code, md.Body.String())
-		}
+	if md := get(visitor, "/c01.md"); md.Code != 200 || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") || !strings.Contains(md.Body.String(), "revised answer") {
+		t.Fatal(md.Code, md.Body.String())
+	}
+	if md := get(visitor, "/index.md?types=Chat"); md.Code != 200 || !strings.Contains(md.Body.String(), "Chat") {
+		t.Fatal(md.Code, md.Body.String())
 	}
 	var v webEntry
 	if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Source != "ai" || len(v.Replies) != 1 {
@@ -80,7 +84,7 @@ func TestPutRawSidecarAfterCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	h := NewHandlerWithRaw(s, "", true, filepath.Join(d, "raw"))
+	h := NewHandlerWithRaw(s, true, filepath.Join(d, "raw"))
 	put := func(body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/put", strings.NewReader(body)))
@@ -119,7 +123,7 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterWebUI(mux, s, d, "", true, SiteConfig{})
+	RegisterWebUI(mux, s, d, true, SiteConfig{})
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -165,10 +169,63 @@ func TestWebDailySlicesAndConversations(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	visitor := http.NewServeMux()
-	RegisterWebUI(visitor, s, d, "", false, SiteConfig{})
+	RegisterWebUI(visitor, s, d, false, SiteConfig{})
 	w = httptest.NewRecorder()
 	visitor.ServeHTTP(w, httptest.NewRequest("GET", "/api/conversations", nil))
 	if w.Code != 401 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestVisitorSeesNothingAboutTheMachine(t *testing.T) {
+	d := t.TempDir()
+	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	meta := json.RawMessage(`{"platform":"codex","device":"studio-mac","cwd":"/home/secret/project","environment":{"os":"darwin"}}`)
+	err = s.PutBatch(ctx, "admin", []store.PutRecord{
+		{Type: "container", Source: "codex-studio", NativeID: "session-9f3", Kind: "ai", Title: "Chat", Meta: meta},
+		{Type: "container", Source: "codex-studio", NativeID: "hidden", Kind: "ai", Title: "Hidden"},
+		{Type: "entry", Source: "codex-studio", NativeID: "m1", Kind: "message", ContainerNativeID: "session-9f3", ActorNativeID: "user", Text: "hello", TS: 1, Attrs: json.RawMessage(`{"tools":["bash"]}`)},
+		{Type: "entry", Source: "codex-studio", NativeID: "h1", Kind: "message", ContainerNativeID: "hidden", ActorNativeID: "user", Text: "unpublished words", TS: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PublishContainer(ctx, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(d, "web")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	w := get("/api/conversations/1")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "hello") || !strings.Contains(w.Body.String(), "bash") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for _, secret := range []string{"studio-mac", "/home/secret", "session-9f3", "darwin"} {
+		for _, path := range []string{"/api/conversations/1", "/api/entry?ref=c01", "/api/entries?types=Chat"} {
+			if body := get(path).Body.String(); strings.Contains(body, secret) {
+				t.Fatalf("%s leaks %q: %s", path, secret, body)
+			}
+		}
+	}
+	if w = get("/api/entries?types=Chat"); strings.Contains(w.Body.String(), "unpublished words") || strings.Contains(w.Body.String(), "Hidden") {
+		t.Fatal(w.Body.String())
+	}
+	for _, path := range []string{"/api/conversations/2", "/api/entry?ref=c02", "/api/conversations"} {
+		if w = get(path); w.Code != 404 && w.Code != 401 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
 	}
 }

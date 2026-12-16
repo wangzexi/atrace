@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -165,34 +164,6 @@ func (s *Store) WebAlias(ctx context.Context, ref, alias string) error {
 		_, e := tx.ExecContext(ctx, `UPDATE publication SET alias=? WHERE ref=?`, nullable(alias), ref)
 		return e
 	})
-}
-
-type WebPublic struct {
-	Ref, Alias           string
-	EntryID, ContainerID int64
-	Snapshot             Snapshot
-	PublishedAt          int64
-}
-
-func (s *Store) WebPublications(ctx context.Context) ([]WebPublic, error) {
-	rows, err := s.reader.QueryContext(ctx, `SELECT ref,COALESCE(alias,''),COALESCE(entry_id,0),COALESCE(container_id,0),snapshot_json,published_at FROM publication WHERE entry_id IS NULL OR entry_id NOT IN (SELECT entry_id FROM web_hidden) ORDER BY published_at DESC,id DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []WebPublic{}
-	for rows.Next() {
-		var p WebPublic
-		var snap string
-		if err = rows.Scan(&p.Ref, &p.Alias, &p.EntryID, &p.ContainerID, &snap, &p.PublishedAt); err != nil {
-			return nil, err
-		}
-		if err = json.Unmarshal([]byte(snap), &p.Snapshot); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
 }
 
 func (s *Store) WebOrderPeople(ctx context.Context, ids []int64) error {

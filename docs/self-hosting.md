@@ -16,7 +16,7 @@
   --addr 127.0.0.1:8184 --site-title 'My Notes'
 ```
 
-可选参数：`--public-out <目录>` 把公开内容导出成静态页并在 `/public/` 提供，`--raw-dir <目录>` 保留迁移时的原始记录，`--site-footer <HTML>` 页脚。本机试用可以加 `--dev-no-auth`，它不要求登录，只在可信网络里使用。
+可选参数：`--raw-dir <目录>` 保留迁移时的原始记录，`--site-footer <HTML>` 页脚。本机试用可以加 `--dev-no-auth`，它不要求登录，只在可信网络里使用。
 
 给数据源生成写入令牌（`--scope` 可以限制到某个来源，例如 `write:pi-air`）：
 

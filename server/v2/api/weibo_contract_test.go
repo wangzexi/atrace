@@ -23,13 +23,13 @@ func TestWeiboGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	core := NewHandler(s, "")
+	core := NewHandler(s)
 	token, err := s.CreateToken("write:weibo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	web := http.NewServeMux()
-	RegisterWebUI(web, s, dir, "", true, SiteConfig{})
+	RegisterWebUI(web, s, dir, true, SiteConfig{})
 	fixture := func(name string) []byte {
 		t.Helper()
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "sources", "weibo", "testdata", name))

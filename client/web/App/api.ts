@@ -254,6 +254,7 @@ export interface ConversationDetail {
     text: string
     tools: string[]
   }[]
+  owner: boolean
   hasMultipleBranches: boolean
   chatSelf?: string
 }

@@ -27,7 +27,7 @@ func webRegressionSetup(t *testing.T, records []store.PutRecord) (*store.Store, 
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterWebUI(mux, s, dir, "", true, SiteConfig{})
+	RegisterWebUI(mux, s, dir, true, SiteConfig{})
 	return s, mux
 }
 

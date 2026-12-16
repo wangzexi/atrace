@@ -18,7 +18,7 @@ func TestAgySourceGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	h := NewHandler(s, "")
+	h := NewHandler(s)
 	token, err := s.CreateToken("admin")
 	if err != nil {
 		t.Fatal(err)

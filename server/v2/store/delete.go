@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"os"
 )
 
@@ -25,60 +24,8 @@ func (s *Store) eraseEntry(ctx context.Context, tx *sql.Tx, id int64, hashes map
 	if e != nil {
 		return e
 	}
-	rows, e = tx.QueryContext(ctx, `SELECT id,entry_id,snapshot_json FROM publication WHERE EXISTS (SELECT 1 FROM json_each(snapshot_json,'$.entry_ids') WHERE value=?)`, id)
-	if e != nil {
+	if _, e = tx.ExecContext(ctx, `DELETE FROM publication WHERE entry_id=?`, id); e != nil {
 		return e
-	}
-	type pub struct {
-		id    int64
-		entry sql.NullInt64
-		raw   string
-	}
-	var pubs []pub
-	for rows.Next() {
-		var p pub
-		if e = rows.Scan(&p.id, &p.entry, &p.raw); e != nil {
-			rows.Close()
-			return e
-		}
-		pubs = append(pubs, p)
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		return e
-	}
-	for _, p := range pubs {
-		if p.entry.Valid {
-			_, e = tx.ExecContext(ctx, `DELETE FROM publication WHERE id=?`, p.id)
-		} else {
-			var snap Snapshot
-			if e = json.Unmarshal([]byte(p.raw), &snap); e != nil {
-				return e
-			}
-			ids := []int64{}
-			entries := []PublicEntry{}
-			for _, v := range snap.EntryIDs {
-				if v != id {
-					ids = append(ids, v)
-				}
-			}
-			for _, v := range snap.Entries {
-				if v.ID != id {
-					entries = append(entries, v)
-				}
-			}
-			snap.EntryIDs = ids
-			snap.Entries = entries
-			var b []byte
-			b, e = json.Marshal(snap)
-			if e == nil {
-				_, e = tx.ExecContext(ctx, `UPDATE publication SET snapshot_json=? WHERE id=?`, string(b), p.id)
-			}
-		}
-		if e != nil {
-			return e
-		}
 	}
 	for _, q := range []string{`UPDATE entry SET state='deleted',text='',attrs=NULL WHERE id=?`, `DELETE FROM entry_revision WHERE entry_id=?`, `DELETE FROM entry_blob WHERE entry_id=?`, `DELETE FROM entry_fts WHERE rowid=?`} {
 		if _, e = tx.ExecContext(ctx, q, id); e != nil {

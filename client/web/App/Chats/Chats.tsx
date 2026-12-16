@@ -130,7 +130,7 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
     if (
       !detail.container.public &&
       !window.confirm(
-        '公开当前分支的完整对话？折叠的运行环境、工具记录和文件路径也可能出现在公开页面中。',
+        '公开这段对话？访客能看到对话文字和工具名称，看不到工作目录、设备、会话编号和运行环境。',
       )
     )
       return
@@ -150,108 +150,103 @@ export default function Chats({ id, targetDay }: { id: number; targetDay?: strin
       <section ref={section} className="chats" aria-label="对话">
         {detail && (
           <div className="chat-head">
-            <div className="entry-more">
-              <div className="chat-menu" ref={infoRef}>
-                <button
-                  className="entry-more-button"
-                  type="button"
-                  aria-label="对话信息"
-                  aria-expanded={info}
-                  data-tip={info ? undefined : '信息'}
-                  onClick={() => setInfo(!info)}
-                >
-                  <Info aria-hidden="true" strokeWidth={2} />
-                </button>
-                {info && (
-                  <dl className="entry-menu chat-info">
-                    {sourceInfo(detail.container.meta).map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd className={label === '工作目录' ? 'mono' : undefined}>{value}</dd>
-                      </div>
-                    ))}
-                    {typeof detail.container.meta.environment === 'string' && detail.container.meta.environment && (
-                      <div>
-                        <dt>运行环境</dt>
-                        <dd><pre>{detail.container.meta.environment}</pre></dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>消息</dt>
-                      <dd>{detail.container.messageCount} 条</dd>
-                    </div>
-                    <div>
-                      <dt>时间</dt>
-                      <dd>
-                        {when.format(new Date(detail.container.createdAt))} –{' '}
-                        {when.format(new Date(detail.container.updatedAt))}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>会话 ID</dt>
-                      <dd className="mono">{detail.container.nativeId}</dd>
-                    </div>
-                  </dl>
-                )}
-              </div>
-              <button
-                className="entry-more-button"
-                type="button"
-                disabled={busy}
-                aria-label={detail.container.public ? '已公开，点击取消公开' : '未公开，点击公开'}
-                aria-pressed={detail.container.public}
-                data-tip={detail.container.public ? '已公开' : '未公开'}
-                onClick={() => void togglePublic()}
-              >
-                {detail.container.public ? (
-                  <Globe aria-hidden="true" strokeWidth={2} />
-                ) : (
-                  <GlobeOff aria-hidden="true" strokeWidth={2} />
-                )}
-              </button>
-              {(detail.hasMultipleBranches || detail.container.public) && (
-                <div className="chat-menu" ref={menuRef}>
+            {detail.owner && (
+              <div className="entry-more">
+                <div className="chat-menu" ref={infoRef}>
                   <button
                     className="entry-more-button"
                     type="button"
-                    aria-label="更多"
-                    aria-expanded={menu}
-                    data-tip={menu ? undefined : '更多'}
-                    onClick={() => setMenu(!menu)}
+                    aria-label="对话信息"
+                    aria-expanded={info}
+                    data-tip={info ? undefined : '信息'}
+                    onClick={() => setInfo(!info)}
                   >
-                    <Ellipsis aria-hidden="true" strokeWidth={2} />
+                    <Info aria-hidden="true" strokeWidth={2} />
                   </button>
-                  {menu && (
-                    <div className="entry-menu" role="menu">
-                      {detail.hasMultipleBranches && (
-                        <button
-                          type="button"
-                          role="menuitemcheckbox"
-                          aria-checked={branches}
-                          onClick={() => {
-                            setBranches(!branches)
-                            setMenu(false)
-                          }}
-                        >
-                          全部分支
-                          {branches && <Check size={14} aria-hidden="true" />}
-                        </button>
-                      )}
-                      {detail.container.public && (
-                        <a
-                          role="menuitem"
-                          href={`/public/p/${detail.container.ref}.html`}
-                          target="_blank"
-                          rel="noopener"
-                        >
-                          查看公开页面
-                        </a>
-                      )}
-                    </div>
+                  {info && (
+                    <dl className="entry-menu chat-info">
+                      {sourceInfo(detail.container.meta).map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd className={label === '工作目录' ? 'mono' : undefined}>{value}</dd>
+                        </div>
+                      ))}
+                      {typeof detail.container.meta.environment === 'string' &&
+                        detail.container.meta.environment && (
+                          <div>
+                            <dt>运行环境</dt>
+                            <dd>
+                              <pre>{detail.container.meta.environment}</pre>
+                            </dd>
+                          </div>
+                        )}
+                      <div>
+                        <dt>消息</dt>
+                        <dd>{detail.container.messageCount} 条</dd>
+                      </div>
+                      <div>
+                        <dt>时间</dt>
+                        <dd>
+                          {when.format(new Date(detail.container.createdAt))} –{' '}
+                          {when.format(new Date(detail.container.updatedAt))}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>会话 ID</dt>
+                        <dd className="mono">{detail.container.nativeId}</dd>
+                      </div>
+                    </dl>
                   )}
                 </div>
-              )}
-            </div>
+                <button
+                  className="entry-more-button"
+                  type="button"
+                  disabled={busy}
+                  aria-label={detail.container.public ? '已公开，点击取消公开' : '未公开，点击公开'}
+                  aria-pressed={detail.container.public}
+                  data-tip={detail.container.public ? '已公开' : '未公开'}
+                  onClick={() => void togglePublic()}
+                >
+                  {detail.container.public ? (
+                    <Globe aria-hidden="true" strokeWidth={2} />
+                  ) : (
+                    <GlobeOff aria-hidden="true" strokeWidth={2} />
+                  )}
+                </button>
+                {detail.hasMultipleBranches && (
+                  <div className="chat-menu" ref={menuRef}>
+                    <button
+                      className="entry-more-button"
+                      type="button"
+                      aria-label="更多"
+                      aria-expanded={menu}
+                      data-tip={menu ? undefined : '更多'}
+                      onClick={() => setMenu(!menu)}
+                    >
+                      <Ellipsis aria-hidden="true" strokeWidth={2} />
+                    </button>
+                    {menu && (
+                      <div className="entry-menu" role="menu">
+                        {detail.hasMultipleBranches && (
+                          <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            aria-checked={branches}
+                            onClick={() => {
+                              setBranches(!branches)
+                              setMenu(false)
+                            }}
+                          >
+                            全部分支
+                            {branches && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="entry-head chat-heading">
               <strong>{detail.chatSelf || '我'}</strong>
               <Verb action="对话" />

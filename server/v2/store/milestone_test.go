@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -114,10 +113,6 @@ func TestMilestoneArchive(t *testing.T) {
 	ps, e := s.ListPublications(ctx)
 	if e != nil || len(ps) != 1 {
 		t.Fatal(e)
-	}
-	var snap Snapshot
-	if e = json.Unmarshal(ps[0].Snapshot, &snap); e != nil || len(snap.EntryIDs) != 2 {
-		t.Fatalf("snapshot %s %v", ps[0].Snapshot, e)
 	}
 	for _, p := range []string{db, db + "-wal"} {
 		b, e := os.ReadFile(p)
@@ -234,12 +229,7 @@ func TestActiveBranchAndAllBranches(t *testing.T) {
 	if e != nil || len(a) != 3 {
 		t.Fatalf("all %v %v", a, e)
 	}
-	p, e := s.PublishContainer(ctx, cs[0].ID, "")
-	if e != nil {
+	if _, e = s.PublishContainer(ctx, cs[0].ID, ""); e != nil {
 		t.Fatal(e)
-	}
-	var snap Snapshot
-	if e = json.Unmarshal(p.Snapshot, &snap); e != nil || len(snap.Entries) != 2 || snap.Entries[1].Text != "c" {
-		t.Fatalf("snapshot %s %v", p.Snapshot, e)
 	}
 }

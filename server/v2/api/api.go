@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wangzexi/atrace/server/v2/publish"
 	"github.com/wangzexi/atrace/server/v2/rawlog"
 	"github.com/wangzexi/atrace/server/v2/store"
 	"io"
@@ -17,19 +16,19 @@ import (
 	"unicode/utf8"
 )
 
-func NewHandler(st *store.Store, publicOutDir string) http.Handler {
-	return NewHandlerWithOptions(st, publicOutDir, false)
+func NewHandler(st *store.Store) http.Handler {
+	return NewHandlerWithOptions(st, false)
 }
 
-func NewHandlerWithOptions(st *store.Store, publicOutDir string, noAuth bool) http.Handler {
-	return newHandler(st, publicOutDir, noAuth, "")
+func NewHandlerWithOptions(st *store.Store, noAuth bool) http.Handler {
+	return newHandler(st, noAuth, "")
 }
 
-func NewHandlerWithRaw(st *store.Store, publicOutDir string, noAuth bool, rawDir string) http.Handler {
-	return newHandler(st, publicOutDir, noAuth, rawDir)
+func NewHandlerWithRaw(st *store.Store, noAuth bool, rawDir string) http.Handler {
+	return newHandler(st, noAuth, rawDir)
 }
 
-func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string) http.Handler {
+func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 	var publicationMu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scope := "admin"
@@ -79,12 +78,6 @@ func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string
 				return false
 			}
 			return true
-		}
-		export := func() error {
-			if publicOutDir != "" {
-				return publish.ExportStatic(ctx, st, publicOutDir)
-			}
-			return nil
 		}
 		parseID := func(s string) (int64, error) {
 			id, e := strconv.ParseInt(s, 10, 64)
@@ -311,9 +304,6 @@ func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string
 				http.NotFound(w, r)
 				return
 			}
-			if e == nil {
-				e = export()
-			}
 			if e != nil {
 				fail(e)
 				return
@@ -343,9 +333,6 @@ func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string
 				fail(fmt.Errorf("specify one target"))
 				return
 			}
-			if e == nil {
-				e = export()
-			}
 			if e != nil {
 				fail(e)
 				return
@@ -358,9 +345,6 @@ func newHandler(st *store.Store, publicOutDir string, noAuth bool, rawDir string
 				return
 			}
 			e = st.Unpublish(ctx, strings.TrimPrefix(path, "/v1/publish/"))
-			if e == nil {
-				e = export()
-			}
 			if e != nil {
 				fail(e)
 				return

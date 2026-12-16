@@ -91,7 +91,6 @@ CREATE TABLE IF NOT EXISTS publication (
   entry_id INTEGER REFERENCES entry (id) ON DELETE CASCADE,
   container_id INTEGER REFERENCES container (id) ON DELETE CASCADE,
   alias TEXT UNIQUE,                        -- 可选可读短链 /<alias>
-  snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json) AND json_type(snapshot_json, '$.entry_ids') = 'array'),
   published_at BIGINT NOT NULL,
   CHECK ((entry_id IS NULL) != (container_id IS NULL))
 );

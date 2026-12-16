@@ -12,7 +12,6 @@ import (
 
 	"github.com/wangzexi/atrace/server/v2/api"
 	"github.com/wangzexi/atrace/server/v2/migrate"
-	"github.com/wangzexi/atrace/server/v2/publish"
 	"github.com/wangzexi/atrace/server/v2/store"
 )
 
@@ -40,7 +39,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	blobs := f.String("blobs", "", "blobs")
 	addr := f.String("addr", "127.0.0.1:8184", "address")
 	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
-	publicOut := f.String("public-out", "", "public output")
 	siteTitle := f.String("site-title", "Atrace", "web page title")
 	siteFooter := f.String("site-footer", "", "trusted HTML for the web page footer")
 	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
@@ -48,10 +46,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	scope := f.String("scope", "admin", "scope")
 	from := f.String("from", "", "v1 database")
 	files := f.String("files", "", "v1 files")
-	outDir := f.String("out", "", "output")
-	entry := f.Int64("entry", 0, "entry")
-	container := f.Int64("container", 0, "container")
-	alias := f.String("alias", "", "alias")
 	to := f.String("to", "", "backup")
 	if e := f.Parse(args); e != nil {
 		return e
@@ -65,11 +59,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch cmd {
 	case "serve":
 		mux := http.NewServeMux()
-		mux.Handle("/v1/", api.NewHandlerWithRaw(s, *publicOut, *noAuth, *rawDir))
-		if *publicOut != "" {
-			mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir(*publicOut))))
-		}
-		api.RegisterWebUI(mux, s, *webDir, *publicOut, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
+		mux.Handle("/v1/", api.NewHandlerWithRaw(s, *noAuth, *rawDir))
+		api.RegisterWebUI(mux, s, *webDir, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
 		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)
@@ -85,22 +76,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return e
 	case "backup":
 		return s.Backup(ctx, *to)
-	case "publish":
-		if *outDir == "" {
-			return fmt.Errorf("out required")
-		}
-		if *entry > 0 && *container > 0 {
-			return fmt.Errorf("specify at most one target")
-		}
-		if *entry > 0 {
-			_, e = s.PublishEntry(ctx, *entry, *alias)
-		} else if *container > 0 {
-			_, e = s.PublishContainer(ctx, *container, *alias)
-		}
-		if e != nil {
-			return e
-		}
-		return publish.ExportStatic(ctx, s, *outDir)
 	case "sh":
 		if len(rest) == 0 {
 			return fmt.Errorf("shell command required")

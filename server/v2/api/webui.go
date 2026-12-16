@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangzexi/atrace/server/v2/publish"
 	"github.com/wangzexi/atrace/server/v2/store"
 )
 
@@ -100,32 +99,26 @@ func webRef(typ string, id int64) string {
 	}
 	return fmt.Sprintf("e%02d", id)
 }
-func publicEntry(p store.WebPublic) webEntry {
-	id, typ := p.EntryID, "entry"
-	if p.ContainerID != 0 {
-		id, typ = p.ContainerID, "container"
+
+// visitorView is what a visitor sees of an entry: the words and pictures of what the owner published,
+// never other people's replies, quoted posts or internal ids.
+func visitorView(x webEntry) webEntry {
+	x.ActivityID = 0
+	if strings.HasPrefix(x.Ref, "c") {
+		// a conversation's id on its platform is the session id
+		x.ID = x.Ref
+		if x.Post != nil {
+			p := *x.Post
+			p.ID = x.Ref
+			x.Post = &p
+		}
 	}
-	ref := webRef(typ, id)
-	x := webEntry{Ref: ref, ID: ref, Type: "Create", Public: true, Alias: p.Alias, Published: webTime(p.PublishedAt), Observed: webTime(p.PublishedAt), Post: &webPost{ID: ref, Title: p.Snapshot.Title, Published: webTime(p.PublishedAt)}}
-	for i, e := range p.Snapshot.Entries {
-		if i == 0 {
-			x.Source = e.Source
-			x.Published = webTime(e.TS)
-			x.Post.Published = x.Published
-			x.Post.Content = e.Text
-			if typ == "entry" {
-				x.Type = map[string]string{"post": "Create", "comment": "Create", "repost": "Announce", "like": "Like", "bookmark": "Add"}[e.Kind]
-			}
-			for _, b := range e.Blobs {
-				if b.Kind == "image" {
-					x.Post.Images = append(x.Post.Images, "/files/"+b.SHA256)
-				}
-				if b.Kind == "video" {
-					x.Post.Videos = append(x.Post.Videos, "/files/"+b.SHA256)
-				}
-			}
-		} else {
-			x.Replies = append(x.Replies, webReply{Published: webTime(e.TS), Content: e.Text})
+	if !strings.HasPrefix(x.Ref, "c") && !strings.HasPrefix(x.Ref, "d") {
+		x.Quote, x.ReplyTo, x.Replies = nil, nil, nil
+		if x.Post != nil {
+			p := *x.Post
+			p.InReplyTo = ""
+			x.Post = &p
 		}
 	}
 	return x
@@ -137,7 +130,7 @@ type SiteConfig struct {
 	Footer string
 }
 
-func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDir string, noAuth bool, site SiteConfig) {
+func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAuth bool, site SiteConfig) {
 	if site.Title == "" {
 		site.Title = "Atrace"
 	}
@@ -160,6 +153,10 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		}
 		scope, e := st.AuthToken(token)
 		return e == nil && scope == "admin"
+	}
+	// A visitor never makes a device refresh anything.
+	refresh := func(r *http.Request, item store.BrowserItem) bool {
+		return owner(r) && refreshItem(r, st, item)
 	}
 	respond := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -220,28 +217,10 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 	})
 	mux.HandleFunc("GET /files/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		h := r.PathValue("hash")
-		if !owner(r) {
-			pubs, err := st.WebPublications(r.Context())
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			allowed := false
-			for _, p := range pubs {
-				for _, entry := range p.Snapshot.Entries {
-					for _, b := range entry.Blobs {
-						if b.SHA256 == h {
-							allowed = true
-						}
-					}
-				}
-			}
-			if !allowed {
-				http.NotFound(w, r)
-				return
-			}
+		if !owner(r) && !st.IsPublicBlob(r.Context(), h) {
+			http.NotFound(w, r)
+			return
 		}
-
 		mime, ok := st.CanReadBlob(r.Context(), "admin", h)
 		if !ok {
 			http.NotFound(w, r)
@@ -465,18 +444,20 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 	})
 	openConversation := func(r *http.Request, id int64) (store.BrowserItem, error) {
 		item, err := st.WebConversation(r.Context(), id)
-		if err == nil && refreshItem(r, st, item) {
+		if err == nil && refresh(r, item) {
 			return st.WebConversation(r.Context(), id)
 		}
 		return item, err
 	}
 	mux.HandleFunc("GET /api/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(r) {
-			http.Error(w, "unauthorized", 401)
-			return
-		}
 		id, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if e != nil || id < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		// A visitor reads a published conversation: the words and the names of the tools, and nothing about
+		// the machine it ran on (working directory, device, session id, environment).
+		if pub, _, e := st.WebPublication(r.Context(), "container", id); !owner(r) && (e != nil || pub == "") {
 			http.NotFound(w, r)
 			return
 		}
@@ -501,7 +482,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			return
 		}
 		turns := active
-		if r.URL.Query().Get("branches") == "true" {
+		if owner(r) && r.URL.Query().Get("branches") == "true" {
 			turns = all
 		}
 		out := []map[string]any{}
@@ -518,44 +499,13 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			http.Error(w, e.Error(), 500)
 			return
 		}
-		respond(w, map[string]any{"container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
+		if !owner(r) {
+			c["meta"] = json.RawMessage("{}")
+			c["nativeId"] = ""
+		}
+		respond(w, map[string]any{"owner": owner(r), "container": c, "turns": out, "hasMultipleBranches": len(all) > len(active), "chatSelf": self, "chatPeer": peer})
 	})
 	list := func(r *http.Request) ([]webEntry, error) {
-		if !owner(r) {
-			pubs, err := st.WebPublications(r.Context())
-			if err != nil {
-				return nil, err
-			}
-			result := []webEntry{}
-			q := r.URL.Query()
-			if q.Get("visibility") == "private" {
-				return result, nil
-			}
-			var re *regexp.Regexp
-			if q.Get("regex") == "1" && q.Get("q") != "" {
-				re, err = regexp.Compile(q.Get("q"))
-				if err != nil {
-					return nil, err
-				}
-			}
-			for _, p := range pubs {
-				x := publicEntry(p)
-				if kinds := q.Get("types"); kinds != "" && !strings.Contains(","+kinds+",", ","+x.Type+",") {
-					continue
-				}
-				text := x.Post.Title + " " + x.Post.Content
-				for _, v := range x.Replies {
-					text += " " + v.Content
-				}
-				if query := q.Get("q"); query != "" {
-					if re != nil && !re.MatchString(text) || re == nil && !strings.Contains(strings.ToLower(text), strings.ToLower(query)) {
-						continue
-					}
-				}
-				result = append(result, x)
-			}
-			return result, nil
-		}
 		q := r.URL.Query()
 		var re *regexp.Regexp
 		var e error
@@ -570,6 +520,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		typesFilter := q.Get("types")
 		visFilter := q.Get("visibility")
 		person, _ := strconv.ParseInt(q.Get("person"), 10, 64)
+		if !owner(r) {
+			person, visFilter = 0, "public"
+		}
 		filter := store.WebFilter{Types: typesFilter, Query: q.Get("q"), Regex: re, Person: person, Visibility: visFilter}
 		out := []webEntry{}
 		for offset := 0; ; offset += 50 {
@@ -593,6 +546,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 					}
 					continue
 				}
+				if !owner(r) {
+					x = visitorView(x)
+				}
 				out = append(out, x)
 				if len(out) >= 31 {
 					return out, nil
@@ -611,16 +567,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			return
 		}
 		start := 0
-		if !owner(r) {
-			if after := r.URL.Query().Get("after"); after != "" {
-				for i, x := range v {
-					if x.Ref == after {
-						start = i + 1
-						break
-					}
-				}
-			}
-		}
 		end := start + 30
 		if end > len(v) {
 			end = len(v)
@@ -632,22 +578,19 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 		respond(w, map[string]any{"entries": v[start:end], "next": next, "more": end < len(v), "owner": owner(r)})
 	})
 	mux.HandleFunc("GET /api/entry", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(r) {
-			pubs, err := st.WebPublications(r.Context())
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
+		// Visitors read the same entries, but only those that are published.
+		published := func(typ string, id int64) bool {
+			if owner(r) {
+				return true
 			}
-			ref := r.URL.Query().Get("ref")
-			for _, p := range pubs {
-				x := publicEntry(p)
-				if ref == x.Ref || ref == p.Ref || ref == p.Alias && p.Alias != "" {
-					respond(w, x)
-					return
-				}
+			ref, _, err := st.WebPublication(r.Context(), typ, id)
+			return err == nil && ref != ""
+		}
+		send := func(w http.ResponseWriter, x webEntry) {
+			if !owner(r) {
+				x = visitorView(x)
 			}
-			http.NotFound(w, r)
-			return
+			respond(w, x)
 		}
 		ref := r.URL.Query().Get("ref")
 		if m := regexp.MustCompile(`^d([1-9][0-9]*)-([0-9]{8})$`).FindStringSubmatch(ref); m != nil {
@@ -655,12 +598,12 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 			day := m[2][:4] + "-" + m[2][4:6] + "-" + m[2][6:]
 			_, dateErr := time.Parse("2006-01-02", day)
 			item, e := st.WebConversation(r.Context(), id)
-			if err != nil || dateErr != nil || e != nil {
+			if err != nil || dateErr != nil || e != nil || !published("container", id) {
 				http.NotFound(w, r)
 				return
 			}
 			turns, e := st.WebDayEntries(r.Context(), id, day, -1)
-			if e == nil && len(turns) > 0 && refreshItem(r, st, item) {
+			if e == nil && len(turns) > 0 && refresh(r, item) {
 				item, e = st.WebConversation(r.Context(), id)
 				if e == nil {
 					turns, e = st.WebDayEntries(r.Context(), id, day, -1)
@@ -677,7 +620,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				http.Error(w, e.Error(), 500)
 				return
 			}
-			respond(w, x)
+			send(w, x)
 			return
 		}
 		typ, id, e := st.WebResolve(r.Context(), ref)
@@ -700,6 +643,10 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				return
 			}
 		}
+		if !published(typ, id) {
+			http.NotFound(w, r)
+			return
+		}
 		if typ == "container" {
 			item, err := openConversation(r, id)
 			if err != nil {
@@ -712,12 +659,12 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			respond(w, x)
+			send(w, x)
 			return
 		}
 		if id > 0 {
 			items, err := st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
-			if err == nil && len(items) > 0 && refreshItem(r, st, items[0]) {
+			if err == nil && len(items) > 0 && refresh(r, items[0]) {
 				items, err = st.WebTimeline(r.Context(), 1, 0, store.WebFilter{EntryID: id})
 			}
 			if err != nil {
@@ -730,7 +677,7 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 					http.Error(w, err.Error(), 500)
 					return
 				}
-				respond(w, x)
+				send(w, x)
 				return
 			}
 		}
@@ -877,9 +824,6 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir, publicOutDi
 				} else {
 					e = st.WebAlias(ctx, pub, *req.Alias)
 				}
-			}
-			if e == nil && publicOutDir != "" {
-				e = publish.ExportStatic(ctx, st, publicOutDir)
 			}
 			if e != nil {
 				http.Error(w, e.Error(), 400)

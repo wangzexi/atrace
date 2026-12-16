@@ -9,7 +9,6 @@ import (
 	"github.com/wangzexi/atrace/server/v2/store"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +32,7 @@ func TestScopeAndPutFences(t *testing.T) {
 	if e = s.PutBatch(context.Background(), "admin", []store.PutRecord{{Type: "container", Source: "pi", NativeID: "s", Kind: "ai"}, {Type: "entry", Source: "pi", NativeID: "m", ContainerNativeID: "s", ActorNativeID: "me", Kind: "message", Text: "private secret", Blobs: []store.PutBlob{{Kind: "file", SHA256: h}}}}); e != nil {
 		t.Fatal(e)
 	}
-	handler := NewHandler(s, "")
+	handler := NewHandler(s)
 	request := func(method, path, token, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if token != "" {
@@ -80,8 +79,9 @@ func TestPublishDeleteRebuildAndConflict(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	out := filepath.Join(dir, "public")
-	handler := NewHandler(s, out)
+	handler := NewHandler(s)
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, dir, false, SiteConfig{})
 	req := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -125,15 +125,19 @@ func TestPublishDeleteRebuildAndConflict(t *testing.T) {
 	if w = req("POST", fmt.Sprintf("/v1/entries/%d/delete", entries[1].ID), ""); w.Code != 200 {
 		t.Fatalf("delete %d %s", w.Code, w.Body.String())
 	}
-	b, e := os.ReadFile(filepath.Join(out, "p", pub.Ref+".json"))
-	if e != nil || strings.Contains(string(b), "remove this") || !strings.Contains(string(b), "public root") {
-		t.Fatalf("export %s %v", b, e)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		visitor.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if w = get(fmt.Sprintf("/api/conversations/%d", cid)); w.Code != 200 || strings.Contains(w.Body.String(), "remove this") || !strings.Contains(w.Body.String(), "public root") {
+		t.Fatalf("visitor view %d %s", w.Code, w.Body.String())
 	}
 	if w = req("DELETE", "/v1/publish/"+pub.Ref, ""); w.Code != 200 {
 		t.Fatalf("unpublish %d", w.Code)
 	}
-	if _, e = os.Stat(filepath.Join(out, "p", pub.Ref+".json")); !os.IsNotExist(e) {
-		t.Fatal("unpublished file remains")
+	if w = get(fmt.Sprintf("/api/conversations/%d", cid)); w.Code != 404 {
+		t.Fatalf("unpublished conversation still readable: %d", w.Code)
 	}
 }
 
@@ -148,7 +152,7 @@ func TestBrowserEndpoints(t *testing.T) {
 	if err = s.PutBatch(context.Background(), "admin", records); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandlerWithOptions(s, "", true)
+	h := NewHandlerWithOptions(s, true)
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
