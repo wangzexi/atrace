@@ -54,7 +54,9 @@ export async function sync(page, options, put, wait = delay) {
       await open("https://github.com/" + fullName);
       const found = await page.evaluate(() => ({
         path: new URL(document.querySelector('meta[property="og:url"]')?.content || location.href).pathname,
-        description: (document.querySelector("p.f4.my-3") || document.querySelector('[itemprop="about"]'))?.textContent || "",
+        // The description sits under the "About" heading of the page's side column.
+        description: (document.querySelector("p.f4.my-3") || document.querySelector('[itemprop="about"]') ||
+          [...document.querySelectorAll("h2")].find(h => /^About$/i.test(h.textContent.trim()))?.parentElement?.querySelector("p"))?.textContent || "",
       }));
       const card = cardOf({ href: found.path, description: found.description });
       if (!card || card.fullName.toLowerCase() !== fullName.toLowerCase()) throw new Error(target + " is not a repository page");
