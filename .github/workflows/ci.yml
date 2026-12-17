@@ -81,6 +81,7 @@ jobs:
           bun-version: '1.4.2'
       - name: Build the App
         env:
+          ATRACE_APP_VERSION: 0.4.${{ github.run_number }}
           ATRACE_UPDATE_URL: ${{ env.OFFICIAL == 'true' && 'https://github.com/wangzexi/atrace/releases/download/app-latest' || '' }}
           ATRACE_UPDATE_PUBLIC_KEY: ${{ env.OFFICIAL == 'true' && 'MQkdgfZLttfeqxt2KT8LfpNAF6A1W3bk076xRJa1SHU=' || '' }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ env.OFFICIAL == 'true' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
