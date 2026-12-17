@@ -114,10 +114,10 @@ func TestMigrationReadOnly(t *testing.T) {
 		}
 	}
 	for _, item := range []struct {
-		native, ref, alias string
-		public             bool
+		native string
+		public bool
 	}{
-		{native: "one", ref: "02iVPltV", alias: "hello", public: true},
+		{native: "one", public: true},
 		{native: "article", public: true},
 		{native: "hidden"},
 	} {
@@ -126,7 +126,7 @@ func TestMigrationReadOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		ref, alias, err := s.WebPublication(ctx, "entry", id)
-		if err != nil || (ref != "") != item.public || (item.ref != "" && item.ref != ref) || alias != item.alias {
+		if err != nil || (ref != "") != item.public || ref == "02iVPltV" || alias != "" {
 			t.Fatalf("publication of %s: %q, %q (%v)", item.native, ref, alias, err)
 		}
 	}

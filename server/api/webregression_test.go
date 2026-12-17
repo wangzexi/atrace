@@ -245,7 +245,15 @@ func TestPublishedReferenceRendersItsMedia(t *testing.T) {
 	}
 	target, _ := s.EntryID(ctx, "example", "target")
 	reply, _ := s.EntryID(ctx, "example", "reply")
-	published, err := s.PublishEntryAs(ctx, reply, "Quoted01", "")
+	published, err := s.PublishEntry(ctx, reply, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetRef, _, err := s.WebPublication(ctx, "entry", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Unpublish(ctx, targetRef, true)
 	if err != nil {
 		t.Fatal(err)
 	}

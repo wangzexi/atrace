@@ -58,13 +58,10 @@ func newRef() (string, error) {
 }
 
 // insertPublication writes one public address inside the caller's transaction.
-func insertPublication(ctx context.Context, tx *sql.Tx, id int64, ref, alias string, container bool) (Publication, error) {
+func insertPublication(ctx context.Context, tx *sql.Tx, id int64, alias string, container bool) (Publication, error) {
 	var out Publication
 	if alias != "" && !ValidAlias(alias) {
 		return out, fmt.Errorf("invalid alias")
-	}
-	if ref != "" && !refPattern.MatchString(ref) {
-		return out, fmt.Errorf("invalid ref")
 	}
 	if container {
 		c, err := scanContainer(tx.QueryRowContext(ctx, `SELECT `+containerCols+` FROM container c WHERE c.id=?`, id))
@@ -77,11 +74,9 @@ func insertPublication(ctx context.Context, tx *sql.Tx, id int64, ref, alias str
 	} else if err := tx.QueryRowContext(ctx, `SELECT id FROM entry WHERE id=? AND state<>'deleted'`, id).Scan(&id); err != nil {
 		return out, err
 	}
-	if ref == "" {
-		var err error
-		if ref, err = newRef(); err != nil {
-			return out, err
-		}
+	ref, err := newRef()
+	if err != nil {
+		return out, err
 	}
 	out = Publication{Ref: ref, PublishedAt: time.Now().UnixMilli()}
 	if alias != "" {
@@ -93,33 +88,16 @@ func insertPublication(ctx context.Context, tx *sql.Tx, id int64, ref, alias str
 	} else {
 		entryID = id
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO publication(ref,entry_id,container_id,alias,published_at) VALUES(?,?,?,?,?)`, out.Ref, entryID, containerID, nullable(alias), out.PublishedAt)
+	_, err = tx.ExecContext(ctx, `INSERT INTO publication(ref,entry_id,container_id,alias,published_at) VALUES(?,?,?,?,?)`, out.Ref, entryID, containerID, nullable(alias), out.PublishedAt)
 	return out, err
 }
 
-func (s *Store) publish(ctx context.Context, id int64, ref, alias string, container bool) (Publication, error) {
-	var out Publication
-	err := s.withWrite(ctx, func(tx *sql.Tx) error {
-		var err error
-		out, err = insertPublication(ctx, tx, id, ref, alias, container)
-		return err
-	})
-	return out, err
-}
-
-// PublishEntryAs reserves an existing public address. An import reserves every address before
-// publishing references, so a referenced entry keeps its original address even if it is imported later.
-func (s *Store) PublishEntryAs(ctx context.Context, id int64, ref, alias string) (Publication, error) {
-	return s.publish(ctx, id, ref, alias, false)
-}
-
-// publishReferenceTargets shares the available references reachable from one publication, or from
-// all entry publications when root is nil. UNION visits each entry once even if references cycle.
-func publishReferenceTargets(ctx context.Context, tx *sql.Tx, root *int64) ([]int64, error) {
+// publishReferenceTargets shares the available references reachable from a publication. UNION visits each entry once even if references cycle.
+func publishReferenceTargets(ctx context.Context, tx *sql.Tx, root int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `
 WITH RECURSIVE linked(id) AS (
   SELECT p.entry_id FROM publication p JOIN entry e ON e.id=p.entry_id
-  WHERE (? IS NULL OR p.entry_id=?) AND e.state<>'deleted'
+  WHERE p.entry_id=? AND e.state<>'deleted'
     AND NOT EXISTS (SELECT 1 FROM web_hidden h WHERE h.entry_id=e.id)
   UNION
   SELECT target.id FROM linked
@@ -130,7 +108,7 @@ WITH RECURSIVE linked(id) AS (
 )
 SELECT id FROM linked
 WHERE NOT EXISTS (SELECT 1 FROM publication p WHERE p.entry_id=linked.id)
-ORDER BY id`, root, root)
+ORDER BY id`, root)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +127,7 @@ ORDER BY id`, root, root)
 		return nil, err
 	}
 	for _, id := range targets {
-		if _, err := insertPublication(ctx, tx, id, "", "", false); err != nil {
+		if _, err := insertPublication(ctx, tx, id, "", false); err != nil {
 			return nil, err
 		}
 	}
@@ -161,29 +139,24 @@ func (s *Store) PublishEntry(ctx context.Context, id int64, alias string) (Publi
 	var out Publication
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		var err error
-		out, err = insertPublication(ctx, tx, id, "", alias, false)
+		out, err = insertPublication(ctx, tx, id, alias, false)
 		if err != nil {
 			return err
 		}
-		out.Also, err = publishReferenceTargets(ctx, tx, &id)
+		out.Also, err = publishReferenceTargets(ctx, tx, id)
 		return err
 	})
 	return out, err
 }
 
-// PublishImportedReferences applies the publication rule after all imported addresses are reserved.
-func (s *Store) PublishImportedReferences(ctx context.Context) (int, error) {
-	var count int
+func (s *Store) PublishContainer(ctx context.Context, id int64, alias string) (Publication, error) {
+	var out Publication
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
-		targets, err := publishReferenceTargets(ctx, tx, nil)
-		count = len(targets)
+		var err error
+		out, err = insertPublication(ctx, tx, id, alias, true)
 		return err
 	})
-	return count, err
-}
-
-func (s *Store) PublishContainer(ctx context.Context, id int64, alias string) (Publication, error) {
-	return s.publish(ctx, id, "", alias, true)
+	return out, err
 }
 
 // Unpublish takes a publication away. It refuses (*DependentsError) while public entries point at the entry,

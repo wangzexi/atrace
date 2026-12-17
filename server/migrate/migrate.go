@@ -441,16 +441,17 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e = flush(); e != nil {
 		return stats, e
 	}
-	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT alias FROM activity_alias al WHERE al.activity_id=a.id),''),COALESCE(a.ref,''),COALESCE((SELECT o.observed_at FROM observation o WHERE o.activity_id=a.id),'') FROM activity a ORDER BY a.id`)
+	rows, e = db.QueryContext(ctx, `SELECT a.id,a.type,a.kind,a.actor,a.object,COALESCE(a.published_at,''),COALESCE(a.announce_id,''),COALESCE(a.target,''),EXISTS(SELECT 1 FROM activity_hidden h WHERE h.activity_id=a.id),EXISTS(SELECT 1 FROM activity_dropped d WHERE d.activity_id=a.id),EXISTS(SELECT 1 FROM activity_public p WHERE p.activity_id=a.id),COALESCE((SELECT o.observed_at FROM observation o WHERE o.activity_id=a.id),'') FROM activity a ORDER BY a.id`)
 	if e != nil {
 		return stats, e
 	}
 	activityRawIDs := map[int64][2]string{}
+	publicationRoots := make(map[int64]bool)
 	for rows.Next() {
 		var id int64
-		var typ, kind, actor, object, pub, announce, targetID, alias, v1ref, seen string
+		var typ, kind, actor, object, pub, announce, targetID, seen string
 		var hidden, dropped, public bool
-		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &alias, &v1ref, &seen); e != nil {
+		if e = rows.Scan(&id, &typ, &kind, &actor, &object, &pub, &announce, &targetID, &hidden, &dropped, &public, &seen); e != nil {
 			rows.Close()
 			return stats, e
 		}
@@ -520,16 +521,13 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			return stats, er
 		}
 		if hidden {
+			publicationRoots[eid] = false
 			if e = dst.DeleteEntry(ctx, eid, true); e != nil {
 				rows.Close()
 				return stats, e
 			}
-		} else if public {
-			if _, e = dst.PublishEntryAs(ctx, eid, v1ref, alias); e != nil {
-				rows.Close()
-				return stats, e
-			}
-			stats.Publications++
+		} else if _, seen := publicationRoots[eid]; !seen {
+			publicationRoots[eid] = true
 		}
 	}
 	e = rows.Err()
@@ -537,13 +535,29 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e == nil {
 		e = flush()
 	}
-	if e == nil {
-		var published int
-		published, e = dst.PublishImportedReferences(ctx)
-		stats.Publications += published
-	}
-	if e != nil || rawDir == "" {
+	if e != nil {
 		return stats, e
+	}
+	// The entire graph must exist before publishing any entry or its references.
+	for id, public := range publicationRoots {
+		if !public {
+			continue
+		}
+		ref, _, err := dst.WebPublication(ctx, "entry", id)
+		if err != nil {
+			return stats, err
+		}
+		if ref != "" {
+			continue // A previously shared entry already published this reference.
+		}
+		publication, err := dst.PublishEntry(ctx, id, "")
+		if err != nil {
+			return stats, err
+		}
+		stats.Publications += 1 + len(publication.Also)
+	}
+	if rawDir == "" {
+		return stats, nil
 	}
 	rows, e = db.QueryContext(ctx, `SELECT COALESCE(ov.object_id,''), COALESCE(o.activity_id,0), o.observed_at, o.raw FROM observation o LEFT JOIN object_version ov ON ov.id=o.version_id WHERE o.raw IS NOT NULL ORDER BY o.id`)
 	if e != nil {
