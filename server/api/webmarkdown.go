@@ -233,11 +233,34 @@ func webEntryMarkdown(entry webEntry, r *http.Request, whole bool) string {
 	if entry.Post != nil && (whole || entry.Post.Title != "") && strings.TrimSpace(entry.Post.Content) != "" {
 		out.WriteString(strings.TrimSpace(entry.Post.Content) + "\n\n")
 	}
-	for _, post := range []*webPost{entry.Quote, entry.ReplyTo} {
+	if whole && entry.Post != nil {
+		writeMarkdownMedia(&out, webMarkdownBase(r), entry.Post)
+	}
+	for i, post := range []*webPost{entry.ReplyTo, entry.Quote} {
 		if post == nil {
 			continue
 		}
-		out.WriteString("> " + strings.TrimSpace(post.Content) + "\n\n")
+		if whole {
+			if i == 0 {
+				out.WriteString("回复：\n\n")
+			} else {
+				out.WriteString("引用：\n\n")
+			}
+			if post.Author != "" || post.URL != "" {
+				fmt.Fprintf(&out, "> %s", strings.Join(strings.Fields(post.Author), " "))
+				if post.URL != "" {
+					fmt.Fprintf(&out, " · [原帖](<%s>)", post.URL)
+				}
+				out.WriteString("\n>\n")
+			}
+		}
+		for _, line := range strings.Split(strings.TrimSpace(post.Content), "\n") {
+			fmt.Fprintf(&out, "> %s\n", line)
+		}
+		out.WriteByte('\n')
+		if whole {
+			writeMarkdownMedia(&out, webMarkdownBase(r), post)
+		}
 	}
 	if len(entry.Replies) > 0 {
 		fmt.Fprintf(&out, "## 评论（%d）\n\n", len(entry.Replies))
@@ -245,8 +268,16 @@ func webEntryMarkdown(entry webEntry, r *http.Request, whole bool) string {
 			fmt.Fprintf(&out, "- %s %s\n\n", reply.Author, strings.TrimSpace(reply.Content))
 		}
 	}
-	_ = r
 	return out.String()
+}
+
+func writeMarkdownMedia(out *strings.Builder, base string, post *webPost) {
+	for _, path := range post.Images {
+		fmt.Fprintf(out, "![图片](%s%s)\n\n", base, path)
+	}
+	for _, path := range post.Videos {
+		fmt.Fprintf(out, "[视频](%s%s)\n\n", base, path)
+	}
 }
 
 func webMarkdownTime(value string) string {

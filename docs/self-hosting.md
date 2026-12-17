@@ -18,10 +18,12 @@
 
 可选参数：`--raw-dir <目录>` 保留迁移时的原始记录，`--site-footer <HTML>` 页脚。本机试用可以加 `--dev-no-auth`，它不要求登录，只在可信网络里使用。
 
+微博和小红书渲染器从 `--web-dir` 下的 `assets/emoji/` 读取表情图片。部署时可以把这个目录链接到单独保存的表情资源目录，文件名使用渲染器词典中的标识。
+
 给数据源生成写入令牌（`--scope` 可以限制到某个来源，例如 `write:pi-air`）：
 
 ```bash
-./server/build/atrace-server token --db ./data/archive.sqlite --blobs ./data/blobs --scope 'write:*'
+./server/build/atrace-server token create --db ./data/archive.sqlite --blobs ./data/blobs --scope 'write:*'
 ```
 
 ## 数据源

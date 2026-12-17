@@ -203,20 +203,7 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 			if err != nil {
 				return nil, err
 			}
-			br, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind,COALESCE(still_sha256,'') FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, k.id)
-			if err != nil {
-				return nil, err
-			}
-			for br.Next() {
-				var b PublicBlob
-				if err = br.Scan(&b.SHA256, &b.Name, &b.MIME, &b.Kind, &b.StillSHA256); err != nil {
-					br.Close()
-					return nil, err
-				}
-				item.Blobs = append(item.Blobs, b)
-			}
-			err = br.Err()
-			br.Close()
+			item.Blobs, err = s.EntryMedia(ctx, k.id)
 			if err != nil {
 				return nil, err
 			}
@@ -238,6 +225,24 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+// EntryMedia lists the archived media attached to an entry. Callers authorize the entry first.
+func (s *Store) EntryMedia(ctx context.Context, id int64) ([]PublicBlob, error) {
+	rows, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind,COALESCE(still_sha256,'') FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var media []PublicBlob
+	for rows.Next() {
+		var blob PublicBlob
+		if err := rows.Scan(&blob.SHA256, &blob.Name, &blob.MIME, &blob.Kind, &blob.StillSHA256); err != nil {
+			return nil, err
+		}
+		media = append(media, blob)
+	}
+	return media, rows.Err()
 }
 
 type BrowserStats struct {

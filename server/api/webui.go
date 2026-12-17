@@ -79,7 +79,7 @@ type webEntry struct {
 	Day string `json:"day,omitempty"`
 }
 
-func webFeedPost(e *store.Entry, name, account string) *webPost {
+func webFeedPost(e *store.Entry, name, account string, blobs []store.PublicBlob) *webPost {
 	p := &webPost{ID: e.Source + ":" + e.NativeID, Author: name, AuthorID: account, Content: e.Text, Published: webTime(e.TS)}
 	if e.Attrs != nil {
 		var a struct{ Title, URL string }
@@ -87,6 +87,26 @@ func webFeedPost(e *store.Entry, name, account string) *webPost {
 		p.Title = a.Title
 		if strings.HasPrefix(a.URL, "https://") || strings.HasPrefix(a.URL, "http://") {
 			p.URL = a.URL
+		}
+	}
+	images := make(map[string]bool)
+	for _, b := range blobs {
+		if b.Kind == "image" {
+			images[b.SHA256] = true
+			p.Images = append(p.Images, "/files/"+b.SHA256)
+		}
+	}
+	for _, b := range blobs {
+		if b.Kind != "video" {
+			continue
+		}
+		motion := "/files/" + b.SHA256
+		p.Videos = append(p.Videos, motion)
+		if images[b.StillSHA256] {
+			if p.LivePhotos == nil {
+				p.LivePhotos = make(map[string]string)
+			}
+			p.LivePhotos["/files/"+b.StillSHA256] = motion
 		}
 	}
 	return p
@@ -249,28 +269,9 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			x.Gone = e.State == "gone"
 			x.Dropped = e.State == "undone"
 			x.Type = map[string]string{"post": "Create", "comment": "Create", "repost": "Announce", "like": "Like", "bookmark": "Add"}[e.Kind]
-			p := webFeedPost(e, name, account)
+			p := webFeedPost(e, name, account, item.Blobs)
 			x.URL = p.URL
-			images := make(map[string]bool)
-			for _, b := range item.Blobs {
-				if b.Kind == "image" {
-					images[b.SHA256] = true
-					p.Images = append(p.Images, "/files/"+b.SHA256)
-				}
-			}
-			for _, b := range item.Blobs {
-				if b.Kind != "video" {
-					continue
-				}
-				motion := "/files/" + b.SHA256
-				p.Videos = append(p.Videos, motion)
-				if images[b.StillSHA256] {
-					if p.LivePhotos == nil {
-						p.LivePhotos = make(map[string]string)
-					}
-					p.LivePhotos["/files/"+b.StillSHA256] = motion
-				}
-			}
+
 			x.Post = p
 			if e.RefNativeID != nil {
 				target, err := st.WebTarget(ctx, e)
@@ -278,20 +279,26 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 					return x, 0, err
 				}
 				var quote *webPost
+				if target != nil && !owner(r) {
+					// Only the target's own publication makes it visible to a visitor.
+					pub, _, err := st.WebPublication(ctx, "entry", target.ID)
+					if err != nil {
+						return x, 0, err
+					}
+					if pub == "" {
+						target = nil
+					}
+				}
 				if target != nil {
 					author, aid, _, _, err := st.WebActor(ctx, target.ActorID)
 					if err != nil {
 						return x, 0, err
 					}
-					quote = webFeedPost(target, author, aid)
-					// A visitor sees the post this one quotes or answers only if that post is public itself.
-					if !owner(r) {
-						if pub, _, err := st.WebPublication(ctx, "entry", target.ID); err != nil {
-							return x, 0, err
-						} else if pub == "" {
-							quote = nil
-						}
+					media, err := st.EntryMedia(ctx, target.ID)
+					if err != nil {
+						return x, 0, err
 					}
+					quote = webFeedPost(target, author, aid, media)
 				}
 				if e.Kind == "comment" {
 					p.InReplyTo = *e.RefNativeID

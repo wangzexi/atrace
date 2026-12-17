@@ -31,7 +31,7 @@ function Emoji({ src, token }: { src: string; token: string }) {
   return (
     <img
       className="entry-emoji"
-      src={`/files/${src}`}
+      src={`/assets/emoji/${src}`}
       alt={token}
       title={token}
       width={20}

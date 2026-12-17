@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -222,5 +223,48 @@ func TestSessionTimelineUsesLastMessageOfEachDay(t *testing.T) {
 	items, err := s.BrowserTimeline(t.Context(), "admin", 10, 0, "", "")
 	if err != nil || len(items) != 3 || items[0].Day != "2026-01-08" || items[0].TS != midnight+3000 || items[1].Entry == nil || items[2].Day != "2026-01-07" {
 		t.Fatalf("unexpected core timeline: %#v (%v)", items, err)
+	}
+}
+
+func TestPublishedReferenceRendersItsMedia(t *testing.T) {
+	s, _ := webRegressionSetup(t, []store.PutRecord{
+		{Type: "container", Source: "example", NativeID: "public", Kind: "feed"},
+		{Type: "account", Source: "example", NativeID: "me", IsSelf: true},
+	})
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("image")))
+	if _, err := s.PutBlob(digest, strings.NewReader("image")); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	err := s.PutBatch(ctx, "admin", []store.PutRecord{
+		{Type: "entry", Source: "example", NativeID: "target", ContainerNativeID: "public", ActorNativeID: "me", Kind: "post", Blobs: []store.PutBlob{{Kind: "image", SHA256: digest}}},
+		{Type: "entry", Source: "example", NativeID: "reply", ContainerNativeID: "public", ActorNativeID: "me", Kind: "comment", RefNativeID: "target", Text: "reply"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := s.EntryID(ctx, "example", "target")
+	reply, _ := s.EntryID(ctx, "example", "reply")
+	published, err := s.PublishEntryAlone(ctx, reply, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor := http.NewServeMux()
+	RegisterWebUI(visitor, s, t.TempDir(), false, SiteConfig{})
+	path := "/api/entry?ref=" + published.Ref
+	if got := webRegressionRequest(visitor, http.MethodGet, path, "").Body.String(); strings.Contains(got, digest) {
+		t.Fatalf("private target media was visible: %s", got)
+	}
+	if _, err := s.PublishEntry(ctx, target, ""); err != nil {
+		t.Fatal(err)
+	}
+	response := webRegressionRequest(visitor, http.MethodGet, path, "")
+	var item webEntry
+	if err := json.Unmarshal(response.Body.Bytes(), &item); err != nil || item.ReplyTo == nil || len(item.ReplyTo.Images) != 1 || item.ReplyTo.Images[0] != "/files/"+digest {
+		t.Fatalf("published reply target is missing its image: %s (%v)", response.Body.String(), err)
+	}
+	md := webRegressionRequest(visitor, http.MethodGet, "/"+published.Ref+".md", "")
+	if !strings.Contains(md.Body.String(), "![图片](http://example.com/files/"+digest+")") {
+		t.Fatalf("Markdown is missing the target image: %s", md.Body.String())
 	}
 }
