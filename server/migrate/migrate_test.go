@@ -27,7 +27,9 @@ func TestMigrationReadOnly(t *testing.T) {
 	if _, e = db.Exec(string(schema)); e != nil {
 		t.Fatal(e)
 	}
-	sqls := []string{`INSERT INTO person VALUES(1,'Owner'); INSERT INTO site(id,owner) VALUES(1,1); INSERT INTO person_account VALUES('x:user:alice',1)`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to,published_at) VALUES('x:post:one','{"type":"Note","content":"first"}','a','x:user:alice','2026-01-01T00:00:00Z'),('x:post:one','{"type":"Note","content":"second","attachment":[{"url":"https://example.test/a"},{"type":"Video","url":"https://example.test/motion","preview":{"type":"Image","url":"https://example.test/a"}},{"type":"Video","url":"https://example.test/other"}]}','b','x:user:alice','2026-01-02T00:00:00Z')`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to) VALUES('x:post:gone','{"type":"Note","content":"gone text"}','c','x:user:alice'),('x:post:hidden','{"type":"Note","content":"hidden secret"}','d','x:user:alice')`, `INSERT INTO object_version(object_id,document,content_hash) VALUES('x:user:alice','{"type":"Person","name":"Alice"}','person1'),('x:user:bob','{"type":"Person","preferredUsername":"bob"}','person2'),('x:collection:home','{"type":"Collection","name":"Home"}','collection'),('x:post:article','{"type":"Article","name":"A title","content":"An article"}','article')`, `INSERT INTO object_gone VALUES('x:post:gone','2026-01-03T00:00:00Z')`, `INSERT INTO archive_attachment VALUES('x:post:one','draft.txt','private draft')`, `INSERT INTO media VALUES('https://example.test/a','sha256:abc','image/png'),('https://example.test/motion','sha256:def','video/quicktime'),('https://example.test/other','sha256:ghi','video/mp4')`, `INSERT INTO activity(type,kind,actor,object,published_at,document,ref) VALUES('Create','Create','x:user:alice','x:post:one','2026-01-01T00:00:00Z','{}','02iVPltV')`, `INSERT INTO activity(type,kind,actor,object,document) VALUES('Like','Like','x:user:alice','x:post:gone','{}'),('Undo','Like','x:user:alice','x:post:gone','{}'),('Like','Like','x:user:alice','x:post:one','{}'),('Create','Create','x:user:alice','x:post:hidden','{}')`, `INSERT INTO activity_dropped VALUES(4,'2026-01-04T00:00:00Z'); INSERT INTO activity_hidden VALUES(5,'2026-01-04T00:00:00Z')`, `INSERT INTO activity_public VALUES(1,'2026-01-03T00:00:00Z'); INSERT INTO activity_alias VALUES(1,'hello')`}
+	sqls := []string{`INSERT INTO person VALUES(1,'Owner'); INSERT INTO site(id,owner) VALUES(1,1); INSERT INTO person_account VALUES('x:user:alice',1)`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to,published_at) VALUES('x:post:one','{"type":"Note","content":"first"}','a','x:user:alice','2026-01-01T00:00:00Z'),('x:post:one','{"type":"Note","content":"second","attachment":[{"url":"https://example.test/a"},{"type":"Video","url":"https://example.test/motion","preview":{"type":"Image","url":"https://example.test/a"}},{"type":"Video","url":"https://example.test/other"}]}','b','x:user:alice','2026-01-02T00:00:00Z')`, `INSERT INTO object_version(object_id,document,content_hash,attributed_to) VALUES('x:post:gone','{"type":"Note","content":"gone text"}','c','x:user:alice'),('x:post:hidden','{"type":"Note","content":"hidden secret"}','d','x:user:alice')`, `INSERT INTO object_version(object_id,document,content_hash) VALUES('x:user:alice','{"type":"Person","name":"Alice"}','person1'),('x:user:bob','{"type":"Person","preferredUsername":"bob"}','person2'),('x:collection:home','{"type":"Collection","name":"Home"}','collection'),('x:post:article','{"type":"Article","name":"A title","content":"An article"}','article')`, `UPDATE object_version SET quote_of='x:post:article' WHERE object_id='x:post:one' AND content_hash='b';
+	UPDATE object_version SET quote_of='x:post:hidden' WHERE object_id='x:post:article';
+	INSERT INTO object_gone VALUES('x:post:gone','2026-01-03T00:00:00Z')`, `INSERT INTO archive_attachment VALUES('x:post:one','draft.txt','private draft')`, `INSERT INTO media VALUES('https://example.test/a','sha256:abc','image/png'),('https://example.test/motion','sha256:def','video/quicktime'),('https://example.test/other','sha256:ghi','video/mp4')`, `INSERT INTO activity(type,kind,actor,object,published_at,document,ref) VALUES('Create','Create','x:user:alice','x:post:one','2026-01-01T00:00:00Z','{}','02iVPltV')`, `INSERT INTO activity(type,kind,actor,object,document) VALUES('Like','Like','x:user:alice','x:post:gone','{}'),('Undo','Like','x:user:alice','x:post:gone','{}'),('Like','Like','x:user:alice','x:post:one','{}'),('Create','Create','x:user:alice','x:post:hidden','{}')`, `INSERT INTO activity_dropped VALUES(4,'2026-01-04T00:00:00Z'); INSERT INTO activity_hidden VALUES(5,'2026-01-04T00:00:00Z')`, `INSERT INTO activity_public VALUES(1,'2026-01-03T00:00:00Z'); INSERT INTO activity_alias VALUES(1,'hello')`}
 	for _, q := range sqls {
 		if _, e = db.Exec(q); e != nil {
 			t.Fatal(e)
@@ -56,7 +58,7 @@ func TestMigrationReadOnly(t *testing.T) {
 	if sha256.Sum256(before) != sha256.Sum256(after) {
 		t.Fatal("v1 database changed")
 	}
-	if stats.Versions != 5 || stats.Blobs != 4 || stats.Publications != 1 {
+	if stats.Versions != 5 || stats.Blobs != 4 || stats.Publications != 2 {
 		t.Fatalf("%+v", stats)
 	}
 	cs, e := s.ListContainers(ctx, "admin", "feed", 10)
@@ -111,13 +113,22 @@ func TestMigrationReadOnly(t *testing.T) {
 			t.Fatalf("%s: %d %v", tc.query, n, e)
 		}
 	}
-	pub, e := s.ListPublications(ctx)
-	if e != nil || len(pub) != 1 || pub[0].Alias == nil || *pub[0].Alias != "hello" {
-		t.Fatalf("%v %v", pub, e)
-	}
-	// the address people were given is the address they keep
-	if pub[0].Ref != "02iVPltV" {
-		t.Fatalf("the V1 ref was not kept: %s", pub[0].Ref)
+	for _, item := range []struct {
+		native, ref, alias string
+		public             bool
+	}{
+		{native: "one", ref: "02iVPltV", alias: "hello", public: true},
+		{native: "article", public: true},
+		{native: "hidden"},
+	} {
+		id, err := s.EntryID(ctx, "x", item.native)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref, alias, err := s.WebPublication(ctx, "entry", id)
+		if err != nil || (ref != "") != item.public || (item.ref != "" && item.ref != ref) || alias != item.alias {
+			t.Fatalf("publication of %s: %q, %q (%v)", item.native, ref, alias, err)
+		}
 	}
 }
 

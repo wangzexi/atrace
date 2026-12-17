@@ -542,7 +542,7 @@ func TestVisitorsCannotCountTheArchive(t *testing.T) {
 	}
 	for i := 1; i <= 35; i++ {
 		id, _ := s.EntryID(ctx, "x", fmt.Sprintf("p%02d", i))
-		if _, err = s.PublishEntryAlone(ctx, id, ""); err != nil {
+		if _, err = s.PublishEntry(ctx, id, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

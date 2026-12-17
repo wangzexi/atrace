@@ -245,7 +245,7 @@ func TestPublishedReferenceRendersItsMedia(t *testing.T) {
 	}
 	target, _ := s.EntryID(ctx, "example", "target")
 	reply, _ := s.EntryID(ctx, "example", "reply")
-	published, err := s.PublishEntryAlone(ctx, reply, "")
+	published, err := s.PublishEntryAs(ctx, reply, "Quoted01", "")
 	if err != nil {
 		t.Fatal(err)
 	}

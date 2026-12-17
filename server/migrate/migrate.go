@@ -537,6 +537,11 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	if e == nil {
 		e = flush()
 	}
+	if e == nil {
+		var published int
+		published, e = dst.PublishImportedReferences(ctx)
+		stats.Publications += published
+	}
 	if e != nil || rawDir == "" {
 		return stats, e
 	}
