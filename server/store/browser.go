@@ -229,7 +229,7 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 
 // EntryMedia lists the archived media attached to an entry. Callers authorize the entry first.
 func (s *Store) EntryMedia(ctx context.Context, id int64) ([]PublicBlob, error) {
-	rows, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind,COALESCE(still_sha256,'') FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, id)
+	rows, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind,COALESCE(still_sha256,''),original_url FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func (s *Store) EntryMedia(ctx context.Context, id int64) ([]PublicBlob, error) 
 	var media []PublicBlob
 	for rows.Next() {
 		var blob PublicBlob
-		if err := rows.Scan(&blob.SHA256, &blob.Name, &blob.MIME, &blob.Kind, &blob.StillSHA256); err != nil {
+		if err := rows.Scan(&blob.SHA256, &blob.Name, &blob.MIME, &blob.Kind, &blob.StillSHA256, &blob.OriginalURL); err != nil {
 			return nil, err
 		}
 		media = append(media, blob)

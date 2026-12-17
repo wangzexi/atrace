@@ -102,7 +102,7 @@ func TestBlogGoldenPut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range page.Entries {
-		if e.ID == "blog:abc123" && e.Post != nil && e.Post.Title == "First post" && len(e.Post.Images) == 1 {
+		if e.ID == "blog:abc123" && e.Post != nil && e.Post.Title == "First post" && len(e.Post.Images) == 1 && len(e.Post.Attachments) == 1 {
 			return
 		}
 	}

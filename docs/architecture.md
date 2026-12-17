@@ -78,6 +78,7 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
     - 合并后的 `(text, attrs)` 与当前行不同时，将旧内容写入 `entry_revision` 并更新当前行；
     - 附件按 `idx` 合并，禁止写入接口对 `text` 或 `sha256` 发送显式清空（确保 `text-only` 设备重放不会抹掉 `full` 设备归档好的附件）；
     - 实况照片的视频附件用 `still_sha256` 指向同一条目里的静态图片。
+    - Markdown 正文引用的图片附件用 `original_url` 记录原始地址，网页在正文位置显示归档副本。
     - 乱序写入时：缺失 `account` 由 Core 自动补占位账号（`name = ''`）；缺失 `container` 或 `blob` 返回 `422` 并附 `missing_containers` / `missing_blobs`。
   - 数据源自行管理本地同步游标，收到 `200` ACK 后推进；提交前运行轻量密钥扫描。
   - AI 编程会话（Pi / Codex）剥离 `thinking` 与工具输出。工具调用仅在 `attrs.tools` 保存工具名，不保存命令或参数；没有正文的工具调用使用 `entry(kind='event')`。

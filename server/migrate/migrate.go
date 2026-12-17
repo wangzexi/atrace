@@ -306,7 +306,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		return stats, e
 	}
 	// Attach locally available media referenced in object documents and private drafts.
-	add := func(id, name, mime, kind, hash string, b []byte) error {
+	add := func(id, name, mime, kind, hash, originalURL string, b []byte) error {
 		r, ok := latest[id]
 		if !ok {
 			return nil
@@ -314,7 +314,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		if _, e := dst.PutBlob(hash, bytes.NewReader(b)); e != nil {
 			return e
 		}
-		r.Blobs = append(r.Blobs, store.PutBlob{Idx: len(r.Blobs), Kind: kind, SHA256: hash, Name: name, MIME: mime})
+		r.Blobs = append(r.Blobs, store.PutBlob{Idx: len(r.Blobs), Kind: kind, SHA256: hash, Name: name, MIME: mime, OriginalURL: originalURL})
 		if e := queue(r); e != nil {
 			return e
 		}
@@ -379,7 +379,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 				continue
 			}
 			seen[id] = true
-			if e = add(id, filepath.Base(ref), mime, kind, hash, b); e != nil {
+			if e = add(id, filepath.Base(ref), mime, kind, hash, url, b); e != nil {
 				rows.Close()
 				return stats, e
 			}
@@ -428,7 +428,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			rows.Close()
 			return stats, e
 		}
-		if e = add(id, p, "text/plain", "draft", fmt.Sprintf("%x", sha256.Sum256([]byte(c))), []byte(c)); e != nil {
+		if e = add(id, p, "text/plain", "draft", fmt.Sprintf("%x", sha256.Sum256([]byte(c))), "", []byte(c)); e != nil {
 			rows.Close()
 			return stats, e
 		}

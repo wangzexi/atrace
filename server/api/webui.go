@@ -17,17 +17,18 @@ import (
 )
 
 type webPost struct {
-	InReplyTo  string            `json:"inReplyTo,omitempty"`
-	ID         string            `json:"id"`
-	Author     string            `json:"author"`
-	AuthorID   string            `json:"authorId,omitempty"`
-	Title      string            `json:"title"`
-	Content    string            `json:"content"`
-	Published  string            `json:"published"`
-	URL        string            `json:"url"`
-	Images     []string          `json:"images"`
-	Videos     []string          `json:"videos"`
-	LivePhotos map[string]string `json:"livePhotos,omitempty"`
+	InReplyTo   string            `json:"inReplyTo,omitempty"`
+	ID          string            `json:"id"`
+	Author      string            `json:"author"`
+	AuthorID    string            `json:"authorId,omitempty"`
+	Title       string            `json:"title"`
+	Content     string            `json:"content"`
+	Published   string            `json:"published"`
+	URL         string            `json:"url"`
+	Images      []string          `json:"images"`
+	Videos      []string          `json:"videos"`
+	LivePhotos  map[string]string `json:"livePhotos,omitempty"`
+	Attachments map[string]string `json:"attachments,omitempty"`
 }
 type webReply struct {
 	Ref       string   `json:"ref,omitempty"`
@@ -93,7 +94,14 @@ func webFeedPost(e *store.Entry, name, account string, blobs []store.PublicBlob)
 	for _, b := range blobs {
 		if b.Kind == "image" {
 			images[b.SHA256] = true
-			p.Images = append(p.Images, "/files/"+b.SHA256)
+			local := "/files/" + b.SHA256
+			p.Images = append(p.Images, local)
+			if strings.HasPrefix(b.OriginalURL, "https://") || strings.HasPrefix(b.OriginalURL, "http://") {
+				if p.Attachments == nil {
+					p.Attachments = make(map[string]string)
+				}
+				p.Attachments[b.OriginalURL] = local
+			}
 		}
 	}
 	for _, b := range blobs {

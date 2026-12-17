@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS entry_blob (
   name TEXT NOT NULL DEFAULT '',
   mime TEXT NOT NULL DEFAULT '',
   still_sha256 TEXT CHECK (still_sha256 IS NULL OR kind = 'video'),
+  original_url TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (entry_id, idx)
 );
 

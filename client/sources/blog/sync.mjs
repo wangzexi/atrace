@@ -20,7 +20,7 @@ export function writer({ server, token, dry }, request = fetch) {
       const hash = await crypto.subtle.digest("SHA-256", file.bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
       if (!dry && !await core("/v1/blobs/" + sha256, "HEAD")) await core("/v1/blobs/" + sha256, "PUT", file.bytes, file.mime);
-      (records.at(-1).blobs ??= []).push({ idx, kind: file.kind, sha256, name: "sha256:" + sha256, mime: file.mime });
+      (records.at(-1).blobs ??= []).push({ idx, kind: file.kind, sha256, name: "sha256:" + sha256, mime: file.mime, original_url: file.url });
     }
     const lines = records.map(record => JSON.stringify(record));
     if (dry) lines.forEach(line => console.log(line));

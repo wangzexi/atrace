@@ -15,6 +15,7 @@ type PublicBlob struct {
 	MIME        string `json:"mime,omitempty"`
 	Kind        string `json:"kind"`
 	StillSHA256 string `json:"still_sha256,omitempty"`
+	OriginalURL string `json:"original_url,omitempty"`
 }
 type Publication struct {
 	Ref         string  `json:"ref"`
