@@ -50,9 +50,10 @@ function videoOf(status) {
 
 // Live Photos carry their own signed motion URL alongside the still image.
 // The decoded MOV URL identifies the copy; only the signed wrapper can download it.
-function livePhotosOf(status) {
+function livePhotosOf(status, images) {
   const photos = [];
-  for (const picture of Object.values(status?.pic_infos || {})) {
+  const stills = new Map(images.map(photo => [photo.id, photo.url]));
+  for (const [id, picture] of Object.entries(status?.pic_infos || {})) {
     if (picture?.type !== "livephoto" || !picture.video) continue;
     let source, url;
     try {
@@ -63,7 +64,7 @@ function livePhotosOf(status) {
         url.protocol !== "https:" || !url.hostname.endsWith(".sinaimg.cn") || !/\.(mov|mp4)$/i.test(url.pathname)) continue;
     url.search = "";
     url.hash = "";
-    photos.push({ url: url.href, source: source.href });
+    photos.push({ url: url.href, source: source.href, still: stills.get(id) });
   }
   return photos;
 }
@@ -98,7 +99,7 @@ export function images(item) {
       url.protocol = "https:";
       const source = url.href;
       url.search = url.hash = "";
-      found.set(id, { url: url.href, source, kind: "image" });
+      found.set(id, { id, url: url.href, source, kind: "image" });
     }
   }
   return [...found.values()];
@@ -144,7 +145,7 @@ export function recordsFor(source, user, origin = "https://weibo.com", self = tr
       if (ref !== idOf(status)) text = text.replace(/^回复@\S+?[:：]\s*/, "");
     } else {
       text = postText(item, longtext, video);
-      for (const clip of livePhotosOf(item)) media.push({ ...clip, kind: "video", motion: true });
+      for (const clip of livePhotosOf(item, media)) media.push({ ...clip, kind: "video", motion: true });
       if (video) media.push({ ...video, kind: "video" });
     }
     const url = origin + "/" + (idOf(status.user) || uid) + "/" + (status.mblogid || idOf(status));

@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS entry_blob (
   sha256 TEXT REFERENCES blob (sha256),     -- NULL 表示按策略未下载，保留文件名与类型占位
   name TEXT NOT NULL DEFAULT '',
   mime TEXT NOT NULL DEFAULT '',
+  still_sha256 TEXT CHECK (still_sha256 IS NULL OR kind = 'video'),
   PRIMARY KEY (entry_id, idx)
 );
 

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -164,6 +163,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	latest := map[string]store.PutRecord{}
 	lastObserved := map[string]int64{}
 	urlToObjects := map[string][]string{}
+	stills := map[string]map[string]string{}
 	batch := make([]store.PutRecord, 0, 500)
 	flush := func() error {
 		if len(batch) == 0 {
@@ -272,6 +272,14 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 				if a, ok := item.(map[string]any); ok {
 					if u, ok := a["url"].(string); ok && u != "" {
 						urlToObjects[u] = append(urlToObjects[u], id)
+						preview, _ := a["preview"].(map[string]any)
+						still, _ := preview["url"].(string)
+						if a["type"] == "Video" && preview["type"] == "Image" && still != "" {
+							if stills[id] == nil {
+								stills[id] = make(map[string]string)
+							}
+							stills[id][u] = still
+						}
 					}
 				}
 			}
@@ -298,13 +306,11 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		return stats, e
 	}
 	// Attach locally available media referenced in object documents and private drafts.
-	add := func(id, name, mime, kind string, b []byte) error {
+	add := func(id, name, mime, kind, hash string, b []byte) error {
 		r, ok := latest[id]
 		if !ok {
 			return nil
 		}
-		h := sha256.Sum256(b)
-		hash := hex.EncodeToString(h[:])
 		if _, e := dst.PutBlob(hash, bytes.NewReader(b)); e != nil {
 			return e
 		}
@@ -316,6 +322,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 		stats.Blobs++
 		return nil
 	}
+	mediaHashes := map[string]string{}
 	rows, e = db.QueryContext(ctx, `SELECT url,file_ref,mime FROM media`)
 	if e != nil {
 		return stats, e
@@ -358,6 +365,8 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			rows.Close()
 			return stats, er
 		}
+		hash := fmt.Sprintf("%x", sha256.Sum256(b))
+		mediaHashes[url] = hash
 		kind := "file"
 		for _, k := range []string{"image", "video", "audio"} {
 			if strings.HasPrefix(mime, k+"/") {
@@ -370,7 +379,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 				continue
 			}
 			seen[id] = true
-			if e = add(id, filepath.Base(ref), mime, kind, b); e != nil {
+			if e = add(id, filepath.Base(ref), mime, kind, hash, b); e != nil {
 				rows.Close()
 				return stats, e
 			}
@@ -380,6 +389,34 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 	rows.Close()
 	if e != nil {
 		return stats, e
+	}
+	for id, pairs := range stills {
+		record := latest[id]
+		images := make(map[string]bool)
+		for _, blob := range record.Blobs {
+			if blob.Kind == "image" {
+				images[blob.SHA256] = true
+			}
+		}
+		motions := make(map[string]string)
+		for motion, still := range pairs {
+			if image := mediaHashes[still]; images[image] {
+				motions[mediaHashes[motion]] = image
+			}
+		}
+		paired := false
+		for i, blob := range record.Blobs {
+			if still := motions[blob.SHA256]; blob.Kind == "video" && still != "" {
+				record.Blobs[i].StillSHA256 = still
+				paired = true
+			}
+		}
+		if paired {
+			latest[id] = record
+			if e = queue(record); e != nil {
+				return stats, e
+			}
+		}
 	}
 	rows, e = db.QueryContext(ctx, `SELECT object_id,path,content FROM archive_attachment`)
 	if e != nil {
@@ -391,7 +428,7 @@ func MigrateV1WithRaw(ctx context.Context, path, files, rawDir string, dst *stor
 			rows.Close()
 			return stats, e
 		}
-		if e = add(id, p, "text/plain", "draft", []byte(c)); e != nil {
+		if e = add(id, p, "text/plain", "draft", fmt.Sprintf("%x", sha256.Sum256([]byte(c))), []byte(c)); e != nil {
 			rows.Close()
 			return stats, e
 		}

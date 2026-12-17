@@ -55,7 +55,7 @@ func visitorPost(p *webPost, conversation bool) *webPost {
 	if p == nil {
 		return nil
 	}
-	v := &webPost{InReplyTo: p.InReplyTo, ID: p.ID, Author: p.Author, AuthorID: p.AuthorID, Title: p.Title, Content: p.Content, Published: p.Published, URL: p.URL, Images: p.Images, Videos: p.Videos}
+	v := &webPost{InReplyTo: p.InReplyTo, ID: p.ID, Author: p.Author, AuthorID: p.AuthorID, Title: p.Title, Content: p.Content, Published: p.Published, URL: p.URL, Images: p.Images, Videos: p.Videos, LivePhotos: p.LivePhotos}
 	if conversation {
 		v.AuthorID = ""
 	}

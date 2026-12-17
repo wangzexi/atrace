@@ -17,16 +17,17 @@ import (
 )
 
 type webPost struct {
-	InReplyTo string   `json:"inReplyTo,omitempty"`
-	ID        string   `json:"id"`
-	Author    string   `json:"author"`
-	AuthorID  string   `json:"authorId,omitempty"`
-	Title     string   `json:"title"`
-	Content   string   `json:"content"`
-	Published string   `json:"published"`
-	URL       string   `json:"url"`
-	Images    []string `json:"images"`
-	Videos    []string `json:"videos"`
+	InReplyTo  string            `json:"inReplyTo,omitempty"`
+	ID         string            `json:"id"`
+	Author     string            `json:"author"`
+	AuthorID   string            `json:"authorId,omitempty"`
+	Title      string            `json:"title"`
+	Content    string            `json:"content"`
+	Published  string            `json:"published"`
+	URL        string            `json:"url"`
+	Images     []string          `json:"images"`
+	Videos     []string          `json:"videos"`
+	LivePhotos map[string]string `json:"livePhotos,omitempty"`
 }
 type webReply struct {
 	Ref       string   `json:"ref,omitempty"`
@@ -250,12 +251,24 @@ func RegisterWebUI(mux *http.ServeMux, st *store.Store, webBuildDir string, noAu
 			x.Type = map[string]string{"post": "Create", "comment": "Create", "repost": "Announce", "like": "Like", "bookmark": "Add"}[e.Kind]
 			p := webFeedPost(e, name, account)
 			x.URL = p.URL
+			images := make(map[string]bool)
 			for _, b := range item.Blobs {
 				if b.Kind == "image" {
+					images[b.SHA256] = true
 					p.Images = append(p.Images, "/files/"+b.SHA256)
 				}
-				if b.Kind == "video" {
-					p.Videos = append(p.Videos, "/files/"+b.SHA256)
+			}
+			for _, b := range item.Blobs {
+				if b.Kind != "video" {
+					continue
+				}
+				motion := "/files/" + b.SHA256
+				p.Videos = append(p.Videos, motion)
+				if images[b.StillSHA256] {
+					if p.LivePhotos == nil {
+						p.LivePhotos = make(map[string]string)
+					}
+					p.LivePhotos["/files/"+b.StillSHA256] = motion
 				}
 			}
 			x.Post = p

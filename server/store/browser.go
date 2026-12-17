@@ -203,13 +203,13 @@ func (s *Store) browserTimeline(ctx context.Context, scope string, limit, offset
 			if err != nil {
 				return nil, err
 			}
-			br, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, k.id)
+			br, err := s.reader.QueryContext(ctx, `SELECT sha256,name,mime,kind,COALESCE(still_sha256,'') FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL ORDER BY idx`, k.id)
 			if err != nil {
 				return nil, err
 			}
 			for br.Next() {
 				var b PublicBlob
-				if err = br.Scan(&b.SHA256, &b.Name, &b.MIME, &b.Kind); err != nil {
+				if err = br.Scan(&b.SHA256, &b.Name, &b.MIME, &b.Kind, &b.StillSHA256); err != nil {
 					br.Close()
 					return nil, err
 				}

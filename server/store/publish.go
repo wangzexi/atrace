@@ -10,10 +10,11 @@ import (
 )
 
 type PublicBlob struct {
-	SHA256 string `json:"sha256"`
-	Name   string `json:"name,omitempty"`
-	MIME   string `json:"mime,omitempty"`
-	Kind   string `json:"kind"`
+	SHA256      string `json:"sha256"`
+	Name        string `json:"name,omitempty"`
+	MIME        string `json:"mime,omitempty"`
+	Kind        string `json:"kind"`
+	StillSHA256 string `json:"still_sha256,omitempty"`
 }
 type Publication struct {
 	Ref         string  `json:"ref"`

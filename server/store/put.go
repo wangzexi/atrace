@@ -27,11 +27,12 @@ type ConflictError struct {
 func (e *ConflictError) Error() string { return "entry belongs to another container" }
 
 type PutBlob struct {
-	Idx    int    `json:"idx"`
-	Kind   string `json:"kind"`
-	SHA256 string `json:"sha256"`
-	Name   string `json:"name"`
-	MIME   string `json:"mime"`
+	Idx         int    `json:"idx"`
+	Kind        string `json:"kind"`
+	SHA256      string `json:"sha256"`
+	Name        string `json:"name"`
+	MIME        string `json:"mime"`
+	StillSHA256 string `json:"still_sha256,omitempty"`
 }
 type PutRecord struct {
 	Raw               json.RawMessage `json:"raw,omitempty"`
@@ -115,7 +116,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			return fmt.Errorf("invalid UTF-8")
 		}
 		for _, b := range r.Blobs {
-			if !utf8.ValidString(b.Kind + b.SHA256 + b.Name + b.MIME) {
+			if !utf8.ValidString(b.Kind + b.SHA256 + b.Name + b.MIME + b.StillSHA256) {
 				return fmt.Errorf("invalid UTF-8")
 			}
 		}
@@ -137,6 +138,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			b.SHA256 = strings.ReplaceAll(b.SHA256, "\x00", "")
 			b.Name = strings.ReplaceAll(b.Name, "\x00", "")
 			b.MIME = strings.ReplaceAll(b.MIME, "\x00", "")
+			b.StillSHA256 = strings.ReplaceAll(b.StillSHA256, "\x00", "")
 		}
 		if r.Source == "" || r.NativeID == "" {
 			return fmt.Errorf("source and native_id required")
@@ -286,7 +288,7 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 				return err
 			}
 			for _, b := range r.Blobs {
-				_, err = tx.ExecContext(ctx, `INSERT INTO entry_blob(entry_id,idx,kind,sha256,name,mime) VALUES(?,?,?,?,?,?) ON CONFLICT(entry_id,idx) DO UPDATE SET kind=excluded.kind,sha256=COALESCE(excluded.sha256,entry_blob.sha256),name=CASE WHEN excluded.name='' THEN entry_blob.name ELSE excluded.name END,mime=CASE WHEN excluded.mime='' THEN entry_blob.mime ELSE excluded.mime END`, id, b.Idx, b.Kind, nullable(b.SHA256), b.Name, b.MIME)
+				_, err = tx.ExecContext(ctx, `INSERT INTO entry_blob(entry_id,idx,kind,sha256,name,mime,still_sha256) VALUES(?,?,?,?,?,?,?) ON CONFLICT(entry_id,idx) DO UPDATE SET kind=excluded.kind,sha256=COALESCE(excluded.sha256,entry_blob.sha256),name=CASE WHEN excluded.name='' THEN entry_blob.name ELSE excluded.name END,mime=CASE WHEN excluded.mime='' THEN entry_blob.mime ELSE excluded.mime END,still_sha256=CASE WHEN excluded.kind='video' AND excluded.sha256 IS NULL THEN entry_blob.still_sha256 ELSE excluded.still_sha256 END`, id, b.Idx, b.Kind, nullable(b.SHA256), b.Name, b.MIME, nullable(b.StillSHA256))
 				if err != nil {
 					return err
 				}

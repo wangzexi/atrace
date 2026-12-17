@@ -88,7 +88,11 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     for (const { records, media = [] } of groups) {
       for (const [idx, file] of media.entries()) {
         const blob = await archive(file);
-        if (blob) (records.at(-1).blobs ??= []).push({ idx, ...blob });
+        if (blob) {
+          const still = file.still && downloaded.get(file.still);
+          const attachments = records.at(-1).blobs ??= [];
+          attachments.push({ idx, ...blob, ...(still && attachments.some(item => item.kind === "image" && item.sha256 === still.sha256) ? { still_sha256: still.sha256 } : {}) });
+        }
       }
       for (const record of records) lines.push(JSON.stringify(record));
     }
