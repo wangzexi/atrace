@@ -98,6 +98,16 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
 }
 
 
+// The timeline request an event announces, or null. The browser also sends a CORS preflight for each page;
+// it has no response body, so only the request that fetches the data counts.
+export function timelineRequest(event, operations) {
+  if (event.method !== "Network.requestWillBeSent" || event.params.request.method === "OPTIONS") return null;
+  const url = new URL(event.params.request.url);
+  if (!operations.includes(url.pathname.split("/").at(-1))) return null;
+  const variables = JSON.parse(url.searchParams.get("variables") || "{}");
+  return { cursor: variables.cursor || "", requestId: event.params.requestId, variables };
+}
+
 export async function sync(page, options, put, wait = delay) {
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const randomDelay = (min, max) => min + Math.random() * (max - min);
@@ -133,12 +143,8 @@ async function openTimeline(path, operation, requestOperation) {
   async function captureRequests() {
     for (const event of await page.events()) {
       if (event.method === "Network.responseReceived" && [403, 429].includes(event.params.response.status)) throw new Error("HTTP " + event.params.response.status);
-      if (event.method !== "Network.requestWillBeSent") continue;
-      const url = new URL(event.params.request.url);
-      const name = url.pathname.split("/").at(-1);
-      if (!operations.includes(name)) continue;
-      const variables = JSON.parse(url.searchParams.get("variables") || "{}");
-      requests.set(variables.cursor || "", { requestId: event.params.requestId, variables });
+      const request = timelineRequest(event, operations);
+      if (request && !requests.has(request.cursor)) requests.set(request.cursor, request);
     }
   }
 
@@ -242,22 +248,33 @@ async function readTimeline(path, operation, maxPages, stop, requestOperation) {
     ["reposts", `/${handle}/reposts`, "UserRepostsTimeline"],
     ["replies", `/${handle}/with_replies`, "UserRepliesTimeline"],
   ];
+  // Each list is saved as soon as it is read. A failing list does not stop the others, but the run still
+  // fails so it is retried; a sign-in or block ends the run at once.
+  const failures = [];
   for (const [key, path, operation, requestOperation, kind] of lists) {
-    const pending = [], seen = new Set(); let newest;
-    await readTimeline(path, operation, options.full ? 1000000 : kind ? 3 : 10, async (found, userId) => {
-      if (userId && userId !== me) throw new Error("Original account not logged in");
-      for (const tweet of found) {
-        if (!tweet.rest_id || seen.has(tweet.rest_id)) continue;
-        seen.add(tweet.rest_id);
-        if (!options.full && tweet.rest_id === state[key]) return true;
-        newest ||= tweet.rest_id;
-        if (kind) pending.push(tweet); else await put(...records.post(tweet));
-      }
-      return false;
-    }, requestOperation);
-    for (const tweet of pending.reverse()) await put(...records.reaction(tweet, kind));
-    if (newest) state[key] = newest;
+    try {
+      const pending = [], seen = new Set(); let newest;
+      await readTimeline(path, operation, options.full ? 1000000 : kind ? 3 : 10, async (found, userId) => {
+        if (userId && userId !== me) throw new Error("Original account not logged in");
+        for (const tweet of found) {
+          if (!tweet.rest_id || seen.has(tweet.rest_id)) continue;
+          seen.add(tweet.rest_id);
+          if (!options.full && tweet.rest_id === state[key]) return true;
+          newest ||= tweet.rest_id;
+          if (kind) pending.push(tweet); else await put(...records.post(tweet));
+        }
+        return false;
+      }, requestOperation);
+      for (const tweet of pending.reverse()) await put(...records.reaction(tweet, kind));
+      if (newest) state[key] = newest;
+      options.checkpoint?.(state);
+    } catch (error) {
+      if (exitCode(error.message) !== 1) throw error;
+      console.warn(`${key}: ${error.message}`);
+      failures.push(error);
+    }
     await wait(6, 10);
   }
+  if (failures.length) throw failures[0];
   return state;
 }

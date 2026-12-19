@@ -1,6 +1,6 @@
 import { test, expect, setSystemTime, spyOn } from "bun:test";
 import { recordsFor } from "./convert.mjs";
-import { writer, exitCode } from "./sync.mjs";
+import { writer, exitCode, timelineRequest } from "./sync.mjs";
 import data from "./testdata/responses.json";
 
 test("synthetic responses produce the golden contract", async () => {
@@ -24,4 +24,11 @@ test("synthetic responses produce the golden contract", async () => {
 test("classifies platform failures", () => {
   expect(exitCode("HTTP 429")).toBe(11);
   expect(exitCode("not logged in")).toBe(10);
+});
+test("a timeline page is read from the request that fetches it, never from its CORS preflight", () => {
+  const sent = (requestId, method) => ({ method: "Network.requestWillBeSent", params: { requestId, request: { method, url: "https://x.com/i/api/graphql/h/UserOriginalsTimeline?variables=" + encodeURIComponent(JSON.stringify({ userId: "1", cursor: "next" })) } } });
+  expect(timelineRequest(sent("a", "OPTIONS"), ["UserOriginalsTimeline"])).toBeNull();
+  expect(timelineRequest(sent("b", "GET"), ["UserOriginalsTimeline"])).toMatchObject({ cursor: "next", requestId: "b" });
+  expect(timelineRequest(sent("c", "GET"), ["Bookmarks"])).toBeNull();
+  expect(timelineRequest({ method: "Network.responseReceived", params: {} }, ["UserOriginalsTimeline"])).toBeNull();
 });

@@ -8,7 +8,7 @@ async function run(options) {
   if (existing && existing.ownership !== "agent") throw new Error("User-owned task space");
   const task = existing ? await taskSpace(existing.id) : await taskSpace(name, { profileId: options.profileId });
   try {
-    return await sync(task.page("p1"), options, writer(options));
+    return await sync(task.page("p1"), { ...options, checkpoint: state => console.log("ATRACE_STATE " + JSON.stringify(state)) }, writer(options));
   } finally {
     await task.finish({ keep: [] });
   }
