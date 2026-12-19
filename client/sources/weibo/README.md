@@ -18,7 +18,9 @@ ATRACE_SOURCE=weibo ATRACE_TARGET=123,456 bun index.mjs
 
 Refresh accepts post IDs and plain repost IDs (`announce/weibo:post:123`). It reads the requested posts, embedded originals, up to 20 top-level comments per post and their reply threads. It leaves list checkpoints unchanged.
 
-Without a target, the source scans the signed-in timeline, likes and favorites newest first. After successful writes it saves the newest non-pinned post and each reaction list's newest post ID in `state.json` beside the script. Keep the file with its destination archive. Normal scans stop at those IDs or the page limits (30 timeline pages, three per reaction list). `ATRACE_FULL=1` bypasses checkpoints and limits. Leave it unset in development.
+Without a target, the source scans the signed-in timeline, likes and favorites newest first. After successful writes it saves the newest non-pinned post and each reaction list's newest post ID in `state.json` beside the script. Keep the file with its destination archive. Normal scans stop at those IDs or the page limit of three per reaction list. `ATRACE_FULL=1` bypasses the IDs and the reaction limit. Leave it unset in development.
+
+The timeline is read in passes that are saved after every page (`pass` in `state.json`) and a run stops starting pages after `budgetMinutes` (default 40, optional in `config.json`). A long backfill, or a run that fails or is killed, therefore continues from its last page in the next run instead of starting over. Likes and favorites are read once a timeline pass is complete.
 
 Posts and comments use numeric strings. A quoted post remains a post with a reference. Likes and bookmarks use `kind:actor:target` because Weibo supplies no action ID.
 

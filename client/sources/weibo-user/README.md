@@ -4,4 +4,6 @@ Reads the public posts and comments of ONE other Weibo account, the numeric `acc
 
 From this directory, preview one post with `ATRACE_TARGET=<post id> bun index.mjs --dry-run`. Set `ATRACE_SERVER` for writes, and `ATRACE_TOKEN` if the server requires authentication. `ATRACE_EGO` overrides `ego-browser`. Posts and comments use the same native ids as the `weibo` source. Exit 0 means success, 10 means sign-in required, 11 means blocked; do not retry after 11.
 
+Posts are read in passes that are saved after every page (`pass` in `state.json`). A run stops starting pages after `budgetMinutes` (default 40, optional in `config.json`), so a long backfill, or a run that fails or is killed, continues from its last page in the next run. `ATRACE_FULL=1` starts a pass that ignores the newest saved post.
+
 Run `bun test` offline. `UPDATE_GOLDEN=1 bun test` regenerates the synthetic contract.

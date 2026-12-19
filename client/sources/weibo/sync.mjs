@@ -189,43 +189,75 @@ export async function sync(page, options, put, wait = delay) {
 
   await page.goto("https://weibo.com/u/" + uid, { timeout: 60000 });
   const state = options.state.uid === uid ? { ...options.state } : { uid };
-  async function list(key, path, kind) {
-    const limit = options.full ? Infinity : kind ? 3 : 30;
+  const deadline = options.budget ? Date.now() + options.budget : Infinity;
+  // The account's own posts, newest first, in passes. A pass ends at the newest post of the previous pass
+  // (or at the last page with `full`). It is saved after every page and when the time budget runs out,
+  // so the next run continues where this one stopped and a long backfill finishes over several runs.
+  async function posts() {
+    const pass = state.pass || { page: 1, full: Boolean(options.full) };
+    let { page: n, cursor, newest } = pass;
+    const seen = new Set();
+    for (let first = true; ; first = false) {
+      if (Date.now() >= deadline) return false;
+      if (!first) await wait(30, 40);
+      const query = new URLSearchParams({ uid, page: String(n), feature: "0" });
+      if (cursor) query.set("since_id", cursor);
+      const { data } = await read("statuses/mymblog?" + query);
+      const statuses = Array.isArray(data) ? data : data?.list || [];
+      const before = seen.size;
+      let reached = false;
+      for (const status of statuses) {
+        const id = idOf(status);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        if (idOf(status.user) && idOf(status.user) !== uid) continue;
+        if (!Number(status.isTop)) {
+          if (!pass.full && id === state.posts) { reached = true; break; }
+          newest ??= id;
+        }
+        await post(status);
+      }
+      cursor = data?.since_id;
+      if (reached || seen.size === before || !cursor || cursor === "0") break;
+      n++;
+      state.pass = { page: n, cursor, newest, full: pass.full };
+      options.checkpoint?.(state);
+    }
+    if (newest) state.posts = newest;
+    delete state.pass;
+    options.checkpoint?.(state);
+    return true;
+  }
+  // Likes and favorites: a few pages, newest first, up to the newest one already seen.
+  async function reactions(key, path, kind) {
+    const limit = options.full ? Infinity : 3;
     const seen = new Set();
     const pending = [];
-    let newest, cursor;
+    let newest;
     pages: for (let n = 1; n <= limit; n++) {
-      if (kind || n > 1) await wait(30, 40);
-      const query = new URLSearchParams({ uid, page: String(n) });
-      if (!kind) query.set("feature", "0");
-      if (cursor) query.set("since_id", cursor);
-      const { data } = await read(path + "?" + query);
+      await wait(30, 40);
+      const { data } = await read(path + "?" + new URLSearchParams({ uid, page: String(n) }));
       const statuses = Array.isArray(data) ? data : data?.list || [];
       const before = seen.size;
       for (const status of statuses) {
         const id = idOf(status);
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        if (!kind && idOf(status.user) && idOf(status.user) !== uid) continue;
-        if (kind || !Number(status.isTop)) {
-          if (!options.full && id === state[key]) break pages;
-          newest ??= id;
-        }
-        if (kind) pending.push(status);
-        else await post(status);
+        if (!options.full && id === state[key]) break pages;
+        newest ??= id;
+        pending.push(status);
       }
       if (seen.size === before) break;
-      if (!kind) {
-        cursor = data.since_id;
-        if (!cursor || cursor === "0") break;
-      }
     }
     // Reactions lack a timestamp. Observe older ones first.
     for (const status of pending.reverse()) await put(...records.reaction(status, kind));
     if (newest) state[key] = newest;
+    options.checkpoint?.(state);
   }
-  await list("posts", "statuses/mymblog");
-  await list("likes", "statuses/likelist", "like");
-  await list("favorites", "favorites/all_fav", "bookmark");
+  // Out of time: the posts pass is saved, and the reactions wait for the next run.
+  if (await posts()) {
+    await reactions("likes", "statuses/likelist", "like");
+    await reactions("favorites", "favorites/all_fav", "bookmark");
+  }
   return state;
 }

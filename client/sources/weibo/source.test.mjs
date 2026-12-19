@@ -103,6 +103,45 @@ test("each list stops at its saved ID and reactions are written oldest first", a
   expect(saved.some(r => r.native_id === post.idstr)).toBe(false);
 });
 
+function feed(pages, fail, tick) {
+  return pageFor(({ pathname, searchParams }) => {
+    if (!pathname.endsWith("/mymblog")) return { data: [] };
+    const n = Number(searchParams.get("page"));
+    tick?.(n);
+    if (n === fail) return { ok: 0, msg: "风控" };
+    return { data: { list: [pages[n - 1]], since_id: n < pages.length ? String(n + 1) : "0" } };
+  });
+}
+const stored = saved => (...groups) => saved.push(...groups.flatMap(g => g.records));
+const hour = () => setSystemTime(new Date(Date.now() + 3600_000));
+
+test("a run that runs out of time keeps its place and the next run finishes the pass", async () => {
+  const page = feed([quote, post, plain], undefined, hour);
+  const first = [], second = [];
+  try {
+    const paused = await sync(page, { ...options, budget: 1000 }, stored(first), skip);
+    expect(paused).toEqual({ uid, pass: { page: 2, cursor: "2", newest: quote.idstr, full: false } });
+    expect(first.some(r => r.native_id === quote.idstr)).toBe(true);
+    expect(first.some(r => r.native_id === post.idstr)).toBe(false);
+    const asked = [];
+    const done = await sync(feed([quote, post, plain], undefined, n => asked.push(n)), { ...options, state: paused }, stored(second), skip);
+    expect(asked).toEqual([2, 3]);
+    expect(done).toEqual({ uid, posts: quote.idstr });
+    expect(second.some(r => r.native_id === quote.idstr)).toBe(false);
+    expect(second.some(r => r.native_id === post.idstr)).toBe(true);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("progress is reported after every page, so a failed run can be resumed", async () => {
+  const reported = [];
+  const outcome = await sync(feed([quote, post, plain], 3), { ...options, checkpoint: state => reported.push(structuredClone(state)) }, stored([]), skip).catch(e => exitCode(e.message));
+  expect(outcome).toBe(11);
+  expect(reported.map(state => state.pass.page)).toEqual([2, 3]);
+  expect(reported.at(-1)).toEqual({ uid, pass: { page: 3, cursor: "3", newest: quote.idstr, full: false } });
+});
+
 test("login and block failures stop after one request", async () => {
   for (const [status, body, code] of [[403, "", 11], [429, "", 11], [200, "captcha", 11], [200, '{"ok":0,"msg":"风控"}', 11], [200, "{}", 10]]) {
     let calls = 0;

@@ -192,34 +192,43 @@ export async function sync(page, options, put, wait = delay) {
 
   await page.goto("https://weibo.com/u/" + uid, { timeout: 60000 });
   const state = options.state.uid === uid ? { ...options.state } : { uid };
-  // The account's own posts, newest first; stops at the newest one already seen.
+  const deadline = options.budget ? Date.now() + options.budget : Infinity;
+  // The account's own posts, newest first, in passes. A pass ends at the newest post of the previous pass
+  // (or at the last page with `full`). It is saved after every page and when the time budget runs out,
+  // so the next run continues where this one stopped and a long backfill finishes over several runs.
   async function posts() {
-    const limit = options.full ? Infinity : 30;
+    const pass = state.pass || { page: 1, full: Boolean(options.full) };
+    let { page: n, cursor, newest } = pass;
     const seen = new Set();
-    let newest, cursor;
-    pages: for (let n = 1; n <= limit; n++) {
-      if (n > 1) await wait(30, 40);
+    for (let first = true; ; first = false) {
+      if (Date.now() >= deadline) return;
+      if (!first) await wait(30, 40);
       const query = new URLSearchParams({ uid, page: String(n), feature: "0" });
       if (cursor) query.set("since_id", cursor);
       const { data } = await read("statuses/mymblog?" + query);
       const statuses = Array.isArray(data) ? data : data?.list || [];
       const before = seen.size;
+      let reached = false;
       for (const status of statuses) {
         const id = idOf(status);
         if (!id || seen.has(id)) continue;
         seen.add(id);
         if (idOf(status.user) && idOf(status.user) !== uid) continue;
         if (!Number(status.isTop)) {
-          if (!options.full && id === state.posts) break pages;
+          if (!pass.full && id === state.posts) { reached = true; break; }
           newest ??= id;
         }
         await post(status);
       }
-      if (seen.size === before) break;
-      cursor = data.since_id;
-      if (!cursor || cursor === "0") break;
+      cursor = data?.since_id;
+      if (reached || seen.size === before || !cursor || cursor === "0") break;
+      n++;
+      state.pass = { page: n, cursor, newest, full: pass.full };
+      options.checkpoint?.(state);
     }
     if (newest) state.posts = newest;
+    delete state.pass;
+    options.checkpoint?.(state);
   }
   await posts();
   return state;

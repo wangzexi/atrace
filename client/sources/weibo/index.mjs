@@ -1,6 +1,6 @@
 // Run with bun index.mjs. Only Ego accesses the signed-in Weibo session.
 import { spawn } from "node:child_process";
-import { rename } from "node:fs/promises";
+import { renameSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const env = process.env;
@@ -15,6 +15,7 @@ const options = {
   token: env.ATRACE_TOKEN,
   targets: env.ATRACE_TARGET ? env.ATRACE_TARGET.split(",").map(id => id.trim()) : [],
   full: env.ATRACE_FULL === "1",
+  budget: (config.budgetMinutes ?? 40) * 60000,
   dry: env.ATRACE_DRY_RUN === "1" || process.argv.includes("--dry-run"),
   state: await state.exists() ? await state.json() : {},
 };
@@ -44,9 +45,15 @@ function stop() {
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 let result;
+// The state file is replaced atomically, so a run that is killed keeps the progress it reported.
+function save(value) {
+  writeFileSync(statePath + ".tmp", JSON.stringify(value) + "\n");
+  renameSync(statePath + ".tmp", statePath);
+}
 // Ego's Node runtime writes console output to either stream, so both are read the same way.
 function handle(line) {
   if (line.startsWith("ATRACE_RESULT ")) result = JSON.parse(line.slice("ATRACE_RESULT ".length));
+  else if (line.startsWith("ATRACE_STATE ")) { if (!options.dry) save(JSON.parse(line.slice("ATRACE_STATE ".length))); }
   else if (options.dry && line.startsWith("{")) console.log(line);
   else console.error(line);
 }
@@ -57,7 +64,4 @@ child.stdin.end("globalThis.options = " + JSON.stringify(options) + ";\n" + scri
 const code = await closed;
 clearTimeout(escalation);
 process.exitCode = result ? result.code : code || 1;
-if (!process.exitCode && result.state && !options.dry) {
-  await Bun.write(statePath + ".tmp", JSON.stringify(result.state) + "\n");
-  await rename(statePath + ".tmp", statePath);
-}
+if (!process.exitCode && result.state && !options.dry) save(result.state);
