@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/draw"
-	"image/png"
+	_ "embed"
 	"log"
 	"os"
 	"os/signal"
@@ -152,16 +148,11 @@ func (a *app) ready() {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	go func() { <-sig; mygo.App.Quit() }()
 }
-func trayIcon() []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))
-	ink := image.NewUniform(color.NRGBA{A: 255})
-	for _, r := range []image.Rectangle{image.Rect(5, 8, 8, 25), image.Rect(24, 8, 27, 25), image.Rect(5, 23, 27, 26), image.Rect(5, 7, 27, 10), image.Rect(12, 16, 20, 19)} {
-		draw.Draw(img, r, ink, image.Point{}, draw.Src)
-	}
-	var b bytes.Buffer
-	_ = png.Encode(&b, img)
-	return b.Bytes()
-}
+
+//go:embed icon/tray.png
+var trayPNG []byte
+
+func trayIcon() []byte { return trayPNG }
 func main() {
 	mygo.App.SetName("Atrace")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)

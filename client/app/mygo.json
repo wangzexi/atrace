@@ -2,6 +2,7 @@
   "name": "Atrace",
   "slug": "atrace",
   "identifier": "me.zexi.atrace",
+  "icon": "icon/app-1024.png",
   "version": "0.2.0",
   "out": "build",
   "resources": [
