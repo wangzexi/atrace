@@ -109,3 +109,28 @@ jobs:
           # Keep the three newest archives, so clients holding a slightly older manifest can still download.
           gh release view app-latest --json assets --jq '[.assets[] | select(.name | endswith(".tar.gz"))] | sort_by(.createdAt) | reverse | .[3:][].name' \
             | while read -r name; do gh release delete-asset app-latest "$name" --yes; done
+
+  server-image:
+    # Only the upstream repository publishes the image the cluster pulls.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'wangzexi/atrace'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: verified-server
+      - name: Build and push the server image
+        env:
+          IMAGE: ghcr.io/wangzexi/atrace-server
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls server/build/atrace-server client/web/build/index.html
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f server/Dockerfile -t "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
