@@ -26,3 +26,16 @@ test("classifies login and platform blocks", () => {
   expect(exitCode("not logged in")).toBe(10);
   for (const text of ["captcha", "403", "429", "风控", "login wall"]) expect(exitCode(text)).toBe(11);
 });
+
+test("a media file the CDN refuses costs that file, not the run", async () => {
+  const lines = [];
+  const log = spyOn(console, "log").mockImplementation(line => lines.push(line));
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const put = writer({ dry: true }, undefined, async () => {}, async () => new Response("", { status: 403 }));
+    const file = { url: "https://sns-img.xhscdn.com/a", source: "https://sns-img.xhscdn.com/a", kind: "image" };
+    await put({ records: [{ type: "entry", native_id: "1" }], media: [file] });
+  } finally { log.mockRestore(); warn.mockRestore(); }
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(lines[0]).blobs).toBeUndefined();
+});
