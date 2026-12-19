@@ -81,7 +81,6 @@ export async function sync(page, options, put, wait = delay) {
       return { status: answer.status, text: await answer.text() };
     }, { url: path + "?" + query, method, form });
     if (response.status !== 200) throw new Error("HTTP " + response.status);
-    if (exitCode(response.text) === 11) throw new Error("Douyin platform blocked request");
     let body;
     try { body = JSON.parse(response.text); } catch { throw new Error("Douyin login wall"); }
     if (body.status_code !== 0) throw new Error(body.status_msg || `Douyin status ${body.status_code}`);
@@ -119,6 +118,7 @@ export async function sync(page, options, put, wait = delay) {
     }
     for (const video of found.reverse()) await put(...(name === "works" ? [records.post(video)] : records.reaction(video, name === "likes" ? "like" : "bookmark")));
     if (newest) state[name] = newest;
+    options.checkpoint?.(state);
   }
   return state;
 }
