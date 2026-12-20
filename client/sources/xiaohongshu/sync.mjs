@@ -192,6 +192,9 @@ function noteIdTime(noteId) {
 export async function sync(page, options, put, wait = delay) {
 const FULL = options.full;
 const MAX_SCROLLS = 5, PAGE_WAIT_MS = 7000, DETAIL_DELAY_MIN_MS = 10000, DETAIL_DELAY_MAX_MS = 20000;
+// Opening a note is what the platform watches most, so notes are opened slowly.
+const NOTE_DELAY_MIN_MS = 30000, NOTE_DELAY_MAX_MS = 60000;
+const deadline = options.budget ? Date.now() + options.budget : Infinity;
 const pause = ms => wait(ms / 1000, ms / 1000);
 const randomDelay = (min, max) => min + Math.random() * (max - min);
 const prelude = `
@@ -201,9 +204,11 @@ const prelude = `
   const loginWall = /登录后查看|请登录/.test(body) || location.pathname.startsWith("/login");
 `;
 
-async function read(url, expression) {
+// `single`: the page of one note someone else wrote. One that says it cannot be viewed is not a block.
+async function read(url, expression, single) {
   await page.goto(url, { timeout: 60_000 });
   await pause(PAGE_WAIT_MS);
+  if (single && await page.evaluate(`/暂时无法浏览|笔记不存在/.test(document.body?.innerText || "")`)) return {};
   const result = JSON.parse(await page.evaluate(`(() => { ${prelude} ${expression} })()`));
   if (result.blocked) throw new Error(`Xiaohongshu risk control on ${url}; stopping so it can be handled by hand.`);
   if (result.loginWall) throw new Error("Xiaohongshu login wall");
@@ -386,6 +391,13 @@ async function importOwnNote(card) {
     if (group) await put(group);
   }
 }
+// The note someone else wrote, from its own page; nothing when it can no longer be opened.
+async function otherNote(card, kind) {
+  const from = kind === "like" ? "pc_like" : "pc_collect";
+  const url = `https://www.xiaohongshu.com/explore/${card.id}?xsec_token=${encodeURIComponent(card.token)}&xsec_source=${from}`;
+  const detail = await read(url, detailExpression(card.id), true);
+  return detail.found ? detail.note : undefined;
+}
 const state = options.state.uid === me.id ? { ...options.state } : { uid: me.id };
 const own = await readCards("", 0, options.targets.length ? "" : state.posts);
 if (options.targets.length) {
@@ -393,7 +405,7 @@ if (options.targets.length) {
     const id = target.replace(/^xiaohongshu:note:/, "");
     const card = own.find(card => card.id === id);
     if (!card) throw new Error(`Note ${id} is not in the profile`);
-    await pause(randomDelay(DETAIL_DELAY_MIN_MS, DETAIL_DELAY_MAX_MS));
+    await pause(randomDelay(NOTE_DELAY_MIN_MS, NOTE_DELAY_MAX_MS));
     await importOwnNote(card);
   }
   return;
@@ -411,15 +423,18 @@ async function list(cards, key, kind) {
     fresh.push(card);
   }
   const selected = kind ? fresh : fresh.slice(0, FULL ? undefined : 10);
-  for (const card of kind ? selected.reverse() : selected) {
-    await pause(randomDelay(DETAIL_DELAY_MIN_MS, DETAIL_DELAY_MAX_MS));
-    if (kind) await put(...records.reaction(card, kind));
+  // Oldest first, and saved note by note: what a stopped run has not reached is still above what it has.
+  for (const card of selected.reverse()) {
+    if (Date.now() >= deadline) return;
+    await pause(randomDelay(NOTE_DELAY_MIN_MS, NOTE_DELAY_MAX_MS));
+    if (kind) await put(...records.reaction(card, kind, card.author.id === me.id ? undefined : await otherNote(card, kind)));
     else await importOwnNote(card);
+    state[key] = [...new Set([...(state[key] || []), card.id])];
+    options.checkpoint?.(state);
   }
-  state[key] = [...new Set([...(state[key] || []), ...selected.map(card => card.id)])];
 }
 await list(own, "posts");
-await list(await readCards("liked", 2, state.likes), "likes", "like");
-await list(await readCards("fav", 1, state.bookmarks), "bookmarks", "bookmark");
+if (Date.now() < deadline) await list(await readCards("liked", 2, state.likes), "likes", "like");
+if (Date.now() < deadline) await list(await readCards("fav", 1, state.bookmarks), "bookmarks", "bookmark");
 return state;
 }
