@@ -12,11 +12,11 @@ test("synthetic responses produce the golden records", async () => {
   const log = spyOn(console, "log").mockImplementation(line => lines.push(line));
   try {
     const r = recordsFor("xiaohongshu", me);
-    const put = writer({ dry: true }, undefined, async () => {}, async () => new Response("image", { headers: { "content-type": "image/jpeg" } }));
+    const put = writer({ dry: true });
     await put(r.start, r.post(card, note));
     await put(r.comment(card.id, { id: "000000000000000000000004", profile: "/user/profile/000000000000000000000003", author: "alex", text: "hello [微笑]", pictures: [] }));
     const other = { ...card, id: "000000000000000000000005" };
-    await put(...r.reaction(other, "like", { ...note, images: ["https://sns-img.xhscdn.com/a"] }), ...r.reaction(other, "bookmark"));
+    await put(...r.reaction(other, "like", note), ...r.reaction(other, "bookmark"));
   } finally { log.mockRestore(); setSystemTime(); }
   const actual = lines.join("\n") + "\n";
   const path = import.meta.dir + "/testdata/golden.ndjson";
