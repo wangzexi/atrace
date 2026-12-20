@@ -1,0 +1,25 @@
+# 文件：按内容哈希存取
+
+## 传之前没有，传之后有
+源:weibo HEAD /api/files/sha(红图)
+=> 404
+源:weibo PUT /api/files/sha(红图) 红图
+=> 201
+源:weibo HEAD /api/files/sha(红图)
+=> 200
+主人 GET /api/files/sha(红图)
+=> 200 红图
+
+## 同一个文件可以重复传
+源:weibo PUT /api/files/sha(红图) 红图
+=> 201
+源:weibo PUT /api/files/sha(红图) 红图
+=> 201
+主人 GET /api/files/sha(红图)
+=> 200 红图
+
+## 内容和哈希对不上拒收
+源:weibo PUT /api/files/sha(红图) 别的内容
+=> 400
+源:weibo HEAD /api/files/sha(红图)
+=> 404
