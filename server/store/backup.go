@@ -44,7 +44,7 @@ func (s *Store) Backup(ctx context.Context, destDir string) error {
 		return err
 	}
 	defer db.Close()
-	rows, err := db.QueryContext(ctx, `SELECT DISTINCT b.sha256,b.size_bytes FROM blob b JOIN entry_blob eb ON eb.sha256=b.sha256`)
+	rows, err := db.QueryContext(ctx, `SELECT sha256,size_bytes FROM blob WHERE sha256 IN (SELECT sha256 FROM entry_blob UNION SELECT sha256 FROM entry_revision_blob)`)
 	if err != nil {
 		return err
 	}

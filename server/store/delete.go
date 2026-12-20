@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Store) eraseEntry(ctx context.Context, tx *sql.Tx, id int64, hashes map[string]bool) error {
-	rows, e := tx.QueryContext(ctx, `SELECT sha256 FROM entry_blob WHERE entry_id=? AND sha256 IS NOT NULL`, id)
+	rows, e := tx.QueryContext(ctx, `SELECT sha256 FROM entry_blob WHERE entry_id=?1 AND sha256 IS NOT NULL UNION SELECT sha256 FROM entry_revision_blob WHERE entry_id=?1 AND sha256 IS NOT NULL`, id)
 	if e != nil {
 		return e
 	}
@@ -85,8 +85,8 @@ func (s *Store) delete(ctx context.Context, id int64, container bool) error {
 		}
 	}
 	for h := range hashes {
-		var n int
-		if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM entry_blob WHERE sha256=?`, h).Scan(&n); e != nil {
+		n, e := blobUses(ctx, tx, h)
+		if e != nil {
 			return e
 		}
 		if n == 0 {

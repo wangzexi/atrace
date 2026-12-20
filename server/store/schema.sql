@@ -55,7 +55,7 @@ CREATE INDEX IF NOT EXISTS entry_container_order ON entry (container_id, ts, seq
 CREATE INDEX IF NOT EXISTS entry_actor ON entry (actor_id, ts DESC);
 CREATE INDEX IF NOT EXISTS entry_ref ON entry (source, ref_native_id) WHERE ref_native_id IS NOT NULL;
 
--- 4. 历史修订（合并后的 (text, attrs) 与当前行不同时，将旧内容推入本表）
+-- 4. 历史修订（新快照与当前内容不同时，把旧内容推入本表和 entry_revision_blob）
 CREATE TABLE IF NOT EXISTS entry_revision (
   entry_id INTEGER NOT NULL REFERENCES entry (id) ON DELETE CASCADE,
   rev INTEGER NOT NULL,
@@ -64,6 +64,23 @@ CREATE TABLE IF NOT EXISTS entry_revision (
   observed_at BIGINT NOT NULL,
   PRIMARY KEY (entry_id, rev)
 );
+
+-- 旧版本当时的整份附件列表
+CREATE TABLE IF NOT EXISTS entry_revision_blob (
+  entry_id INTEGER NOT NULL,
+  rev INTEGER NOT NULL,
+  idx INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  sha256 TEXT REFERENCES blob (sha256),
+  name TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL DEFAULT '',
+  still_sha256 TEXT,
+  original_url TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (entry_id, rev, idx),
+  FOREIGN KEY (entry_id, rev) REFERENCES entry_revision (entry_id, rev) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS entry_revision_blob_sha256 ON entry_revision_blob (sha256) WHERE sha256 IS NOT NULL;
 
 -- 5. 媒体与文件附件（SHA-256 内容寻址；仅存真正的文件附件，链接放 text/attrs）
 CREATE TABLE IF NOT EXISTS blob (

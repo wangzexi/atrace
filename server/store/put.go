@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -252,15 +253,10 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			if err != nil {
 				return err
 			}
-			if exists && r.Text == "" {
-				r.Text = oldtext
-			}
-			// A source that does not know when (a like has no time of its own) never erases a time that is known.
+			// A record is a snapshot of the entry. The time is the exception: a source that does not know
+			// when (a like has no time of its own) never erases a time that is known.
 			if exists && r.TS == 0 {
 				r.TS = oldts
-			}
-			if exists && attrs == nil && oldattrs.Valid {
-				attrs = oldattrs.String
 			}
 			if r.State == "" {
 				r.State = "live"
@@ -268,13 +264,20 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			if r.State == "deleted" {
 				return fmt.Errorf("use delete to erase entries")
 			}
+			blobs := slices.SortedFunc(slices.Values(r.Blobs), func(x, y PutBlob) int { return x.Idx - y.Idx })
+			replaceBlobs := !exists
 			if exists {
 				var a any
 				if oldattrs.Valid {
 					a = oldattrs.String
 				}
-				if oldtext != r.Text || a != attrs {
-					if _, err = tx.ExecContext(ctx, `INSERT INTO entry_revision(entry_id,rev,text,attrs,observed_at) VALUES(?,(SELECT COALESCE(max(rev),0)+1 FROM entry_revision WHERE entry_id=?),?,?,?)`, id, id, oldtext, a, obs); err != nil {
+				oldBlobs, err := entryBlobs(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				replaceBlobs = !slices.Equal(oldBlobs, blobs)
+				if replaceBlobs || oldtext != r.Text || a != attrs {
+					if err = saveRevision(ctx, tx, id, oldtext, a, obs); err != nil {
 						return err
 					}
 				}
@@ -289,10 +292,14 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 			if err != nil {
 				return err
 			}
-			for _, b := range r.Blobs {
-				_, err = tx.ExecContext(ctx, `INSERT INTO entry_blob(entry_id,idx,kind,sha256,name,mime,still_sha256,original_url) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(entry_id,idx) DO UPDATE SET kind=excluded.kind,sha256=COALESCE(excluded.sha256,entry_blob.sha256),name=CASE WHEN excluded.name='' THEN entry_blob.name ELSE excluded.name END,mime=CASE WHEN excluded.mime='' THEN entry_blob.mime ELSE excluded.mime END,still_sha256=CASE WHEN excluded.kind='video' AND excluded.sha256 IS NULL THEN entry_blob.still_sha256 ELSE excluded.still_sha256 END,original_url=CASE WHEN excluded.original_url='' AND (excluded.sha256 IS NULL OR excluded.sha256=entry_blob.sha256) THEN entry_blob.original_url ELSE excluded.original_url END`, id, b.Idx, b.Kind, nullable(b.SHA256), b.Name, b.MIME, nullable(b.StillSHA256), b.OriginalURL)
-				if err != nil {
+			if replaceBlobs {
+				if _, err = tx.ExecContext(ctx, `DELETE FROM entry_blob WHERE entry_id=?`, id); err != nil {
 					return err
+				}
+				for _, b := range blobs {
+					if _, err = tx.ExecContext(ctx, `INSERT INTO entry_blob(entry_id,idx,kind,sha256,name,mime,still_sha256,original_url) VALUES(?,?,?,?,?,?,?,?)`, id, b.Idx, b.Kind, nullable(b.SHA256), b.Name, b.MIME, nullable(b.StillSHA256), b.OriginalURL); err != nil {
+						return err
+					}
 				}
 			}
 			if _, err = tx.ExecContext(ctx, `DELETE FROM entry_fts WHERE rowid=?`, id); err != nil {
@@ -307,4 +314,32 @@ func (s *Store) PutBatch(ctx context.Context, scope string, records []PutRecord)
 		}
 		return nil
 	})
+}
+
+// entryBlobs lists an entry's attachments by idx.
+func entryBlobs(ctx context.Context, tx *sql.Tx, id int64) ([]PutBlob, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT idx,kind,COALESCE(sha256,''),name,mime,COALESCE(still_sha256,''),original_url FROM entry_blob WHERE entry_id=? ORDER BY idx`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var blobs []PutBlob
+	for rows.Next() {
+		var b PutBlob
+		if err = rows.Scan(&b.Idx, &b.Kind, &b.SHA256, &b.Name, &b.MIME, &b.StillSHA256, &b.OriginalURL); err != nil {
+			return nil, err
+		}
+		blobs = append(blobs, b)
+	}
+	return blobs, rows.Err()
+}
+
+// saveRevision keeps the entry as it is now, attachments included.
+func saveRevision(ctx context.Context, tx *sql.Tx, id int64, text string, attrs any, observedAt int64) error {
+	var rev int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO entry_revision(entry_id,rev,text,attrs,observed_at) VALUES(?,(SELECT COALESCE(max(rev),0)+1 FROM entry_revision WHERE entry_id=?),?,?,?) RETURNING rev`, id, id, text, attrs, observedAt).Scan(&rev); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO entry_revision_blob(entry_id,rev,idx,kind,sha256,name,mime,still_sha256,original_url) SELECT entry_id,?,idx,kind,sha256,name,mime,still_sha256,original_url FROM entry_blob WHERE entry_id=?`, rev, id)
+	return err
 }

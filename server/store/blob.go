@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -82,6 +83,12 @@ func (s *Store) OpenBlob(hash string) (*os.File, error) {
 	return os.Open(p)
 }
 
+// blobUses counts the attachments, current and earlier, that hold a file.
+func blobUses(ctx context.Context, tx *sql.Tx, hash string) (n int, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM entry_blob WHERE sha256=?1)+(SELECT count(*) FROM entry_revision_blob WHERE sha256=?1)`, hash).Scan(&n)
+	return n, err
+}
+
 // DeleteBlobIfUnreferenced serializes the reference check with all writes.
 func (s *Store) DeleteBlobIfUnreferenced(ctx context.Context, hash string) error {
 	p, err := s.blobPath(hash)
@@ -95,8 +102,8 @@ func (s *Store) DeleteBlobIfUnreferenced(ctx context.Context, hash string) error
 		return err
 	}
 	defer tx.Rollback()
-	var count int
-	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM entry_blob WHERE sha256=?`, hash).Scan(&count); err != nil {
+	count, err := blobUses(ctx, tx, hash)
+	if err != nil {
 		return err
 	}
 	if count != 0 {

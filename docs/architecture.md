@@ -30,7 +30,7 @@ Atrace 是个人数字档案系统，统一归档个人的**活动（Activity）
    - **`gone`**：权威来源确认原平台已删除或撤回，核心保留归档并提示主人，仅此时允许主人手动删除。
    - **`undone`**：主人在原平台取消了点赞或收藏，记录保留并标记为已撤销。
    - **`inaccessible`**：登出、限流、无权限或断网，不改变归档状态。
-   - **`deleted`（主人删除或擦除敏感内容）**：在单一事务内将该 `entry` 变为不含内容的空壳墓碑（`state = 'deleted'`、`text = ''`、`attrs = NULL`，**保留 `ref_native_id` 避免弄断 AI 分支或评论树链条**），删除其全部 `entry_revision`、`entry_blob` 与 `entry_fts` 行，删除该条目的公开发布记录；持有写连接确认 `blob` 零引用后立即删除物理文件与 `blob` 行，提交后执行 `PRAGMA wal_checkpoint(TRUNCATE)`。删除整个容器时同理：清空容器 `title`/`meta` 并将其中所有条目批量墓碑化，不物理删行。因为 `(source, native_id)` 仍占坑位，后续历史回灌命中即自动丢弃。注：此前已生成的历史离线备份快照中仍包含旧内容。
+   - **`deleted`（主人删除或擦除敏感内容）**：在单一事务内将该 `entry` 变为不含内容的空壳墓碑（`state = 'deleted'`、`text = ''`、`attrs = NULL`，**保留 `ref_native_id` 避免弄断 AI 分支或评论树链条**），删除其全部 `entry_revision`（连同 `entry_revision_blob`）、`entry_blob` 与 `entry_fts` 行，删除该条目的公开发布记录；持有写连接确认 `blob` 零引用后立即删除物理文件与 `blob` 行，提交后执行 `PRAGMA wal_checkpoint(TRUNCATE)`。删除整个容器时同理：清空容器 `title`/`meta` 并将其中所有条目批量墓碑化，不物理删行。因为 `(source, native_id)` 仍占坑位，后续历史回灌命中即自动丢弃。注：此前已生成的历史离线备份快照中仍包含旧内容。
 
 4. **媒体存储与计算解耦**
    所有媒体按 `sha256` 内容寻址，数据库不存本地路径或对象存储 URL。初期存本地 `blobs/ab/cd/<sha256>`，后期可将对象迁至私有 S3/R2（数据库结构不变），Core 验权后签发短时 Presigned URL 直连访问；访客只能读取属于公开内容的媒体（草稿附件除外）。
@@ -75,8 +75,7 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
     - UPSERT 按 `(source, native_id)` 去重：若库中该条目 `state = 'deleted'`，直接静默跳过（防回灌复活）；
     - 若库中已存在该 `entry` 但 `container_id` 不同，返回 `409 Conflict` 阻断跨容器覆盖；
     - UPSERT 携带条件 `excluded.observed_at >= entry.observed_at`（`observed_at` 为数据源观察时间），防止旧设备重放把已撤回的 `gone` 或已取消的 `undone` 翻回 `live`，或把正文倒退为旧版；
-    - 合并后的 `(text, attrs)` 与当前行不同时，将旧内容写入 `entry_revision` 并更新当前行；
-    - 附件按 `idx` 合并，禁止写入接口对 `text` 或 `sha256` 发送显式清空（确保 `text-only` 设备重放不会抹掉 `full` 设备归档好的附件）；
+    - 一条 `entry` 记录是它当前内容的完整快照：`text`、`attrs`、附件列表整体替换，没带的就是没有。与当前内容不同时，旧内容写入 `entry_revision`、旧附件列表写入 `entry_revision_blob`；旧版本引用的文件照常保留和备份，但不对外公开。唯一例外是 `ts = 0` 表示时间未知，不覆盖已知时间；
     - 实况照片的视频附件用 `still_sha256` 指向同一条目里的静态图片。
     - Markdown 正文引用的图片附件用 `original_url` 记录原始地址，网页在正文位置显示归档副本。
     - 乱序写入时：缺失 `account` 由 Core 自动补占位账号（`name = ''`）；缺失 `container` 或 `blob` 返回 `422` 并附 `missing_containers` / `missing_blobs`。
@@ -119,7 +118,7 @@ Go 连接池每个物理连接初始化启用：`PRAGMA foreign_keys = ON`、`PR
 1. **公网隔离与灵活发布**：公网身份请求未发布的私聊 `entry.id` 与私有 `blob.sha256` 必败；主人显式发布单条 `entry` 或整个 `session` 容器 后可在访客视图里查看（对外走随机 `ref`），禁止整体发布活动容器，发布后再删除/擦除即彻底消失。
 2. **AI 权限隔离**：只读 `feed` 的 Token 执行搜索、`cat` 或下载私聊媒体 → 全部 403 / 不可见。
 3. **多数据源与乱序**：`pi-air` 与 `pi-mini-eu` 互不冲突；双端共享 `wechat` 靠 `(source, native_id)` 零重复；错传同 `(source, native_id)` 不同容器返回 `409`；子回复先于父条目到达不报错；容器缺失返回 `422 missing_containers`。
-4. **防倒退与补全不覆盖**：一端标 `gone` / `undone` 或导入含附件消息后，另一端重放旧快照或 `text-only` 记录，状态不倒退、附件不消失；语音转写写入 `entry.text` 后可直接被搜索命中。
+4. **防倒退**：一端标 `gone` / `undone` 后，另一端重放更早观察到的快照，状态和内容不倒退；语音转写写入 `entry.text` 后可直接被搜索命中。
 5. **转发、版本与分支**：纯转发与带评语转发统一进 `entry(kind='repost')`；编辑前后正文 A→B→A 保留完整修订；分支型 AI 会话 `cat` 仅沿 `head_native_id → ref_native_id` 输出单路径。
 6. **擦除与防复活**：含密钥条目执行删除/擦除并 checkpoint 后，对 `entry_fts` 段数据、WAL 及 `publication` 做二进制搜索均找不到密钥，失去引用的 `blob` 文件立即删除，全量回灌历史不复活；AI 会话中间条目被擦除后，`head_native_id → ref_native_id` 链不断裂、前后轮次仍完整可读；`entry_fts` 中不包含任何 `state = 'deleted'` 条目。
 7. **中文检索与恢复**：搜「合同」「机票」「签合同」「王」全部命中，「签合，合同」不误命中「签合同」；从 Online Backup 快照空目录恢复后搜索、附件和已有的公开链接均可恢复。

@@ -175,17 +175,14 @@ func TestMergeScopeAndReposts(t *testing.T) {
 	if e = s.PutBatch(ctx, "admin", []PutRecord{old}); e != nil {
 		t.Fatal(e)
 	}
-	replay := old
+	replay := recs[5]
 	replay.ObservedAt = 11
-	replay.Text = ""
-	replay.State = "gone"
-	replay.Blobs = []PutBlob{{Idx: 0, Kind: "audio"}}
 	if e = s.PutBatch(ctx, "admin", []PutRecord{replay}); e != nil {
 		t.Fatal(e)
 	}
 	var text, state, hash string
 	if e = s.reader.QueryRow(`SELECT e.text,e.state,b.sha256 FROM entry e JOIN entry_blob b ON b.entry_id=e.id WHERE e.source='pi-air'`).Scan(&text, &state, &hash); e != nil || text != "voice transcript" || state != "gone" || hash != h {
-		t.Fatalf("merge %q %q %q %v", text, state, hash, e)
+		t.Fatalf("stale replay %q %q %q %v", text, state, hash, e)
 	}
 	found, e := s.Search(ctx, "admin", "transcript", 10)
 	if e != nil || len(found) != 1 {
