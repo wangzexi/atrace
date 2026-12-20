@@ -137,6 +137,8 @@ export function recordsFor(source, user, origin = "https://weibo.com", self = tr
 
   function note(item, status, ref, longtext) {
     const comment = item !== status;
+    // A deleted or hidden post comes back as a notice without an author; it is not the post's content.
+    if (!comment && !idOf(item.user)) return { records: [], media: [] };
     const media = images(item);
     const video = !comment && videoOf(item);
     let text;

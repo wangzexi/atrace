@@ -182,3 +182,11 @@ test("the account read is the configured one, not the signed-in one, and its own
   expect([...r.start.records, ...r.post(post)[0].records].filter(x => x.type === "account").every(x => x.is_self === false)).toBe(true);
   expect(saved).toEqual([]);
 });
+
+test("the notice left by a deleted post is not written as that post", () => {
+  const records = recordsFor("weibo", { idstr: "1", screen_name: "alex" });
+  const notice = { idstr: "3", text_raw: "deleted", user: null };
+  const groups = records.post({ idstr: "2", user: { idstr: "1" }, text_raw: "see this", retweeted_status: notice });
+  const written = groups.flatMap(group => group.records).filter(record => record.type === "entry");
+  expect(written.map(record => record.native_id)).toEqual(["2"]);
+});
