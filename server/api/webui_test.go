@@ -83,32 +83,6 @@ func TestWebUIConversationOwnerAndVisitor(t *testing.T) {
 	}
 }
 
-func TestPutRawSidecarAfterCommit(t *testing.T) {
-	d := t.TempDir()
-	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	h := NewHandlerWithRaw(s, true, filepath.Join(d, "raw"))
-	put := func(body string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/put", strings.NewReader(body)))
-		return w
-	}
-	w := put(`{"type":"container","source":"test","native_id":"a","kind":"session","observed_at":0,"raw":{"original":true}}`)
-	if w.Code != 200 {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	if _, err = os.Stat(filepath.Join(d, "raw", "test", "1970-01.jsonl.gz")); err != nil {
-		t.Fatal(err)
-	}
-	w = put(`{"type":"entry","source":"test","native_id":"bad","container_native_id":"missing","actor_native_id":"u","kind":"message","raw":{"other":true}}`)
-	if w.Code != 422 {
-		t.Fatal(w.Code, w.Body.String())
-	}
-}
-
 func TestWebDailySlicesAndConversations(t *testing.T) {
 	d := t.TempDir()
 	s, err := store.Open(filepath.Join(d, "db"), filepath.Join(d, "blobs"))

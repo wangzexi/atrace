@@ -3,6 +3,7 @@ module github.com/wangzexi/atrace/server
 go 1.27.3
 
 require (
+	github.com/klauspost/compress v1.21.0
 	golang.org/x/net v0.63.0
 	modernc.org/sqlite v1.62.0
 )

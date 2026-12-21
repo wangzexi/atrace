@@ -3,25 +3,27 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/wangzexi/atrace/server/api"
-	"github.com/wangzexi/atrace/server/migrate"
+	"github.com/wangzexi/atrace/server/core"
 	"github.com/wangzexi/atrace/server/store"
 )
 
 func main() {
-	if e := run(context.Background(), os.Args[1:], os.Stdout); e != nil {
+	if e := run(os.Args[1:], os.Stdout); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
 }
-func run(ctx context.Context, args []string, out io.Writer) error {
+func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("subcommand required")
 	}
@@ -42,15 +44,14 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	siteTitle := f.String("site-title", "Atrace", "web page title")
 	siteFooter := f.String("site-footer", "", "trusted HTML for the web page footer")
 	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
-	rawDir := f.String("raw-dir", "", "raw observation sidecar")
+	coreDir := f.String("core-dir", "", "directory of the core (docs/core.md); without it /api/records and /api/files are off")
 	scope := f.String("scope", "admin", "scope")
-	from := f.String("from", "", "v1 database")
-	files := f.String("files", "", "v1 files")
 	to := f.String("to", "", "backup")
 	if e := f.Parse(args); e != nil {
 		return e
 	}
 	rest := f.Args()
+	ctx := context.Background()
 	s, e := store.Open(*db, *blobs)
 	if e != nil {
 		return e
@@ -59,19 +60,21 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch cmd {
 	case "serve":
 		mux := http.NewServeMux()
-		mux.Handle("/v1/", api.NewHandlerWithRaw(s, *noAuth, *rawDir))
+		mux.Handle("/v1/", api.NewHandlerWithOptions(s, *noAuth))
 		api.RegisterWebUI(mux, s, *webDir, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
+		if *coreDir != "" {
+			c, e := core.Open(*coreDir)
+			if e != nil {
+				return e
+			}
+			defer c.Close()
+			c.Register(mux, scopeOf(s, *noAuth))
+		}
 		return http.ListenAndServe(*addr, mux)
 	case "token":
 		v, e := s.CreateToken(*scope)
 		if e == nil {
 			_, e = fmt.Fprintln(out, v)
-		}
-		return e
-	case "migrate-v1":
-		v, e := migrate.MigrateV1WithRaw(ctx, *from, *files, *rawDir, s)
-		if e == nil {
-			e = json.NewEncoder(out).Encode(v)
 		}
 		return e
 	case "backup":
@@ -111,5 +114,19 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return json.NewEncoder(out).Encode(v)
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
+	}
+}
+
+// scopeOf reads the scope of a request's token; tokens belong to the server, not to the core.
+func scopeOf(s *store.Store, noAuth bool) core.Scope {
+	return func(r *http.Request) (string, error) {
+		if noAuth {
+			return "admin", nil
+		}
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok {
+			return "", errors.New("no token")
+		}
+		return s.AuthToken(token)
 	}
 }

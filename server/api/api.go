@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wangzexi/atrace/server/rawlog"
 	"github.com/wangzexi/atrace/server/store"
 	"io"
 	"net/http"
@@ -21,14 +20,6 @@ func NewHandler(st *store.Store) http.Handler {
 }
 
 func NewHandlerWithOptions(st *store.Store, noAuth bool) http.Handler {
-	return newHandler(st, noAuth, "")
-}
-
-func NewHandlerWithRaw(st *store.Store, noAuth bool, rawDir string) http.Handler {
-	return newHandler(st, noAuth, rawDir)
-}
-
-func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 	var publicationMu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scope := "admin"
@@ -188,21 +179,6 @@ func newHandler(st *store.Store, noAuth bool, rawDir string) http.Handler {
 			if e = st.PutBatch(ctx, scope, records); e != nil {
 				fail(e)
 				return
-			}
-			if rawDir != "" {
-				batch := rawlog.NewBatchWriter(rawDir)
-				for _, rec := range records {
-					if len(rec.Raw) > 0 && string(rec.Raw) != "null" {
-						if e = batch.Append(rec.Source, rec.NativeID, rec.ObservedAt, rec.Raw); e != nil {
-							http.Error(w, "core saved; raw archive: "+e.Error(), 500)
-							return
-						}
-					}
-				}
-				if e = batch.Close(); e != nil {
-					http.Error(w, "core saved; raw archive: "+e.Error(), 500)
-					return
-				}
 			}
 			respond(map[string]bool{"ok": true})
 			return

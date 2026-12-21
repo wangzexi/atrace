@@ -16,39 +16,61 @@ import (
 	"time"
 )
 
-type record struct {
-	Type, Source, NativeID, Kind, Name                                 string
-	IsSelf                                                             bool `json:"is_self,omitempty"`
-	Title, HeadNativeID, ContainerNativeID, ActorNativeID, RefNativeID string
-	Meta                                                               json.RawMessage `json:"meta,omitempty"`
-	CreatedAt, UpdatedAt, TS, Seq, ObservedAt                          int64
-	Text                                                               string
-	Attrs                                                              json.RawMessage
+// The records, in the shape of docs/core.md: every key of a type is written, null or [] for nothing.
+type account struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	IsSelf bool   `json:"is_self"`
+	Raw    any    `json:"raw"`
 }
 
-func (r record) MarshalJSON() ([]byte, error) {
-	type wire struct {
-		Type              string          `json:"type"`
-		Source            string          `json:"source"`
-		NativeID          string          `json:"native_id"`
-		Kind              string          `json:"kind"`
-		Name              string          `json:"name,omitempty"`
-		IsSelf            bool            `json:"is_self"`
-		Title             string          `json:"title,omitempty"`
-		HeadNativeID      string          `json:"head_native_id,omitempty"`
-		Meta              json.RawMessage `json:"meta,omitempty"`
-		CreatedAt         int64           `json:"created_at,omitempty"`
-		UpdatedAt         int64           `json:"updated_at,omitempty"`
-		ContainerNativeID string          `json:"container_native_id,omitempty"`
-		ActorNativeID     string          `json:"actor_native_id,omitempty"`
-		RefNativeID       string          `json:"ref_native_id,omitempty"`
-		TS                int64           `json:"ts,omitempty"`
-		Seq               int64           `json:"seq,omitempty"`
-		Text              string          `json:"text,omitempty"`
-		Attrs             json.RawMessage `json:"attrs,omitempty"`
-		ObservedAt        int64           `json:"observed_at,omitempty"`
+type session struct {
+	Type   string  `json:"type"`
+	Source string  `json:"source"`
+	ID     string  `json:"id"`
+	Title  *string `json:"title"`
+	Head   *string `json:"head"`
+	Meta   meta    `json:"meta"`
+	TS     *int64  `json:"ts"`
+	Raw    any     `json:"raw"`
+}
+
+type meta struct {
+	Platform    *string `json:"platform"`
+	CWD         *string `json:"cwd"`
+	Device      *string `json:"device"`
+	Environment *string `json:"environment"`
+}
+
+type message struct {
+	Type    string   `json:"type"`
+	Source  string   `json:"source"`
+	ID      string   `json:"id"`
+	Author  string   `json:"author"`
+	Session string   `json:"session"`
+	Ref     *string  `json:"ref"`
+	Text    *string  `json:"text"`
+	Files   []any    `json:"files"`
+	Tools   []string `json:"tools"`
+	TS      *int64   `json:"ts"`
+	Raw     any      `json:"raw"`
+}
+
+// text and moment give null for what is not there.
+func text(s string) *string {
+	if s == "" {
+		return nil
 	}
-	return json.Marshal(wire{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.IsSelf, r.Title, r.HeadNativeID, r.Meta, r.CreatedAt, r.UpdatedAt, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.TS, r.Seq, r.Text, r.Attrs, r.ObservedAt})
+	return &s
+}
+
+func moment(ms int64) *int64 {
+	if ms <= 0 {
+		return nil
+	}
+	return &ms
 }
 
 var secretPatterns = []*regexp.Regexp{regexp.MustCompile(`(?s)-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----`), regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]+|ghp_[A-Za-z0-9_]+|gho_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16})\b`)}
@@ -61,26 +83,32 @@ func redact(s string) string {
 }
 func str(v any) string         { s, _ := v.(string); return s }
 func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
-func millis(v any) int64       { t, _ := time.Parse(time.RFC3339Nano, str(v)); return t.UnixMilli() }
+func millis(v any) int64 {
+	t, err := time.Parse(time.RFC3339Nano, str(v))
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
 
 // content reads the words and the tool NAMES of a message; thinking, tool results and images are dropped.
 func content(v any) (string, []string) {
 	if s, ok := v.(string); ok {
 		return redact(s), nil
 	}
-	var text string
+	var words string
 	var tools []string
 	items, _ := v.([]any)
 	for _, x := range items {
 		m := obj(x)
 		switch str(m["type"]) {
 		case "text":
-			text += redact(str(m["text"]))
+			words += redact(str(m["text"]))
 		case "tool_use":
 			tools = append(tools, redact(str(m["name"])))
 		}
 	}
-	return text, tools
+	return words, tools
 }
 
 // envelope reports whether a user turn is the runtime's own text (commands, notifications, reminders), not the owner's words.
@@ -94,7 +122,8 @@ func envelope(s string) bool {
 	return strings.HasPrefix(s, "Caveat: The messages below were generated by the user while running local commands")
 }
 
-func parse(path, source, device string, targets map[string]bool) ([]record, error) {
+// parse reads one session file into its records: the two accounts, the session, then the messages.
+func parse(path, source, device string, targets map[string]bool) ([]any, error) {
 	id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	if len(targets) > 0 && !targets[id] {
 		return nil, nil
@@ -107,62 +136,52 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 4096), 32<<20)
-	var cwd, title, head string
+	var cwd, title, head, first string
 	var created int64
-	var out []record
+	var messages []any
 	parentOf := map[string]string{}
 	kept := map[string]bool{}
-	seq := int64(0)
+	line := 0
 	for sc.Scan() {
 		raw := bytes.TrimSpace(sc.Bytes())
 		if len(raw) == 0 {
 			continue
 		}
-		seq++
+		line++
 		var m map[string]any
 		if e = json.Unmarshal(raw, &m); e != nil {
 			return nil, e
 		}
-		typ := str(m["type"])
+		typ, uuid := str(m["type"]), str(m["uuid"])
+		// Every line with an id is a link of the chain, whatever its type (attachments and system lines
+		// sit between messages); a compaction boundary names the line it follows apart.
+		if uuid != "" {
+			if parentOf[uuid] = str(m["parentUuid"]); parentOf[uuid] == "" {
+				parentOf[uuid] = str(m["logicalParentUuid"])
+			}
+		}
 		if typ == "ai-title" {
 			title = redact(str(m["aiTitle"]))
 			continue
 		}
-		if typ != "user" && typ != "assistant" {
+		if typ != "user" && typ != "assistant" || m["isSidechain"] == true || (typ == "user" && m["isMeta"] == true) {
 			continue
 		}
-		uuid := str(m["uuid"])
 		if uuid == "" {
-			uuid = fmt.Sprint(seq)
-		}
-		parentOf[uuid] = str(m["parentUuid"])
-		if m["isSidechain"] == true || (typ == "user" && m["isMeta"] == true) {
-			continue
+			uuid = fmt.Sprint(line)
 		}
 		if cwd == "" {
 			cwd = redact(str(m["cwd"]))
 		}
-		text, tools := content(obj(m["message"])["content"])
-		if text == "" && len(tools) == 0 {
-			continue
-		}
-		actor := typ
-		if typ == "user" && envelope(text) {
+		words, tools := content(obj(m["message"])["content"])
+		if words == "" && len(tools) == 0 || typ == "user" && envelope(words) {
 			continue
 		}
 		ts := millis(m["timestamp"])
 		if created == 0 {
 			created = ts
 		}
-		kind := "message"
-		var attrs json.RawMessage
-		if len(tools) > 0 {
-			attrs, _ = json.Marshal(map[string]any{"tools": tools})
-			if text == "" {
-				kind = "event"
-			}
-		}
-		// Walk past lines that were not kept (tool results, meta lines) so the chain stays unbroken.
+		// The previous message is the nearest ancestor that was kept.
 		ref := ""
 		for cur, steps := parentOf[uuid], 0; cur != "" && steps < 4096; cur, steps = parentOf[cur], steps+1 {
 			if kept[cur] {
@@ -170,52 +189,51 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 				break
 			}
 		}
-		native := id + "/" + uuid
+		if tools == nil {
+			tools = []string{}
+		}
 		kept[uuid] = true
-		out = append(out, record{Type: "entry", Source: source, NativeID: native, ContainerNativeID: id, ActorNativeID: actor, Kind: kind, RefNativeID: ref, TS: ts, Seq: seq, ObservedAt: ts, Text: text, Attrs: attrs})
-		head = native
+		head = id + "/" + uuid
+		if first == "" && typ == "user" {
+			first = words
+		}
+		messages = append(messages, message{Type: "message", Source: source, ID: head, Author: typ, Session: id, Ref: text(ref), Text: text(words), Files: []any{}, Tools: tools, TS: moment(ts)})
 	}
 	if e = sc.Err(); e != nil {
 		return nil, e
 	}
-	if len(out) == 0 {
+	if len(messages) == 0 {
 		return nil, nil
 	}
-	marks := map[string]string{"platform": "Claude Code", "cwd": cwd}
-	if device != "" {
-		marks["device"] = device
-	}
-	meta, _ := json.Marshal(marks)
 	// A session without a title is called by what it began with: the first line of the owner's words.
 	if title == "" {
-		for _, r := range out {
-			if r.ActorNativeID == "user" && r.Kind == "message" {
-				title = strings.Split(strings.TrimSpace(r.Text), "\n")[0]
-				if t := []rune(title); len(t) > 60 {
-					title = string(t[:60]) + "…"
-				}
-				break
-			}
+		title = strings.Split(strings.TrimSpace(first), "\n")[0]
+		if t := []rune(title); len(t) > 60 {
+			title = string(t[:60]) + "…"
 		}
 	}
 	selfName := strings.TrimSpace(os.Getenv("ATRACE_SELF_NAME"))
 	if selfName == "" {
 		selfName = "Me"
 	}
-	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Claude"}, {Type: "container", Source: source, NativeID: id, Kind: "session", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created}}, out...), nil
+	return append([]any{
+		account{Type: "account", Source: source, ID: "user", Name: selfName, IsSelf: true},
+		account{Type: "account", Source: source, ID: "assistant", Name: "Claude"},
+		session{Type: "session", Source: source, ID: id, Title: text(title), Head: text(head), Meta: meta{Platform: text("Claude Code"), CWD: text(cwd), Device: text(device)}, TS: moment(created)},
+	}, messages...), nil
 }
-func put(ctx context.Context, server, token string, rs []record) error {
-	var b bytes.Buffer
-	for _, r := range rs {
-		if err := json.NewEncoder(&b).Encode(r); err != nil {
-			return err
-		}
-	}
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/v1/put", &b)
+
+// submit sends one record. A refusal is returned as the server worded it: it names what to fix.
+func submit(ctx context.Context, server, token string, record any) error {
+	body, e := json.Marshal(record)
 	if e != nil {
 		return e
 	}
-	req.Header.Set("Content-Type", "application/x-ndjson")
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/api/records", bytes.NewReader(body))
+	if e != nil {
+		return e
+	}
+	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -224,12 +242,16 @@ func put(ctx context.Context, server, token string, rs []record) error {
 		return e
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("put: %s: %s", resp.Status, string(body))
+	answer, e := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if e != nil {
+		return e
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("submit: %s: %s", resp.Status, answer)
 	}
 	return nil
 }
+
 func syncDir(ctx context.Context, dir, source, device, server, token, target string) error {
 	if source == "" || server == "" {
 		return fmt.Errorf("server and source required")
@@ -259,23 +281,10 @@ func syncDir(ctx context.Context, dir, source, device, server, token, target str
 			return nil
 		}
 
-		for len(rs) > 0 {
-			n, size := 0, 0
-			for n < len(rs) && n < 1000 {
-				b, _ := json.Marshal(rs[n])
-				if len(b)+1 > 4<<20 {
-					return fmt.Errorf("record exceeds API size limit")
-				}
-				if size+len(b)+1 > 4<<20 {
-					break
-				}
-				size += len(b) + 1
-				n++
-			}
-			if e = put(ctx, server, token, rs[:n]); e != nil {
+		for _, r := range rs {
+			if e = submit(ctx, server, token, r); e != nil {
 				return e
 			}
-			rs = rs[n:]
 		}
 		if target != "" && len(targets) == 0 {
 			return filepath.SkipAll

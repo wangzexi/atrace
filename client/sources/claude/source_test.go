@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,7 +11,7 @@ import (
 	"testing"
 )
 
-func lines(t *testing.T, rs []record) []map[string]any {
+func lines(t *testing.T, rs []any) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for _, r := range rs {
@@ -49,24 +48,28 @@ func TestSessionKeepsWordsAndToolNamesOnly(t *testing.T) {
 		}
 	}
 	ls := lines(t, rs)
-	if len(ls) != 7 { // two accounts, the container, then user, tool event, answer, user
+	if len(ls) != 7 { // two accounts, the session, then user, tool call, answer, user
 		t.Fatalf("got %d records: %s", len(ls), all)
 	}
-	container := ls[2]
-	meta := container["meta"].(map[string]any)
-	if container["title"] != "Fix the login bug" || meta["platform"] != "Claude Code" || meta["device"] != "laptop" || meta["cwd"] != "/Users/alex/work/app" {
-		t.Fatalf("container %v", container)
+	session := ls[2]
+	meta := session["meta"].(map[string]any)
+	if session["type"] != "session" || session["title"] != "Fix the login bug" || meta["platform"] != "Claude Code" || meta["device"] != "laptop" || meta["cwd"] != "/Users/alex/work/app" {
+		t.Fatalf("session %v", session)
 	}
 	if ls[0]["name"] != "Alex" || ls[0]["is_self"] != true || ls[1]["name"] != "Claude" {
 		t.Fatalf("accounts %v %v", ls[0], ls[1])
 	}
-	// The tool call is an event with the tool's name only, and the chain walks past the dropped tool result.
-	tool, answer := ls[4], ls[5]
-	if tool["kind"] != "event" || tool["attrs"].(map[string]any)["tools"].([]any)[0] != "Bash" {
+	// The tool call carries the tool's name only, and the chain walks past what was dropped: a tool
+	// result, and lines that are not messages.
+	tool, answer, last := ls[4], ls[5], ls[6]
+	if tool["type"] != "message" || tool["text"] != nil || tool["tools"].([]any)[0] != "Bash" {
 		t.Fatalf("tool %v", tool)
 	}
-	if answer["ref_native_id"] != "session1/a2" || answer["text"] != "The bug was a missing check. Fixed." {
+	if answer["ref"] != "session1/a2" || answer["text"] != "The bug was a missing check. Fixed." {
 		t.Fatalf("answer %v", answer)
+	}
+	if last["ref"] != "session1/a3" || ls[3]["ref"] != nil {
+		t.Fatalf("chain %v %v", ls[3], last)
 	}
 }
 
@@ -95,38 +98,35 @@ func TestStableAndTargeted(t *testing.T) {
 }
 
 func TestSyncReadsSessionsNotSubAgents(t *testing.T) {
-	var puts [][]byte
+	var sent []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/put" || r.Header.Get("Authorization") != "Bearer token" {
+		if r.URL.Path != "/api/records" || r.Header.Get("Authorization") != "Bearer token" {
 			t.Errorf("unexpected request %s %q", r.URL.Path, r.Header.Get("Authorization"))
 		}
-		var b bytes.Buffer
-		b.ReadFrom(r.Body)
-		puts = append(puts, b.Bytes())
+		var m map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
+			t.Error(err)
+		}
+		sent = append(sent, m)
 	}))
 	defer server.Close()
 	if err := syncDir(context.Background(), "testdata", "claude-laptop", "laptop", server.URL, "token", ""); err != nil {
 		t.Fatal(err)
 	}
-	containers := 0
-	for _, p := range puts {
-		sc := bufio.NewScanner(bytes.NewReader(p))
-		for sc.Scan() {
-			var m map[string]any
-			json.Unmarshal(sc.Bytes(), &m)
-			if m["type"] == "container" {
-				containers++
-			}
+	sessions := 0
+	for _, m := range sent {
+		if m["type"] == "session" {
+			sessions++
 		}
 	}
-	if containers != 2 {
-		t.Fatalf("want the two sessions and no sub-agent run, got %d containers", containers)
+	if sessions != 2 {
+		t.Fatalf("want the two sessions and no sub-agent run, got %d", sessions)
 	}
 }
 
 func TestGolden(t *testing.T) {
 	t.Setenv("ATRACE_SELF_NAME", "Alex")
-	var all []record
+	var all []any
 	for _, name := range []string{"session1", "session2"} {
 		rs, err := parse("testdata/project/"+name+".jsonl", "claude-laptop", "laptop", nil)
 		if err != nil {

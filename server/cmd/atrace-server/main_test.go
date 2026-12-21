@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,7 +15,7 @@ func TestCLI(t *testing.T) {
 	runArgs := func(a ...string) {
 		t.Helper()
 		out.Reset()
-		if e := run(context.Background(), a, &out); e != nil {
+		if e := run(a, &out); e != nil {
 			t.Fatal(a, e)
 		}
 	}
