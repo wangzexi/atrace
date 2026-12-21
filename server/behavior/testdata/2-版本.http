@@ -1,0 +1,103 @@
+# 不同的快照都留着，读到最后收到的
+
+## 内容没变，不新增版本
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000}]}
+
+## 正文变了
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山了","title":null,"url":null,"files":[],"ts":1000}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山了","title":null,"url":null,"files":[],"ts":1000}]}
+
+## 改回原样也算新版本
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"A","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"B","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"A","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"A","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"B","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"A","title":null,"url":null,"files":[],"ts":1000}]}
+
+## 作者和时间变了也是新版本
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u2","text":"爬山","title":null,"url":null,"files":[],"ts":2000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u2","text":"爬山","title":null,"url":null,"files":[],"ts":2000}]}
+
+## 写 null 就是没有，不沿用旧值
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":"标题","url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":null,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":null}
+
+## 最新是最后收到的，和发生时间无关
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"先到","title":null,"url":null,"files":[],"ts":2000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"后到","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"后到","title":null,"url":null,"files":[],"ts":1000}
+
+## 账号改名、会话改标题
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"旧名","is_self":false,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"新名","is_self":false,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/u1?history=1
+=> 200 = {"versions":[{"type":"account","source":"weibo","id":"u1","name":"旧名","is_self":false},{"type":"account","source":"weibo","id":"u1","name":"新名","is_self":false}]}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"旧","head":"m1","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"旧","head":"m2","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 200 {"result":"changed"}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"新","head":"m2","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/s?history=1
+=> 200 = {"versions":[{"type":"session","source":"weibo","id":"s","title":"旧","head":"m1","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null},{"type":"session","source":"weibo","id":"s","title":"旧","head":"m2","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null},{"type":"session","source":"weibo","id":"s","title":"新","head":"m2","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null}]}
+
+## 原平台删了：交空记录，旧内容在历史里
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","raw":null}
+=> 200 {"result":"changed"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1"}]}
+
+## 取消赞再点回来
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","raw":null}
+=> 200 {"result":"changed"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/like:u1:9?history=1
+=> 200 = {"versions":[{"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000},{"type":"like","source":"weibo","id":"like:u1:9"},{"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000}]}
+
+## 全是 null 的完整记录和空记录是两回事
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":null,"head":null,"meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","raw":null}
+=> 200 {"result":"changed"}
+
+## 键的顺序无所谓
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"raw":null,"ts":1000,"files":[],"url":null,"title":null,"text":"爬山","author":"u1","id":"1","source":"weibo","type":"post"}
+=> 200 {"result":"duplicate"}

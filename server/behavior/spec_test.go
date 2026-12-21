@@ -1,7 +1,5 @@
-//go:build spec
-
 // Package behavior holds what the server must do, as HTTP requests and expected answers in testdata.
-// It builds the real server and imports none of its packages. Run with: go test -tags spec ./behavior
+// It builds the real server and imports none of its packages. Run with: go test ./behavior
 package behavior
 
 import (
@@ -16,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -41,39 +40,54 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// launch starts an empty server; token makes one of a scope.
-var launch = func(t *testing.T) (base string, token func(scope string) string) {
+// server is one running archive.
+type server struct {
+	base    string
+	token   func(scope string) string
+	restart func() string // same data, new process; returns the new base
+}
+
+// launch starts an empty server.
+var launch = func(t *testing.T) server {
 	dir := t.TempDir()
-	store := []string{"--db", filepath.Join(dir, "archive.sqlite"), "--blobs", filepath.Join(dir, "blobs")}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	l.Close()
-	var log bytes.Buffer
-	proc := exec.Command(binary, append([]string{"serve", "--addr", addr, "--web-dir", t.TempDir()}, store...)...)
-	proc.Stdout, proc.Stderr = &log, &log
-	if err := proc.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = proc.Process.Kill(); _ = proc.Wait() })
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if c, err := net.Dial("tcp", addr); err == nil {
-			c.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("server did not start: " + log.String())
-		}
-	}
-	return "http://" + addr, func(scope string) string {
-		out, err := exec.Command(binary, append([]string{"token", "create", "--scope", scope}, store...)...).CombinedOutput()
+	store := []string{"--db", filepath.Join(dir, "archive.sqlite"), "--blobs", filepath.Join(dir, "blobs"), "--core-dir", filepath.Join(dir, "core")}
+	var stop func()
+	start := func() string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
-			t.Fatalf("token: %v %s", err, out)
+			t.Fatal(err)
 		}
-		return strings.TrimSpace(string(out))
+		addr := l.Addr().String()
+		l.Close()
+		var log bytes.Buffer
+		proc := exec.Command(binary, append([]string{"serve", "--addr", addr, "--web-dir", t.TempDir()}, store...)...)
+		proc.Stdout, proc.Stderr = &log, &log
+		if err := proc.Start(); err != nil {
+			t.Fatal(err)
+		}
+		stop = func() { _ = proc.Process.Kill(); _ = proc.Wait() }
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if c, err := net.Dial("tcp", addr); err == nil {
+				c.Close()
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("server did not start: " + log.String())
+			}
+		}
+		return "http://" + addr
 	}
+	base := start()
+	t.Cleanup(func() { stop() })
+	return server{base: base,
+		restart: func() string { stop(); return start() },
+		token: func(scope string) string {
+			out, err := exec.Command(binary, append([]string{"token", "create", "--scope", scope}, store...)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("token: %v %s", err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}}
 }
 
 // Go caches a passing test until something it read changes; the server is built by a child process.
@@ -91,16 +105,16 @@ func readServerSources(t *testing.T) {
 }
 
 type step struct {
-	line                 int
-	who, method, path    string
-	body                 []string
-	status               int
-	want, save, location string
+	line              int
+	who, method, path string
+	body              []string
+	status            int
+	want              string
 }
 
 var (
 	request = regexp.MustCompile(`^(主人|访客|源:[a-z]+) (GET|HEAD|PUT|POST) (\S+)(?: (.*))?$`)
-	answer  = regexp.MustCompile(`^=> (\d{3})(?: (.*?))?(?: -> \$(\w+))?$`)
+	answer  = regexp.MustCompile(`^=> (\d{3})(?: (.*?))?$`)
 	sha     = regexp.MustCompile(`sha\(([^)]*)\)`)
 )
 
@@ -127,6 +141,8 @@ func TestSpec(t *testing.T) {
 				line = strings.TrimSpace(line)
 				switch {
 				case line == "" || strings.HasPrefix(line, "# "):
+				case line == "重启":
+					steps = append(steps, step{line: i + 1, method: "restart"})
 				case strings.HasPrefix(line, "## "):
 					flush()
 					name = line[3:]
@@ -139,7 +155,7 @@ func TestSpec(t *testing.T) {
 					}
 					s := &steps[len(steps)-1]
 					s.status, _ = strconv.Atoi(m[1])
-					s.want, s.save = m[2], m[3]
+					s.want = m[2]
 				default:
 					m := request.FindStringSubmatch(line)
 					if m == nil {
@@ -161,22 +177,32 @@ func TestSpec(t *testing.T) {
 func play(t *testing.T, name string, steps []step) {
 	t.Run(name, func(t *testing.T) {
 		readServerSources(t)
-		base, token := launch(t)
-		tokens, refs := map[string]string{}, map[string]string{}
+		srv := launch(t)
+		tokens := map[string]string{}
 		fill := func(s string) string {
 			s = sha.ReplaceAllStringFunc(s, func(m string) string {
 				sum := sha256.Sum256([]byte(sha.FindStringSubmatch(m)[1]))
 				return hex.EncodeToString(sum[:])
 			})
-			for k, v := range refs {
-				s = strings.ReplaceAll(s, "$"+k, v)
-			}
-			return s
+			// bytes a text file cannot hold
+			s = strings.ReplaceAll(s, "<ff>", "\xff")
+			return strings.ReplaceAll(s, "<5MB>", strings.Repeat("a", 5<<20))
 		}
 		for _, s := range steps {
-			req, err := http.NewRequest(s.method, base+fill(s.path), strings.NewReader(fill(strings.Join(s.body, "\n"))))
+			if s.method == "restart" {
+				srv.base = srv.restart()
+				continue
+			}
+			text, mime := strings.Join(s.body, "\n"), ""
+			if s.method == "PUT" { // PUT path 文件类型 内容; "-" sends no type
+				mime, text, _ = strings.Cut(text, " ")
+			}
+			req, err := http.NewRequest(s.method, srv.base+fill(s.path), strings.NewReader(fill(text)))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if mime != "" && mime != "-" {
+				req.Header.Set("Content-Type", mime)
 			}
 			if s.who != "访客" {
 				scope := "admin"
@@ -184,7 +210,7 @@ func play(t *testing.T, name string, steps []step) {
 					scope = "write:" + source
 				}
 				if tokens[scope] == "" {
-					tokens[scope] = token(scope)
+					tokens[scope] = srv.token(scope)
 				}
 				req.Header.Set("Authorization", "Bearer "+tokens[scope])
 			}
@@ -200,30 +226,57 @@ func play(t *testing.T, name string, steps []step) {
 			if res.StatusCode != s.status {
 				t.Fatalf("第 %d 行 %s %s：状态 %d，应为 %d（%.120s）", s.line, s.method, s.path, res.StatusCode, s.status, body)
 			}
-			want := fill(s.want)
+			// Every refusal says, for every problem, what is wrong and how to fix it.
+			if res.StatusCode >= 400 && s.method != "HEAD" {
+				var refusal struct {
+					Errors []struct{ Code, Message, Hint string }
+				}
+				_ = json.Unmarshal(body, &refusal)
+				if len(refusal.Errors) == 0 {
+					t.Fatalf("第 %d 行：拒绝时没有 errors：%.200s", s.line, body)
+				}
+				for _, e := range refusal.Errors {
+					if e.Code == "" || e.Message == "" || e.Hint == "" {
+						t.Fatalf("第 %d 行：错误缺 code、message 或 hint：%.200s", s.line, body)
+					}
+				}
+			}
+			// A file comes back with its type: compared as "type content".
+			if s.method == "GET" && res.StatusCode == 200 && strings.HasPrefix(s.path, "/api/files/") {
+				body = append([]byte(res.Header.Get("Content-Type")+" "), body...)
+			}
+			want, exact := strings.CutPrefix(fill(s.want), "= ")
 			var w, g any
 			if strings.HasPrefix(want, "{") {
 				if err := json.Unmarshal([]byte(want), &w); err != nil {
 					t.Fatalf("第 %d 行期望不是 JSON：%v", s.line, err)
 				}
-				if err := json.Unmarshal(body, &g); err != nil || !contains(g, w) {
-					t.Fatalf("第 %d 行 %s %s：得到 %s，应包含 %s", s.line, s.method, s.path, body, want)
+				err := json.Unmarshal(body, &g)
+				if strings.Contains(s.path, "?history=1") && res.StatusCode == 200 {
+					stripReceived(t, s.line, g)
+				}
+				if err != nil || (exact && !reflect.DeepEqual(g, w)) || !contains(g, w) {
+					t.Fatalf("第 %d 行 %s %s：得到 %s，应为 %s", s.line, s.method, s.path, body, want)
 				}
 			} else if want != "" && string(body) != want {
 				t.Fatalf("第 %d 行 %s %s：得到 %q，应为 %q", s.line, s.method, s.path, body, want)
 			}
-			if s.save != "" {
-				var got struct{ Ref string }
-				if err := json.Unmarshal(body, &got); err != nil || got.Ref == "" {
-					t.Fatalf("第 %d 行没有返回 ref：%s", s.line, body)
-				}
-				if old, ok := refs[s.save]; ok && old != got.Ref {
-					t.Fatalf("第 %d 行：同一条记录的 ref 变了，%s 变成 %s", s.line, old, got.Ref)
-				}
-				refs[s.save] = got.Ref
-			}
 		}
 	})
+}
+
+// stripReceived checks that each version says when it arrived, and removes it: the rest is as sent.
+func stripReceived(t *testing.T, line int, history any) {
+	h, _ := history.(map[string]any)
+	versions, _ := h["versions"].([]any)
+	for _, v := range versions {
+		m, _ := v.(map[string]any)
+		at, _ := m["received_at"].(float64)
+		if age := time.Since(time.UnixMilli(int64(at))); age < -time.Minute || age > time.Minute {
+			t.Fatalf("第 %d 行：版本缺少 received_at（入库时间，Unix 毫秒）：%v", line, m)
+		}
+		delete(m, "received_at")
+	}
 }
 
 // contains: every field wanted is there; a list has exactly the wanted length, in order.

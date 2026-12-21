@@ -1,0 +1,51 @@
+# 数据源只能写自己的，读只给主人
+
+## 没有令牌什么都不行
+访客 POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 401 {"errors":[{"code":"unauthorized","path":""}]}
+访客 GET /api/records/weibo/1
+=> 401 {"errors":[{"code":"unauthorized","path":""}]}
+访客 GET /api/files/sha(甲)
+=> 401 {"errors":[{"code":"unauthorized","path":""}]}
+
+## 数据源只能写自己的
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"x","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 403 {"errors":[{"code":"forbidden","path":"/source","expected":"\"weibo\"","got":"\"x\"","line":1,"column":25}]}
+源:weibo POST /api/records {"type":"post","source":"x","id":"1","raw":null}
+=> 403 {"errors":[{"code":"forbidden","path":"/source","expected":"\"weibo\"","got":"\"x\"","line":1,"column":25}]}
+
+## 数据源读不到内容和文件
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo GET /api/records/weibo/1
+=> 403 {"errors":[{"code":"forbidden","path":""}]}
+源:weibo GET /api/records/weibo/1?history=1
+=> 403 {"errors":[{"code":"forbidden","path":""}]}
+源:weibo GET /api/files/sha(甲)
+=> 403 {"errors":[{"code":"forbidden","path":""}]}
+
+## 访客拿不到历史版本
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+访客 GET /api/records/weibo/1?history=1
+=> 401 {"errors":[{"code":"unauthorized","path":""}]}
+
+## 读不存在的记录
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000}
+主人 GET /api/records/weibo/nothing
+=> 404 {"errors":[{"code":"not_found","path":""}]}
+
+## 不认识的查询参数
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/1?history=2
+=> 400 {"errors":[{"code":"invalid","path":"","expected":"1","got":"2"}]}
+主人 GET /api/records/weibo/1?histroy=1
+=> 400 {"errors":[{"code":"unknown","path":""}]}

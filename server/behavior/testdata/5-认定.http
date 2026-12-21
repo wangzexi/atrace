@@ -1,0 +1,137 @@
+# (来源, ID) 认定一条记录
+
+## 来源不同就是两条
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"微博的","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:x POST /api/records {"type":"post","source":"x","id":"1","author":"u1","text":"别处的","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"微博的","title":null,"url":null,"files":[],"ts":1000}
+主人 GET /api/records/x/1
+=> 200 = {"type":"post","source":"x","id":"1","author":"u1","text":"别处的","title":null,"url":null,"files":[],"ts":1000}
+
+## 编号里有斜杠、冒号、中文
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"会话/消息:1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"会话/消息:1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/会话/消息:1
+=> 200 = {"type":"post","source":"weibo","id":"会话/消息:1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000}
+
+## 指向的东西可以还没交，也不代建
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"1","author":"stranger","session":"unknown","ref":"unseen","text":null,"files":[],"tools":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/stranger
+=> 404 {"errors":[{"code":"not_found","path":""}]}
+主人 GET /api/records/weibo/unknown
+=> 404 {"errors":[{"code":"not_found","path":""}]}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"stranger","name":"陌生人","is_self":false,"raw":null}
+=> 200 {"result":"new"}
+
+## ID 里有空格
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a b","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a b\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有问号
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a?b","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a?b\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有井号
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a#b","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a#b\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有百分号
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a%20","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a%20\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有换行
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a\nb","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a\\nb\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有两个斜杠
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a//b","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a//b\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有斜杠开头
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"/a","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"/a\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有斜杠结尾
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a/","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a/\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有点段
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a/./b","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"a/./b\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ID 里有两点段
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"..","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/id","expected":"string","got":"\"..\"","line":1,"column":38}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 指向别人的键也按 ID 的规则：author
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"a b","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/author","expected":"string","got":"\"a b\"","line":1,"column":51}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## ref 也一样
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"1","author":"u1","session":"s","ref":"a?b","text":null,"files":[],"tools":[],"ts":null,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/ref","expected":"string | null","got":"\"a?b\"","line":1,"column":79}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## session 也一样
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"1","author":"u1","session":"a#b","ref":null,"text":null,"files":[],"tools":[],"ts":null,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/session","expected":"string","got":"\"a#b\"","line":1,"column":69}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## head 也一样
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"1","title":null,"head":"a//b","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/head","expected":"string | null","got":"\"a//b\"","line":1,"column":65}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 来源名有大写
+主人 POST /api/records {"type":"post","source":"Weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/source","expected":"string","got":"\"Weibo\"","line":1,"column":25}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 来源名有斜杠
+主人 POST /api/records {"type":"post","source":"a/b","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/source","expected":"string","got":"\"a/b\"","line":1,"column":25}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 来源名有星号
+主人 POST /api/records {"type":"post","source":"*","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/source","expected":"string","got":"\"*\"","line":1,"column":25}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 来源名有中文
+主人 POST /api/records {"type":"post","source":"微博","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 400 {"errors":[{"code":"invalid","path":"/source","expected":"string","got":"\"微博\"","line":1,"column":25}]}
+主人 GET /api/records/weibo/1
+=> 404 {"errors":[{"code":"not_found"}]}

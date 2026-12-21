@@ -16,7 +16,7 @@
   --addr 127.0.0.1:8184 --site-title 'My Notes'
 ```
 
-可选参数：`--raw-dir <目录>` 保留迁移时的原始记录，`--site-footer <HTML>` 页脚。本机试用可以加 `--dev-no-auth`，它不要求登录，只在可信网络里使用。
+可选参数：`--site-footer <HTML>` 页脚。本机试用可以加 `--dev-no-auth`，它不要求登录，只在可信网络里使用。
 
 微博和小红书渲染器从 `--web-dir` 下的 `assets/emoji/` 读取表情图片。部署时可以把这个目录链接到单独保存的表情资源目录，文件名使用渲染器词典中的标识。
 
@@ -28,10 +28,6 @@
 
 ## 数据源
 
-数据源是运行在你电脑上、把数据送进服务的程序，用 `ATRACE_SERVER` 和 `ATRACE_TOKEN` 连接。本仓库的数据源在 `client/sources/`：Codex、Claude Code、Pi、Agy 读本机会话文件，微博、小红书、X、B 站、知乎通过 Ego 浏览器读已登录的会话。写法和协议见 [data-sources.md](data-sources.md)，角色和边界见 [boundaries.md](boundaries.md)。
+数据源是运行在你电脑上、把数据送进服务的程序，用 `ATRACE_SERVER` 和 `ATRACE_TOKEN` 连接。本仓库的数据源在 `client/sources/`：Codex、Claude Code、Pi、Agy 读本机会话文件，微博、小红书、X、B 站、知乎通过 Ego 浏览器读已登录的会话。写法和协议见[数据源指南](../client/sources/AGENTS.md)，网页怎么显示各来源的内容见[渲染器](renderers.md)。
 
 桌面运行器（`client/app`）按各数据源的 `config.json` 里的 `cron` 定时运行它们，并转发 `refresh`。每台电脑装一个运行器，指向同一个服务。在 Apple Silicon Mac 上运行 `bash client/app/build.sh` 构建。
-
-## 从 V1 迁移
-
-`atrace-server migrate-v1 --db … --blobs … --from <V1 数据库> [--files <V1 文件目录>]` 把 V1 的档案导入。迁移是一次性的，不能对已导入过的库重复运行。 导入按 V2 的发布规则公开原先已公开的内容及其可用的引用目标，并为它们生成新地址。

@@ -1,0 +1,36 @@
+# 原始数据不影响版本，重启不丢
+
+## 只有原始数据变了，不算新版本，也读不出来
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":{"likes":1}}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":{"likes":1}}
+=> 200 {"result":"duplicate"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":{"likes":2}}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000}]}
+
+## 空记录也能带原始数据
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","raw":{"deleted":true}}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"1"}]}
+
+## 重启后都还在
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":{"n":1}}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+重启
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000}]}
+主人 GET /api/files/sha(甲)
+=> 200 image/png 甲
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}

@@ -1,5 +1,7 @@
 # 编写 Atrace 数据源
 
+> `claude` 已经按 [docs/core.md](../../docs/core.md) 提交，以它为参考；其余数据源和本文下面的协议还是旧的 `/v1`。
+
 每个平台、每种角色各建一个独立数据源。例如，归档自己的内容用 `notes`，归档另一个人的内容用 `notes-user`。每个数据源自行处理平台格式、权限、限速和同步游标。各数据源之间不共享代码。纯展示映射可交给 Web 服务中的可选渲染器。
 
 本目录里的数据源就是参考实现：`weibo`、`weibo-user`、`xiaohongshu`、`xiaohongshu-user`、`x`、`bilibili`、`zhihu`、`github`、`douyin` 是用 Ego 浏览器读已登录会话的平台数据源（JavaScript），`blog` 下载公开 GitHub 仓库的归档读文章（不需要登录和浏览器，JavaScript），`codex`、`pi`、`claude`、`agy` 是读本机会话文件的数据源（Go）。照最接近的一个复制，再改。
@@ -26,9 +28,22 @@ App 自动发现变化，定时任务和刷新任务共用一个先进先出的�
 | `ATRACE_TARGET` | 可选，逗号分隔的原生 ID。只同步这些目标 |
 | `ATRACE_FULL` | 手动请求全量同步时为 `1` |
 
+## 编号
+
+同一个来源里，`native_id` 就是这条东西的身份，同一件事每次要得到同一个。
+
+- 帖子、评论用平台自己的编号；编号只在类型内唯一时把类型写进去（`answer:123`、`video:BV…`）。
+- 点赞、收藏：`like:<账号>:<目标>`、`bookmark:<账号>:<目标>`，同一个目标放进几个收藏夹也只是一条。
+- 转发：`announce/<来源>:<类型>:<被转发的帖子>`。
+- 会话里的消息：`<会话>/<消息>`。
+
+## 本机会话数据源
+
+`codex`、`pi`、`claude`、`agy` 用 `<名字>-source sync` 运行，`--server`、`--token`、`--source`、`--device` 指定去处，`--target` 只同步指定会话，`ATRACE_SELF_NAME` 是本人显示名。只存文字和工具名。
+
 ## 写入和刷新
 
-用 `POST /v1/put` 写入 NDJSON，每行一条记录，单批最多 1,000 条且不超过 4 MiB。保持 `(source, native_id)` 稳定，先写容器再写条目。收到成功响应后再推进游标。提交前过滤密钥和思考过程，工具调用只保留工具名。写入与附件规则见[架构设计第三节](../../../docs/architecture.md)。
+用 `POST /v1/put` 写入 NDJSON，每行一条记录，单批最多 1,000 条且不超过 4 MiB。保持 `(source, native_id)` 稳定，先写容器再写条目。收到成功响应后再推进游标。提交前过滤密钥和思考过程，工具调用只保留工具名。附件先用 `HEAD`/`PUT /v1/blobs/{sha256}` 上传，记录里按哈希引用。
 
 常驻程序可选支持刷新。App 已为每个运行中的数据源维护 `GET /v1/refresh/stream?source=<source>` SSE 连接。收到 `refresh` 事件后，App 向 `POST /v1/refresh/{id}` 回复 `{"status":"queued"}`，相同目标只排一次。脚本读取 `ATRACE_TARGET` 并通过 `put` 写入。任务结束后 App 回复 `updated` 或 `error`，刷新答复仅含状态。
 

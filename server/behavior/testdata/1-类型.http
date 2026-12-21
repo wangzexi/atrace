@@ -1,0 +1,171 @@
+# 八种类型，每种两个形状：完整记录和空记录
+
+## account 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/u1
+=> 200 = {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true}
+
+## session 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"计划","head":"m2","meta":{"platform":"Codex","cwd":"/tmp/demo","device":"demo","environment":"env"},"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"计划","head":"m2","meta":{"platform":"Codex","cwd":"/tmp/demo","device":"demo","environment":"env"},"ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/s
+=> 200 = {"type":"session","source":"weibo","id":"s","title":"计划","head":"m2","meta":{"platform":"Codex","cwd":"/tmp/demo","device":"demo","environment":"env"},"ts":1000}
+
+## post 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"u1","text":"爬山","title":"标题","url":"https://example.com/p","files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"u1","text":"爬山","title":"标题","url":"https://example.com/p","files":[],"ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/p
+=> 200 = {"type":"post","source":"weibo","id":"p","author":"u1","text":"爬山","title":"标题","url":"https://example.com/p","files":[],"ts":1000}
+
+## comment 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"u2","ref":"p","text":"好看","url":"https://example.com/c","files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"u2","ref":"p","text":"好看","url":"https://example.com/c","files":[],"ts":1001,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/c
+=> 200 = {"type":"comment","source":"weibo","id":"c","author":"u2","ref":"p","text":"好看","url":"https://example.com/c","files":[],"ts":1001}
+
+## repost 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":1002,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":1002,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/r
+=> 200 = {"type":"repost","source":"weibo","id":"r","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":1002}
+
+## like 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/like:u1:9
+=> 200 = {"type":"like","source":"weibo","id":"like:u1:9","author":"u1","ref":"9","ts":1000}
+
+## bookmark 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"bookmark","source":"weibo","id":"bookmark:u1:p","author":"u1","ref":"p","ts":null,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"bookmark","source":"weibo","id":"bookmark:u1:p","author":"u1","ref":"p","ts":null,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/bookmark:u1:p
+=> 200 = {"type":"bookmark","source":"weibo","id":"bookmark:u1:p","author":"u1","ref":"p","ts":null}
+
+## message 完整提交，读出来一个键不多一个键不少
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"s/m2","author":"assistant","session":"s","ref":"s/m1","text":null,"files":[],"tools":["bash"],"ts":1003,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"s/m2","author":"assistant","session":"s","ref":"s/m1","text":null,"files":[],"tools":["bash"],"ts":1003,"raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/s/m2
+=> 200 = {"type":"message","source":"weibo","id":"s/m2","author":"assistant","session":"s","ref":"s/m1","text":null,"files":[],"tools":["bash"],"ts":1003}
+
+## account 的空记录
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/u1
+=> 200 = {"type":"account","source":"weibo","id":"u1"}
+
+## session 的空记录
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/s
+=> 200 = {"type":"session","source":"weibo","id":"s"}
+
+## post 的空记录
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/p
+=> 200 = {"type":"post","source":"weibo","id":"p"}
+
+## comment 的空记录
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/c
+=> 200 = {"type":"comment","source":"weibo","id":"c"}
+
+## repost 的空记录
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/r
+=> 200 = {"type":"repost","source":"weibo","id":"r"}
+
+## like 的空记录
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:u1:9","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/like:u1:9
+=> 200 = {"type":"like","source":"weibo","id":"like:u1:9"}
+
+## bookmark 的空记录
+源:weibo POST /api/records {"type":"bookmark","source":"weibo","id":"bookmark:u1:p","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"bookmark","source":"weibo","id":"bookmark:u1:p","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/bookmark:u1:p
+=> 200 = {"type":"bookmark","source":"weibo","id":"bookmark:u1:p"}
+
+## message 的空记录
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"s/m2","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"s/m2","raw":null}
+=> 200 {"result":"duplicate"}
+主人 GET /api/records/weibo/s/m2
+=> 200 = {"type":"message","source":"weibo","id":"s/m2"}
+
+## session 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":null,"head":null,"meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/s
+=> 200 = {"type":"session","source":"weibo","id":"s","title":null,"head":null,"meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null}
+
+## post 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"u1","text":null,"title":null,"url":null,"files":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/p
+=> 200 = {"type":"post","source":"weibo","id":"p","author":"u1","text":null,"title":null,"url":null,"files":[],"ts":null}
+
+## comment 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/c
+=> 200 = {"type":"comment","source":"weibo","id":"c","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":null}
+
+## repost 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/r
+=> 200 = {"type":"repost","source":"weibo","id":"r","author":"u1","ref":"p","text":null,"url":null,"files":[],"ts":null}
+
+## like 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"l","author":"u1","ref":"p","ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/l
+=> 200 = {"type":"like","source":"weibo","id":"l","author":"u1","ref":"p","ts":null}
+
+## bookmark 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"bookmark","source":"weibo","id":"b","author":"u1","ref":"p","ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/b
+=> 200 = {"type":"bookmark","source":"weibo","id":"b","author":"u1","ref":"p","ts":null}
+
+## message 可以是 null 的全写 null
+源:weibo POST /api/records {"type":"message","source":"weibo","id":"m","author":"u1","session":"s","ref":null,"text":null,"files":[],"tools":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/m
+=> 200 = {"type":"message","source":"weibo","id":"m","author":"u1","session":"s","ref":null,"text":null,"files":[],"tools":[],"ts":null}

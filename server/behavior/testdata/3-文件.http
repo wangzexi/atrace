@@ -1,25 +1,121 @@
-# 文件：按内容哈希存取
+# 图片和视频
 
 ## 传之前没有，传之后有
-源:weibo HEAD /api/files/sha(红图)
+源:weibo HEAD /api/files/sha(甲)
 => 404
-源:weibo PUT /api/files/sha(红图) 红图
+源:weibo PUT /api/files/sha(甲) image/png 甲
 => 201
-源:weibo HEAD /api/files/sha(红图)
+源:weibo HEAD /api/files/sha(甲)
 => 200
-主人 GET /api/files/sha(红图)
-=> 200 红图
+主人 GET /api/files/sha(甲)
+=> 200 image/png 甲
 
 ## 同一个文件可以重复传
-源:weibo PUT /api/files/sha(红图) 红图
+源:weibo PUT /api/files/sha(甲) image/png 甲
 => 201
-源:weibo PUT /api/files/sha(红图) 红图
+源:weibo PUT /api/files/sha(甲) image/png 甲
 => 201
-主人 GET /api/files/sha(红图)
-=> 200 红图
+主人 GET /api/files/sha(甲)
+=> 200 image/png 甲
 
-## 内容和哈希对不上拒收
-源:weibo PUT /api/files/sha(红图) 别的内容
-=> 400
-源:weibo HEAD /api/files/sha(红图)
+## 文件类型上传时给一次，取的时候带回来
+源:weibo PUT /api/files/sha(甲) application/pdf 甲
+=> 201
+主人 GET /api/files/sha(甲)
+=> 200 application/pdf 甲
+
+## 类型传错了，重传一次就改过来
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo PUT /api/files/sha(甲) image/jpeg 甲
+=> 201
+主人 GET /api/files/sha(甲)
+=> 200 image/jpeg 甲
+
+## 上传没给类型
+源:weibo PUT /api/files/sha(甲) - 甲
+=> 400 {"errors":[{"code":"missing","path":"","expected":"Content-Type"}]}
+源:weibo HEAD /api/files/sha(甲)
 => 404
+
+## 类型写法不对
+源:weibo PUT /api/files/sha(甲) image 甲
+=> 400 {"errors":[{"code":"invalid","path":"","expected":"Content-Type","got":"image"}]}
+源:weibo PUT /api/files/sha(甲) application/x-www-form-urlencoded 甲
+=> 400 {"errors":[{"code":"invalid","path":"","expected":"Content-Type","got":"application/x-www-form-urlencoded"}]}
+
+## 内容和哈希对不上
+源:weibo PUT /api/files/sha(甲) image/png 别的内容
+=> 400 {"errors":[{"code":"hash_mismatch","path":"","expected":"sha(甲)","got":"sha(别的内容)"}]}
+源:weibo HEAD /api/files/sha(甲)
+=> 404
+
+## 文件地址不是哈希
+源:weibo PUT /api/files/abc image/png 内容
+=> 400 {"errors":[{"code":"invalid","path":"","expected":"sha256","got":"abc"}]}
+
+## 取没有的文件
+主人 GET /api/files/sha(甲)
+=> 404 {"errors":[{"code":"not_found","path":""}]}
+
+## 引用的文件没传过，每个缺的都指出来
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 422 {"errors":[{"code":"missing_file","path":"/files/0/sha256","got":"\"sha(甲)\"","line":1,"column":126},{"code":"missing_file","path":"/files/1/sha256","got":"\"sha(乙)\"","line":1,"column":271}]}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 422 {"errors":[{"code":"missing_file","path":"/files/1/sha256","got":"\"sha(乙)\"","line":1,"column":271}]}
+源:weibo PUT /api/files/sha(乙) image/png 乙
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+
+## 实况照片缺静态图
+源:weibo PUT /api/files/sha(动图) video/mp4 动图
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"video","sha256":"sha(动图)","original_url":"https://example.com/v.mp4","name":null,"still_sha256":"sha(封面)"}],"ts":1000,"raw":null}
+=> 422 {"errors":[{"code":"missing_file","path":"/files/0/still_sha256","got":"\"sha(封面)\"","line":1,"column":263}]}
+
+## 实况照片和原始网址原样读回
+源:weibo PUT /api/files/sha(封面) image/png 封面
+=> 201
+源:weibo PUT /api/files/sha(动图) video/mp4 动图
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(封面)","original_url":null,"name":null,"still_sha256":null},{"kind":"video","sha256":"sha(动图)","original_url":"https://example.com/v.mp4","name":null,"still_sha256":"sha(封面)"}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(封面)","original_url":null,"name":null,"still_sha256":null},{"kind":"video","sha256":"sha(动图)","original_url":"https://example.com/v.mp4","name":null,"still_sha256":"sha(封面)"}],"ts":1000}
+
+## 没下载到的附件只记网址，下到了再补
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"video","sha256":null,"original_url":"https://example.com/big","name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(大视频) video/mp4 大视频
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"video","sha256":"sha(大视频)","original_url":"https://example.com/big","name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"video","sha256":null,"original_url":"https://example.com/big","name":null,"still_sha256":null}],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"video","sha256":"sha(大视频)","original_url":"https://example.com/big","name":null,"still_sha256":null}],"ts":1000}]}
+
+## 图片换顺序算变化
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo PUT /api/files/sha(乙) image/png 乙
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1
+=> 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(乙)","original_url":null,"name":null,"still_sha256":null},{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000}
+
+## 从帖子上拿掉的图还取得到
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /api/records/weibo/1?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000},{"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000}]}
+主人 GET /api/files/sha(甲)
+=> 200 image/png 甲

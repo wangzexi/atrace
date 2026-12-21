@@ -23,7 +23,7 @@
 
 ## 开始使用
 
-[自托管说明](docs/self-hosting.md)包含构建和启动的步骤，[边界说明](docs/boundaries.md)讲核心、数据源和渲染器各管什么。
+[自托管说明](docs/self-hosting.md)包含构建和启动的步骤，[数据源指南](client/sources/AGENTS.md)讲怎么写一个数据源，[核心设计](docs/core.md)是新的存储和接口，目前只有 Claude Code 数据源切过去了。
 
 ## 许可证
 
