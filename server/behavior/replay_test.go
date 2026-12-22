@@ -12,7 +12,7 @@ import (
 )
 
 // onCore are the data sources that write the shape of docs/core.md.
-var onCore = []string{"claude"}
+var onCore = []string{"claude", "codex", "pi", "agy"}
 
 // TestSources submits the synthetic golden sample of each of them: all of it is accepted, reads back as
 // sent, and sending it again changes nothing.

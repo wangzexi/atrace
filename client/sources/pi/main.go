@@ -16,31 +16,71 @@ import (
 	"time"
 )
 
-type record struct {
-	Type              string          `json:"type"`
-	Source            string          `json:"source"`
-	NativeID          string          `json:"native_id"`
-	Kind              string          `json:"kind"`
-	Name              string          `json:"name,omitempty"`
-	IsSelf            bool            `json:"is_self,omitempty"`
-	Title             string          `json:"title,omitempty"`
-	HeadNativeID      string          `json:"head_native_id,omitempty"`
-	Meta              json.RawMessage `json:"meta,omitempty"`
-	CreatedAt         int64           `json:"created_at,omitempty"`
-	UpdatedAt         int64           `json:"updated_at,omitempty"`
-	ContainerNativeID string          `json:"container_native_id,omitempty"`
-	ActorNativeID     string          `json:"actor_native_id,omitempty"`
-	RefNativeID       string          `json:"ref_native_id,omitempty"`
-	TS                int64           `json:"ts,omitempty"`
-	Seq               int64           `json:"seq,omitempty"`
-	Text              string          `json:"text,omitempty"`
-	Attrs             json.RawMessage `json:"attrs,omitempty"`
-	ObservedAt        int64           `json:"observed_at,omitempty"`
+// The records, in the shape of docs/core.md: every key of a type is written, null or [] for nothing.
+type account struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Raw    any    `json:"raw"`
+}
+
+type session struct {
+	Type   string  `json:"type"`
+	Source string  `json:"source"`
+	ID     string  `json:"id"`
+	Title  *string `json:"title"`
+	Head   *string `json:"head"`
+	Meta   meta    `json:"meta"`
+	TS     *int64  `json:"ts"`
+	Raw    any     `json:"raw"`
+}
+
+type meta struct {
+	Platform    *string `json:"platform"`
+	CWD         *string `json:"cwd"`
+	Device      *string `json:"device"`
+	Environment *string `json:"environment"`
+}
+
+type message struct {
+	Type    string   `json:"type"`
+	Source  string   `json:"source"`
+	ID      string   `json:"id"`
+	Author  string   `json:"author"`
+	Session string   `json:"session"`
+	Ref     *string  `json:"ref"`
+	Text    *string  `json:"text"`
+	Files   []any    `json:"files"`
+	Tools   []string `json:"tools"`
+	TS      *int64   `json:"ts"`
+	Raw     any      `json:"raw"`
+}
+
+// text and moment give null for what is not there.
+func text(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func moment(ms int64) *int64 {
+	if ms <= 0 {
+		return nil
+	}
+	return &ms
 }
 
 func str(v any) string         { s, _ := v.(string); return s }
 func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
-func millis(v any) int64       { t, _ := time.Parse(time.RFC3339Nano, str(v)); return t.UnixMilli() }
+func millis(v any) int64 {
+	t, err := time.Parse(time.RFC3339Nano, str(v))
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
 
 var secretPatterns = []*regexp.Regexp{regexp.MustCompile(`(?s)-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----`), regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]+|ghp_[A-Za-z0-9_]+|gho_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16})\b`)}
 
@@ -67,7 +107,7 @@ func blocks(v any) (string, []string) {
 	}
 	return text, tools
 }
-func parse(path, source, device string, targets map[string]bool) ([]record, error) {
+func parse(path, source, device string, targets map[string]bool) ([]any, error) {
 	f, e := os.Open(path)
 	if e != nil {
 		return nil, e
@@ -75,9 +115,10 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 4096), 32<<20)
-	var id, cwd, title, head, environment string
+	var id, cwd, title, head, environment, first string
+	system := false
 	var created int64
-	var out []record
+	var out []any
 	parents := map[string]string{}
 	kept := map[string]bool{}
 	seq := int64(0)
@@ -116,9 +157,8 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 		if item == "" {
 			continue
 		}
-		var text, actor string
+		var words, actor string
 		var tools []string
-		kind := "message"
 		switch typ {
 		case "message":
 			msg := obj(m["message"])
@@ -126,15 +166,15 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 			if actor != "user" && actor != "assistant" {
 				continue
 			}
-			text, tools = blocks(msg["content"])
+			words, tools = blocks(msg["content"])
 		case "compaction", "branch_summary":
 			actor = "system"
-			kind = "event"
-			text = redact(str(m["summary"]))
+			system = true
+			words = redact(str(m["summary"]))
 		default:
 			continue
 		}
-		if text == "" && len(tools) == 0 {
+		if words == "" && len(tools) == 0 {
 			continue
 		}
 		var ref string
@@ -144,22 +184,21 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 				break
 			}
 		}
-		var attrs json.RawMessage
-		if len(tools) > 0 {
-			attrs, _ = json.Marshal(map[string]any{"tools": tools})
-			if text == "" {
-				kind = "event"
-			}
+		if tools == nil {
+			tools = []string{}
 		}
 		native := id + "/" + item
-		if strings.HasPrefix(strings.TrimSpace(text), "<environment_context>") {
+		if strings.HasPrefix(strings.TrimSpace(words), "<environment_context>") {
 			if environment == "" {
-				environment = text
+				environment = words
 			}
 			continue
 		}
 		kept[item] = true
-		out = append(out, record{Type: "entry", Source: source, NativeID: native, ContainerNativeID: id, ActorNativeID: actor, Kind: kind, RefNativeID: ref, TS: millis(m["timestamp"]), Seq: seq, ObservedAt: millis(m["timestamp"]), Text: text, Attrs: attrs})
+		if first == "" && actor == "user" {
+			first = words
+		}
+		out = append(out, message{Type: "message", Source: source, ID: native, Author: actor, Session: id, Ref: text(ref), Text: text(words), Files: []any{}, Tools: tools, TS: moment(millis(m["timestamp"]))})
 		head = native
 	}
 	if e = sc.Err(); e != nil {
@@ -168,40 +207,35 @@ func parse(path, source, device string, targets map[string]bool) ([]record, erro
 	if id == "" {
 		return nil, nil
 	}
-	marks := map[string]string{"platform": "Pi", "cwd": cwd}
-	if device != "" {
-		marks["device"] = device
-	}
-	if environment != "" {
-		marks["environment"] = environment
-	}
-	meta, _ := json.Marshal(marks)
 	if title == "" {
-		for _, r := range out {
-			if r.ActorNativeID == "user" {
-				title = strings.Split(strings.TrimSpace(r.Text), "\n")[0]
-				break
-			}
-		}
+		title = strings.Split(strings.TrimSpace(first), "\n")[0]
 	}
 	selfName := strings.TrimSpace(os.Getenv("ATRACE_SELF_NAME"))
 	if selfName == "" {
 		selfName = "Me"
 	}
-	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Pi"}, {Type: "container", Source: source, NativeID: id, Kind: "session", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: created}}, out...), nil
-}
-func put(ctx context.Context, server, token string, rs []record) error {
-	var b bytes.Buffer
-	for _, r := range rs {
-		if e := json.NewEncoder(&b).Encode(r); e != nil {
-			return e
-		}
+	accounts := []any{
+		account{Type: "account", Source: source, ID: "user", Name: selfName},
+		account{Type: "account", Source: source, ID: "assistant", Name: "Pi"},
 	}
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/v1/put", &b)
+	if system {
+		accounts = append(accounts, account{Type: "account", Source: source, ID: "system", Name: "System"})
+	}
+	accounts = append(accounts, session{Type: "session", Source: source, ID: id, Title: text(title), Head: text(head), Meta: meta{Platform: text("Pi"), CWD: text(cwd), Device: text(device), Environment: text(environment)}, TS: moment(created)})
+	return append(accounts, out...), nil
+}
+
+// submit sends one record. A refusal is returned as the server worded it: it names what to fix.
+func submit(ctx context.Context, server, token string, record any) error {
+	body, e := json.Marshal(record)
 	if e != nil {
 		return e
 	}
-	req.Header.Set("Content-Type", "application/x-ndjson")
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/api/records", bytes.NewReader(body))
+	if e != nil {
+		return e
+	}
+	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -210,12 +244,16 @@ func put(ctx context.Context, server, token string, rs []record) error {
 		return e
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("put: %s: %s", resp.Status, string(body))
+	answer, e := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if e != nil {
+		return e
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("submit: %s: %s", resp.Status, answer)
 	}
 	return nil
 }
+
 func syncDir(ctx context.Context, dir, source, device, server, token, target string) error {
 	if source == "" || server == "" {
 		return fmt.Errorf("server and source required")
@@ -241,23 +279,10 @@ func syncDir(ctx context.Context, dir, source, device, server, token, target str
 			return nil
 		}
 
-		for len(rs) > 0 {
-			n, size := 0, 0
-			for n < len(rs) && n < 1000 {
-				b, _ := json.Marshal(rs[n])
-				if len(b)+1 > 4<<20 {
-					return fmt.Errorf("record exceeds API size limit")
-				}
-				if size+len(b)+1 > 4<<20 {
-					break
-				}
-				size += len(b) + 1
-				n++
-			}
-			if e = put(ctx, server, token, rs[:n]); e != nil {
+		for _, r := range rs {
+			if e = submit(ctx, server, token, r); e != nil {
 				return e
 			}
-			rs = rs[n:]
 		}
 		if target != "" && len(targets) == 0 {
 			return filepath.SkipAll

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"database/sql"
@@ -92,7 +91,7 @@ func fixture(t *testing.T) string {
 	return dir
 }
 
-func lines(t *testing.T, rs []record) []map[string]any {
+func lines(t *testing.T, rs []any) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for _, r := range rs {
@@ -131,10 +130,10 @@ func TestConversationKeepsWordsAndToolNamesOnly(t *testing.T) {
 		t.Fatalf("accounts %v %v", ls[0], ls[1])
 	}
 	tool, answer := ls[4], ls[5]
-	if tool["kind"] != "event" || tool["attrs"].(map[string]any)["tools"].([]any)[0] != "run_command" {
+	if tool["text"] != nil || tool["tools"].([]any)[0] != "run_command" {
 		t.Fatalf("tool %v", tool)
 	}
-	if answer["text"] != "The build passes." || answer["ref_native_id"] != "c1/2" || answer["ts"].(float64) != 1767323049500 {
+	if answer["text"] != "The build passes." || answer["ref"] != "c1/2" || answer["ts"].(float64) != 1767323049500 {
 		t.Fatalf("answer %v", answer)
 	}
 }
@@ -159,29 +158,20 @@ func TestTitleFallsBackToTheFirstWordsAndNestedRunsAreSkipped(t *testing.T) {
 
 func TestSyncPutsEachConversationOnce(t *testing.T) {
 	dir := fixture(t)
-	var puts [][]byte
+	containers := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/put" || r.Header.Get("Authorization") != "Bearer token" {
+		if r.URL.Path != "/api/records" || r.Header.Get("Authorization") != "Bearer token" {
 			t.Errorf("unexpected request %s %q", r.URL.Path, r.Header.Get("Authorization"))
 		}
-		var b bytes.Buffer
-		b.ReadFrom(r.Body)
-		puts = append(puts, b.Bytes())
+		var m map[string]any
+		json.NewDecoder(r.Body).Decode(&m)
+		if m["type"] == "session" {
+			containers++
+		}
 	}))
 	defer server.Close()
 	if err := syncDir(context.Background(), dir, "agy-laptop", "laptop", server.URL, "token", ""); err != nil {
 		t.Fatal(err)
-	}
-	containers := 0
-	for _, p := range puts {
-		sc := bufio.NewScanner(bytes.NewReader(p))
-		for sc.Scan() {
-			var m map[string]any
-			json.Unmarshal(sc.Bytes(), &m)
-			if m["type"] == "container" {
-				containers++
-			}
-		}
 	}
 	if containers != 2 {
 		t.Fatalf("want two conversations (the nested run skipped), got %d", containers)

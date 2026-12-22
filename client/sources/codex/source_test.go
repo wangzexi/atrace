@@ -57,6 +57,15 @@ func TestGolden(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		var out bytes.Buffer
+		for _, r := range rs {
+			b, _ := json.Marshal(r)
+			out.Write(b)
+			out.WriteByte('\n')
+		}
+		os.WriteFile("testdata/golden.ndjson", out.Bytes(), 0o644)
+	}
 	golden, _ := os.Open("testdata/golden.ndjson")
 	defer golden.Close()
 	sc := bufio.NewScanner(golden)
@@ -83,7 +92,7 @@ func TestStableIDs(t *testing.T) {
 		t.Fatal("unstable output")
 	}
 	if !strings.Contains(string(canonical(a)), "environment_context") || len(a) != 6 {
-		t.Fatal("envelope should be container metadata only")
+		t.Fatal("envelope should be session metadata only")
 	}
 }
 
@@ -103,25 +112,22 @@ func TestTarget(t *testing.T) {
 	}
 	received := make(chan string, 3)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.Path != "/v1/put" {
+		if r.Method != "POST" || r.URL.Path != "/api/records" {
 			t.Error(r.Method, r.URL.Path)
 		}
-		scan := bufio.NewScanner(r.Body)
-		for scan.Scan() {
-			var rec struct {
-				Type      string
-				ID        string `json:"native_id"`
-				Container string `json:"container_native_id"`
-			}
-			if err := json.Unmarshal(scan.Bytes(), &rec); err != nil {
-				t.Error(err)
-			}
-			if rec.Type == "container" {
-				received <- rec.ID
-			}
-			if rec.Type == "entry" && rec.Container != id {
-				t.Error(rec.Container)
-			}
+		var rec struct {
+			Type    string
+			ID      string
+			Session string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&rec); err != nil {
+			t.Error(err)
+		}
+		if rec.Type == "session" {
+			received <- rec.ID
+		}
+		if rec.Type == "message" && rec.Session != id {
+			t.Error(rec.Session)
 		}
 	}))
 	defer srv.Close()

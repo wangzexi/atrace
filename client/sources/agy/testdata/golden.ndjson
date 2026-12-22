@@ -1,11 +1,11 @@
-{"type":"account","source":"agy-laptop","native_id":"user","kind":"","name":"Alex","is_self":true}
-{"type":"account","source":"agy-laptop","native_id":"assistant","kind":"","name":"Antigravity","is_self":false}
-{"type":"container","source":"agy-laptop","native_id":"c1","kind":"session","is_self":false,"title":"Build check","head_native_id":"c1/4","meta":{"cwd":"/Users/alex/work/app","device":"laptop","platform":"Antigravity"},"created_at":1767323045500,"updated_at":1767323049500}
-{"type":"entry","source":"agy-laptop","native_id":"c1/0","kind":"message","is_self":false,"container_native_id":"c1","actor_native_id":"user","ts":1767323045500,"text":"Check the build","observed_at":1767323045500}
-{"type":"entry","source":"agy-laptop","native_id":"c1/2","kind":"event","is_self":false,"container_native_id":"c1","actor_native_id":"assistant","ref_native_id":"c1/0","ts":1767323047500,"seq":2,"attrs":{"tools":["run_command"]},"observed_at":1767323047500}
-{"type":"entry","source":"agy-laptop","native_id":"c1/4","kind":"message","is_self":false,"container_native_id":"c1","actor_native_id":"assistant","ref_native_id":"c1/2","ts":1767323049500,"seq":4,"text":"The build passes.","observed_at":1767323049500}
-{"type":"account","source":"agy-laptop","native_id":"user","kind":"","name":"Alex","is_self":true}
-{"type":"account","source":"agy-laptop","native_id":"assistant","kind":"","name":"Antigravity","is_self":false}
-{"type":"container","source":"agy-laptop","native_id":"c2","kind":"session","is_self":false,"title":"Explain what this project is for, in a long first line that …","head_native_id":"c2/1","meta":{"device":"laptop","platform":"Antigravity"},"created_at":1767400000500,"updated_at":1767400001500}
-{"type":"entry","source":"agy-laptop","native_id":"c2/0","kind":"message","is_self":false,"container_native_id":"c2","actor_native_id":"user","ts":1767400000500,"text":"Explain what this project is for, in a long first line that goes on and on and on and on and on","observed_at":1767400000500}
-{"type":"entry","source":"agy-laptop","native_id":"c2/1","kind":"message","is_self":false,"container_native_id":"c2","actor_native_id":"assistant","ref_native_id":"c2/0","ts":1767400001500,"seq":1,"text":"It is an app.","observed_at":1767400001500}
+{"type":"account","source":"agy-laptop","id":"user","name":"Alex","raw":null}
+{"type":"account","source":"agy-laptop","id":"assistant","name":"Antigravity","raw":null}
+{"type":"session","source":"agy-laptop","id":"c1","title":"Build check","head":"c1/4","meta":{"platform":"Antigravity","cwd":"/Users/alex/work/app","device":"laptop","environment":null},"ts":1767323045500,"raw":null}
+{"type":"message","source":"agy-laptop","id":"c1/0","author":"user","session":"c1","ref":null,"text":"Check the build","files":[],"tools":[],"ts":1767323045500,"raw":null}
+{"type":"message","source":"agy-laptop","id":"c1/2","author":"assistant","session":"c1","ref":"c1/0","text":null,"files":[],"tools":["run_command"],"ts":1767323047500,"raw":null}
+{"type":"message","source":"agy-laptop","id":"c1/4","author":"assistant","session":"c1","ref":"c1/2","text":"The build passes.","files":[],"tools":[],"ts":1767323049500,"raw":null}
+{"type":"account","source":"agy-laptop","id":"user","name":"Alex","raw":null}
+{"type":"account","source":"agy-laptop","id":"assistant","name":"Antigravity","raw":null}
+{"type":"session","source":"agy-laptop","id":"c2","title":"Explain what this project is for, in a long first line that …","head":"c2/1","meta":{"platform":"Antigravity","cwd":null,"device":"laptop","environment":null},"ts":1767400000500,"raw":null}
+{"type":"message","source":"agy-laptop","id":"c2/0","author":"user","session":"c2","ref":null,"text":"Explain what this project is for, in a long first line that goes on and on and on and on and on","files":[],"tools":[],"ts":1767400000500,"raw":null}
+{"type":"message","source":"agy-laptop","id":"c2/1","author":"assistant","session":"c2","ref":"c2/0","text":"It is an app.","files":[],"tools":[],"ts":1767400001500,"raw":null}

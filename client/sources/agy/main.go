@@ -14,44 +14,64 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-type record struct {
-	Type, Source, NativeID, Kind, Name                                 string
-	IsSelf                                                             bool `json:"is_self,omitempty"`
-	Title, HeadNativeID, ContainerNativeID, ActorNativeID, RefNativeID string
-	Meta                                                               json.RawMessage `json:"meta,omitempty"`
-	CreatedAt, UpdatedAt, TS, Seq, ObservedAt                          int64
-	Text                                                               string
-	Attrs                                                              json.RawMessage
+// The records, in the shape of docs/core.md: every key of a type is written, null or [] for nothing.
+type account struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Raw    any    `json:"raw"`
 }
 
-func (r record) MarshalJSON() ([]byte, error) {
-	type wire struct {
-		Type              string          `json:"type"`
-		Source            string          `json:"source"`
-		NativeID          string          `json:"native_id"`
-		Kind              string          `json:"kind"`
-		Name              string          `json:"name,omitempty"`
-		IsSelf            bool            `json:"is_self"`
-		Title             string          `json:"title,omitempty"`
-		HeadNativeID      string          `json:"head_native_id,omitempty"`
-		Meta              json.RawMessage `json:"meta,omitempty"`
-		CreatedAt         int64           `json:"created_at,omitempty"`
-		UpdatedAt         int64           `json:"updated_at,omitempty"`
-		ContainerNativeID string          `json:"container_native_id,omitempty"`
-		ActorNativeID     string          `json:"actor_native_id,omitempty"`
-		RefNativeID       string          `json:"ref_native_id,omitempty"`
-		TS                int64           `json:"ts,omitempty"`
-		Seq               int64           `json:"seq,omitempty"`
-		Text              string          `json:"text,omitempty"`
-		Attrs             json.RawMessage `json:"attrs,omitempty"`
-		ObservedAt        int64           `json:"observed_at,omitempty"`
+type session struct {
+	Type   string  `json:"type"`
+	Source string  `json:"source"`
+	ID     string  `json:"id"`
+	Title  *string `json:"title"`
+	Head   *string `json:"head"`
+	Meta   meta    `json:"meta"`
+	TS     *int64  `json:"ts"`
+	Raw    any     `json:"raw"`
+}
+
+type meta struct {
+	Platform    *string `json:"platform"`
+	CWD         *string `json:"cwd"`
+	Device      *string `json:"device"`
+	Environment *string `json:"environment"`
+}
+
+type message struct {
+	Type    string   `json:"type"`
+	Source  string   `json:"source"`
+	ID      string   `json:"id"`
+	Author  string   `json:"author"`
+	Session string   `json:"session"`
+	Ref     *string  `json:"ref"`
+	Text    *string  `json:"text"`
+	Files   []any    `json:"files"`
+	Tools   []string `json:"tools"`
+	TS      *int64   `json:"ts"`
+	Raw     any      `json:"raw"`
+}
+
+// text and moment give null for what is not there.
+func text(s string) *string {
+	if s == "" {
+		return nil
 	}
-	return json.Marshal(wire{r.Type, r.Source, r.NativeID, r.Kind, r.Name, r.IsSelf, r.Title, r.HeadNativeID, r.Meta, r.CreatedAt, r.UpdatedAt, r.ContainerNativeID, r.ActorNativeID, r.RefNativeID, r.TS, r.Seq, r.Text, r.Attrs, r.ObservedAt})
+	return &s
+}
+
+func moment(ms int64) *int64 {
+	if ms <= 0 {
+		return nil
+	}
+	return &ms
 }
 
 var secretPatterns = []*regexp.Regexp{regexp.MustCompile(`(?s)-----BEGIN [^-\n]*PRIVATE KEY-----.*?-----END [^-\n]*PRIVATE KEY-----`), regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]+|ghp_[A-Za-z0-9_]+|gho_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16})\b`)}
@@ -64,7 +84,6 @@ func redact(s string) string {
 }
 func str(v any) string         { s, _ := v.(string); return s }
 func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
-func millis(v any) int64       { t, _ := time.Parse(time.RFC3339Nano, str(v)); return t.UnixMilli() }
 
 // Antigravity stores each step as a protobuf message. This reader follows a path of field numbers and returns
 // the length-delimited values found there; no protobuf library is needed for the few fields used.
@@ -181,7 +200,7 @@ func summaries(dir string) map[string]summary {
 	return out
 }
 
-func parse(path, source, device string, known map[string]summary, targets map[string]bool) ([]record, error) {
+func parse(path, source, device string, known map[string]summary, targets map[string]bool) ([]any, error) {
 	id := strings.TrimSuffix(filepath.Base(path), ".db")
 	info := known[id]
 	if info.nested || (len(targets) > 0 && !targets[id]) {
@@ -198,8 +217,9 @@ func parse(path, source, device string, known map[string]summary, targets map[st
 		return nil, e
 	}
 	defer rows.Close()
-	var out []record
-	var created, last int64
+	var out []any
+	var created int64
+	var first string
 	head := ""
 	for rows.Next() {
 		var idx, kind int
@@ -207,34 +227,33 @@ func parse(path, source, device string, known map[string]summary, targets map[st
 		if e = rows.Scan(&idx, &kind, &meta, &payload); e != nil {
 			return nil, e
 		}
-		var text, actor string
+		var words, actor string
 		var tools []string
 		switch kind {
 		case stepUser:
-			text, actor = redact(string(at(payload, 19, 2))), "user"
+			words, actor = redact(string(at(payload, 19, 2))), "user"
 		case stepAssistant:
-			text, actor = redact(string(at(payload, 20, 1))), "assistant"
+			words, actor = redact(string(at(payload, 20, 1))), "assistant"
 		case stepTool:
 			if name := redact(string(at(payload, 5, 4, 2))); name != "" {
 				tools, actor = []string{name}, "assistant"
 			}
 		}
-		if (text == "" && len(tools) == 0) || actor == "" {
+		if (words == "" && len(tools) == 0) || actor == "" {
 			continue
 		}
 		ts := stepTime(meta)
 		if created == 0 {
 			created = ts
 		}
-		last = ts
-		entryKind := "message"
-		var attrs json.RawMessage
-		if len(tools) > 0 {
-			attrs, _ = json.Marshal(map[string]any{"tools": tools})
-			entryKind = "event"
+		if tools == nil {
+			tools = []string{}
+		}
+		if first == "" && actor == "user" && len(tools) == 0 {
+			first = words
 		}
 		native := fmt.Sprintf("%s/%d", id, idx)
-		out = append(out, record{Type: "entry", Source: source, NativeID: native, ContainerNativeID: id, ActorNativeID: actor, Kind: entryKind, RefNativeID: head, TS: ts, Seq: int64(idx), ObservedAt: ts, Text: text, Attrs: attrs})
+		out = append(out, message{Type: "message", Source: source, ID: native, Author: actor, Session: id, Ref: text(head), Text: text(words), Files: []any{}, Tools: tools, TS: moment(ts)})
 		head = native
 	}
 	if e = rows.Err(); e != nil {
@@ -243,45 +262,36 @@ func parse(path, source, device string, known map[string]summary, targets map[st
 	if len(out) == 0 {
 		return nil, nil
 	}
-	marks := map[string]string{"platform": "Antigravity"}
-	if info.cwd != "" {
-		marks["cwd"] = info.cwd
-	}
-	if device != "" {
-		marks["device"] = device
-	}
-	meta, _ := json.Marshal(marks)
 	title := info.title
 	// A conversation without a title is called by what it began with: the first line of the owner's words.
 	if title == "" {
-		for _, r := range out {
-			if r.ActorNativeID == "user" && r.Kind == "message" {
-				title = strings.Split(strings.TrimSpace(r.Text), "\n")[0]
-				if t := []rune(title); len(t) > 60 {
-					title = string(t[:60]) + "…"
-				}
-				break
-			}
+		title = strings.Split(strings.TrimSpace(first), "\n")[0]
+		if t := []rune(title); len(t) > 60 {
+			title = string(t[:60]) + "…"
 		}
 	}
 	selfName := strings.TrimSpace(os.Getenv("ATRACE_SELF_NAME"))
 	if selfName == "" {
 		selfName = "Me"
 	}
-	return append([]record{{Type: "account", Source: source, NativeID: "user", Name: selfName, IsSelf: true}, {Type: "account", Source: source, NativeID: "assistant", Name: "Antigravity"}, {Type: "container", Source: source, NativeID: id, Kind: "session", Title: title, HeadNativeID: head, Meta: meta, CreatedAt: created, UpdatedAt: last}}, out...), nil
+	return append([]any{
+		account{Type: "account", Source: source, ID: "user", Name: selfName},
+		account{Type: "account", Source: source, ID: "assistant", Name: "Antigravity"},
+		session{Type: "session", Source: source, ID: id, Title: text(title), Head: text(head), Meta: meta{Platform: text("Antigravity"), CWD: text(info.cwd), Device: text(device)}, TS: moment(created)},
+	}, out...), nil
 }
-func put(ctx context.Context, server, token string, rs []record) error {
-	var b bytes.Buffer
-	for _, r := range rs {
-		if err := json.NewEncoder(&b).Encode(r); err != nil {
-			return err
-		}
-	}
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/v1/put", &b)
+
+// submit sends one record. A refusal is returned as the server worded it: it names what to fix.
+func submit(ctx context.Context, server, token string, record any) error {
+	body, e := json.Marshal(record)
 	if e != nil {
 		return e
 	}
-	req.Header.Set("Content-Type", "application/x-ndjson")
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/api/records", bytes.NewReader(body))
+	if e != nil {
+		return e
+	}
+	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -290,12 +300,16 @@ func put(ctx context.Context, server, token string, rs []record) error {
 		return e
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("put: %s: %s", resp.Status, string(body))
+	answer, e := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if e != nil {
+		return e
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("submit: %s: %s", resp.Status, answer)
 	}
 	return nil
 }
+
 func syncDir(ctx context.Context, dir, source, device, server, token, target string) error {
 	if source == "" || server == "" {
 		return fmt.Errorf("server and source required")
@@ -317,23 +331,10 @@ func syncDir(ctx context.Context, dir, source, device, server, token, target str
 		if e != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(path), e)
 		}
-		for len(rs) > 0 {
-			n, size := 0, 0
-			for n < len(rs) && n < 1000 {
-				b, _ := json.Marshal(rs[n])
-				if len(b)+1 > 4<<20 {
-					return fmt.Errorf("record exceeds API size limit")
-				}
-				if size+len(b)+1 > 4<<20 {
-					break
-				}
-				size += len(b) + 1
-				n++
-			}
-			if e = put(ctx, server, token, rs[:n]); e != nil {
+		for _, r := range rs {
+			if e = submit(ctx, server, token, r); e != nil {
 				return e
 			}
-			rs = rs[n:]
 		}
 		if target != "" && len(targets) == 0 {
 			break
