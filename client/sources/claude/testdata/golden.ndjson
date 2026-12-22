@@ -1,12 +1,12 @@
-{"type":"account","source":"claude-laptop","id":"user","name":"Alex","is_self":true,"raw":null}
-{"type":"account","source":"claude-laptop","id":"assistant","name":"Claude","is_self":false,"raw":null}
+{"type":"account","source":"claude-laptop","id":"user","name":"Alex","raw":null}
+{"type":"account","source":"claude-laptop","id":"assistant","name":"Claude","raw":null}
 {"type":"session","source":"claude-laptop","id":"session1","title":"Fix the login bug","head":"session1/u5","meta":{"platform":"Claude Code","cwd":"/Users/alex/work/app","device":"laptop","environment":null},"ts":1767323045000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session1/u1","author":"user","session":"session1","ref":null,"text":"Fix the login bug in app","files":[],"tools":[],"ts":1767323045000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session1/a2","author":"assistant","session":"session1","ref":"session1/u1","text":null,"files":[],"tools":["Bash"],"ts":1767323047000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session1/a3","author":"assistant","session":"session1","ref":"session1/a2","text":"The bug was a missing check. Fixed.","files":[],"tools":[],"ts":1767323049000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session1/u5","author":"user","session":"session1","ref":"session1/a3","text":"Thanks, now add a test","files":[],"tools":[],"ts":1767323100000,"raw":null}
-{"type":"account","source":"claude-laptop","id":"user","name":"Alex","is_self":true,"raw":null}
-{"type":"account","source":"claude-laptop","id":"assistant","name":"Claude","is_self":false,"raw":null}
+{"type":"account","source":"claude-laptop","id":"user","name":"Alex","raw":null}
+{"type":"account","source":"claude-laptop","id":"assistant","name":"Claude","raw":null}
 {"type":"session","source":"claude-laptop","id":"session2","title":"Explain what this project is for, in a long first line that …","head":"session2/a1","meta":{"platform":"Claude Code","cwd":"/Users/alex/work/app","device":"laptop","environment":null},"ts":1767398400000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session2/u1","author":"user","session":"session2","ref":null,"text":"Explain what this project is for, in a long first line that goes on and on and on and on and on and on and on","files":[],"tools":[],"ts":1767398400000,"raw":null}
 {"type":"message","source":"claude-laptop","id":"session2/a1","author":"assistant","session":"session2","ref":"session2/u1","text":"It is an app.","files":[],"tools":[],"ts":1767398401000,"raw":null}

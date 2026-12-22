@@ -113,13 +113,16 @@ type step struct {
 }
 
 var (
-	request = regexp.MustCompile(`^(主人|访客|源:[a-z]+) (GET|HEAD|PUT|POST) (\S+)(?: (.*))?$`)
+	request = regexp.MustCompile(`^(主人|访客|源:[a-z]+) (GET|HEAD|PUT|POST|PATCH|DELETE) (\S+)(?: (.*))?$`)
 	answer  = regexp.MustCompile(`^=> (\d{3})(?: (.*?))?$`)
 	sha     = regexp.MustCompile(`sha\(([^)]*)\)`)
 )
 
-func TestSpec(t *testing.T) {
-	files, err := filepath.Glob("testdata/*.http")
+func TestSpec(t *testing.T) { playAll(t, "testdata") }
+
+// playAll plays every case of every .http file in dir.
+func playAll(t *testing.T, dir string) {
+	files, err := filepath.Glob(dir + "/*.http")
 	if err != nil || len(files) == 0 {
 		t.Fatal("no fixtures", err)
 	}
@@ -143,6 +146,13 @@ func TestSpec(t *testing.T) {
 				case line == "" || strings.HasPrefix(line, "# "):
 				case line == "重启":
 					steps = append(steps, step{line: i + 1, method: "restart"})
+				case strings.HasPrefix(line, "记 "): // 记 name path: keep a value of the last answer as $name
+					f := strings.Fields(line)
+					steps = append(steps, step{line: i + 1, method: "save", path: f[2], want: f[1]})
+				case strings.HasPrefix(line, "不含 "):
+					steps = append(steps, step{line: i + 1, method: "without", body: strings.Fields(line)[1:]})
+				case line == "同上一次": // status and bytes equal the answer before
+					steps = append(steps, step{line: i + 1, method: "same"})
 				case strings.HasPrefix(line, "## "):
 					flush()
 					name = line[3:]
@@ -179,7 +189,13 @@ func play(t *testing.T, name string, steps []step) {
 		readServerSources(t)
 		srv := launch(t)
 		tokens := map[string]string{}
+		saved := map[string]string{}
+		var last, before string // status and body of the last two answers
+		var lastBody []byte
 		fill := func(s string) string {
+			for name, value := range saved {
+				s = strings.ReplaceAll(s, "$"+name, value)
+			}
 			s = sha.ReplaceAllStringFunc(s, func(m string) string {
 				sum := sha256.Sum256([]byte(sha.FindStringSubmatch(m)[1]))
 				return hex.EncodeToString(sum[:])
@@ -189,12 +205,51 @@ func play(t *testing.T, name string, steps []step) {
 			return strings.ReplaceAll(s, "<5MB>", strings.Repeat("a", 5<<20))
 		}
 		for _, s := range steps {
-			if s.method == "restart" {
+			switch s.method {
+			case "restart":
 				srv.base = srv.restart()
+				continue
+			case "save":
+				var v any
+				_ = json.Unmarshal(lastBody, &v)
+				for _, key := range strings.Split(s.path, ".") {
+					switch at := v.(type) {
+					case map[string]any:
+						v = at[key]
+					case []any:
+						if n, err := strconv.Atoi(key); err == nil && n < len(at) {
+							v = at[n]
+						} else {
+							v = nil
+						}
+					default:
+						v = nil
+					}
+				}
+				text, ok := v.(string)
+				if number, isNumber := v.(float64); isNumber { // an integer, written without a fraction
+					text, ok = strconv.FormatInt(int64(number), 10), true
+				}
+				if !ok || text == "" {
+					t.Fatalf("第 %d 行：回应里没有 %s：%.200s", s.line, s.path, lastBody)
+				}
+				saved[s.want] = text
+				continue
+			case "without":
+				for _, word := range s.body {
+					if strings.Contains(string(lastBody), fill(word)) {
+						t.Fatalf("第 %d 行：回应里出现了 %s：%.300s", s.line, word, lastBody)
+					}
+				}
+				continue
+			case "same":
+				if last != before {
+					t.Fatalf("第 %d 行：两次回应不同：%.200s / %.200s", s.line, before, last)
+				}
 				continue
 			}
 			text, mime := strings.Join(s.body, "\n"), ""
-			if s.method == "PUT" { // PUT path 文件类型 内容; "-" sends no type
+			if s.method == "PUT" && strings.HasPrefix(s.path, "/api/files/") { // PUT path 文件类型 内容; "-" sends no type
 				mime, text, _ = strings.Cut(text, " ")
 			}
 			req, err := http.NewRequest(s.method, srv.base+fill(s.path), strings.NewReader(fill(text)))
@@ -223,6 +278,8 @@ func play(t *testing.T, name string, steps []step) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			lastBody = body
+			before, last = last, strconv.Itoa(res.StatusCode)+" "+string(body)
 			if res.StatusCode != s.status {
 				t.Fatalf("第 %d 行 %s %s：状态 %d，应为 %d（%.120s）", s.line, s.method, s.path, res.StatusCode, s.status, body)
 			}

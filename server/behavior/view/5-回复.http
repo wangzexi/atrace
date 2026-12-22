@@ -1,0 +1,47 @@
+# 回复要单独公开
+
+## 公开原帖不带出回复
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c1","author":"me","ref":"p","text":"我补一句","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c2","author":"u2","ref":"p","text":"暗号回复","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200 {"replies":[]}
+不含 暗号回复 路人
+
+## 公开了的回复才列出来
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c1","author":"me","ref":"p","text":"我补一句","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/c1
+=> 200
+记 c ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$c {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200 {"replies":[{"ref":"$c","record":{"type":"comment","source":"weibo","id":"c1","author":"me","ref":"p","text":"我补一句","url":null,"files":[],"ts":1001}}]}
+主人 GET /api/items/$p
+=> 200 {"replies":[{"ref":"$c","state":"public"}]}

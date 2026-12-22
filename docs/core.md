@@ -37,7 +37,7 @@
 | | `comment`、`repost` | `author` `ref` `text` `url` `files` `ts` |
 | 对话里的话 | `message` | `author` `session` `ref` `text` `files` `tools` `ts` |
 | 动作 | `like`、`bookmark` | `author` `ref` `ts` |
-| 背景资料 | `account` | `name` `is_self` |
+| 背景资料 | `account` | `name` |
 | | `session` | `title` `head` `meta` `ts` |
 
 每个键的值：
@@ -49,7 +49,6 @@
 | `name`（账号名） | 字符串 |
 | `text` `title` `url` | 字符串或 `null` |
 | `head`（会话当前分支末尾） | 字符串或 `null` |
-| `is_self` | `true` 或 `false` |
 | `ts`（发生时间，Unix 毫秒） | 正整数或 `null`（不知道） |
 | `files` `tools` | 数组，没有就是 `[]` |
 | `meta` | 对象，恰好 `platform` `cwd` `device` `environment` 四个键，各为字符串或 `null` |

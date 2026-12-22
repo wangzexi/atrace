@@ -18,4 +18,16 @@ cd server
 go test ./behavior
 ```
 
+## 视图层
+
+说明在 [docs/view.md](../../docs/view.md)。视图层还没实现，这些测试带 `view` 标签，平时和 CI 不跑：
+
+```sh
+go test -tags view ./behavior
+```
+
+用例在 `view/*.http`，多了几种写法：`记 p ref` 把上一个回应里的 `ref` 记成 `$p`；`不含 甲 乙` 要求上一个回应里没有这些字；`同上一次` 要求状态码和内容与再上一个回应完全相同。
+
+`leak_test.go` 在每个访客看不到的位置放一个暗号，再把访客能读的都读一遍。**新增访客接口时，要加进它的 `visitorRoutes`。**
+
 夹具是核心对外的约定，CI 每次都跑。改用例要主人同意。内部的几个控制点由 `core/core_test.go` 看住。

@@ -53,12 +53,12 @@
 => 200 = {"type":"post","source":"weibo","id":"1","author":"u1","text":"后到","title":null,"url":null,"files":[],"ts":1000}
 
 ## 账号改名、会话改标题
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"旧名","is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"旧名","raw":null}
 => 200 {"result":"new"}
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"新名","is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"新名","raw":null}
 => 200 {"result":"changed"}
 主人 GET /api/records/weibo/u1?history=1
-=> 200 = {"versions":[{"type":"account","source":"weibo","id":"u1","name":"旧名","is_self":false},{"type":"account","source":"weibo","id":"u1","name":"新名","is_self":false}]}
+=> 200 = {"versions":[{"type":"account","source":"weibo","id":"u1","name":"旧名"},{"type":"account","source":"weibo","id":"u1","name":"新名"}]}
 源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"旧","head":"m1","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}
 => 200 {"result":"new"}
 源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"旧","head":"m2","meta":{"platform":null,"cwd":null,"device":null,"environment":null},"ts":null,"raw":null}

@@ -1,0 +1,69 @@
+# 你删掉的，任何地方都不显示，但核心里还在
+
+## 删掉后访客和不存在一样
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200 {"state":"deleted"}
+访客 GET /api/items/$p
+=> 404
+访客 GET /api/items/$nothing0000
+=> 404
+同上一次
+访客 GET /api/items/$p?history=1
+=> 404
+访客 GET /api/timeline
+=> 200 {"items":[]}
+
+## 主人在回收站里找到并恢复
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200 {"state":"deleted"}
+主人 GET /api/timeline
+=> 200 {"items":[]}
+主人 GET /api/timeline?state=deleted
+=> 200 {"items":[{"ref":"$p","state":"deleted"}]}
+访客 GET /api/timeline?state=deleted
+=> 403
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200
+
+## 数据源再次提交，还是删掉的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200 {"state":"deleted"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+访客 GET /api/items/$p
+=> 404
+主人 GET /api/timeline
+=> 200 {"items":[]}
+主人 GET /admin/items/weibo/p
+=> 200 {"state":"deleted"}

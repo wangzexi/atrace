@@ -1,0 +1,434 @@
+# 人物：账号的分组；排第一的人，时间线是公开的那条
+
+## 一开始没有人，账号都等着分配，访客的时间线是空的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /admin/people
+=> 200 = {"people":[],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u2","name":"路人"},{"source":"weibo","id":"u3","name":"邻居"}]}
+访客 GET /api/timeline
+=> 200 {"items":[]}
+
+## 新建一个人，账号从待分配搬到他名下
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 GET /admin/people
+=> 200 = {"people":[{"id":$a,"name":"阿青","accounts":[{"source":"weibo","id":"me","name":"阿青"}]}],"offered":[{"source":"weibo","id":"u2","name":"路人"},{"source":"weibo","id":"u3","name":"邻居"}]}
+
+## 第一个人的时间线就是公开的那条
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$m"}]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$m"}]}
+
+## 排到第一个，他的时间线就成了公开的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/people/order {"people":[$b,$a]}
+=> 200
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$o"}]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$o"}]}
+主人 GET /admin/people
+=> 200 {"people":[{"id":$b},{"id":$a}]}
+
+## 第一个人删掉后，下一个成为公开的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+主人 DELETE /admin/people/$a
+=> 200
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$o"}]}
+主人 GET /admin/people
+=> 200 = {"people":[{"id":$b,"accounts":[{"source":"weibo","id":"u2","name":"路人"}]}],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u3","name":"邻居"}]}
+
+## 看别的人的时间线：只有主人，不管公开与否都列出来
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /api/timeline?person=$b
+=> 200 {"items":[{"record":{"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000},"state":"private"}]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$m"}]}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$m"}]}
+
+## 访客只有公开的那一条时间线，也看不到人物
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+访客 GET /api/timeline?person=$b
+=> 403
+访客 GET /api/timeline?person=$a
+=> 403
+访客 GET /admin/people
+=> 401
+访客 POST /admin/people {"name":"x","accounts":[]}
+=> 401
+源:weibo POST /admin/people {"name":"x","accounts":[]}
+=> 403
+
+## 人物的编号不存在，或写错
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 GET /api/timeline?person=99
+=> 404
+主人 GET /api/timeline?person=0
+=> 400 {"errors":[{"code":"invalid","path":"person"}]}
+主人 GET /api/timeline?person=甲
+=> 400 {"errors":[{"code":"invalid","path":"person"}]}
+
+## 改名、换账号
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 PUT /admin/people/$a {"name":"新名字","accounts":[{"source":"weibo","id":"u3"}]}
+=> 200
+主人 GET /admin/people
+=> 200 = {"people":[{"id":$a,"name":"新名字","accounts":[{"source":"weibo","id":"u3","name":"邻居"}]}],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u2","name":"路人"}]}
+
+## 删掉一个人，他的内容还在
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 a id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+主人 DELETE /admin/people/$a
+=> 200
+主人 GET /api/timeline?person=$a
+=> 404
+访客 GET /api/items/$o
+=> 200 {"record":{"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000}}
+
+## 账号只能属于一个人，要是核心里已有的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u2"}]}
+=> 409 {"errors":[{"code":"conflict","path":"/accounts/0"}]}
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"nobody"}]}
+=> 404 {"errors":[{"code":"not_found","path":"/accounts/0"}]}
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u3"},{"source":"weibo","id":"u3"}]}
+=> 400 {"errors":[{"code":"duplicate","path":"/accounts/1"}]}
+主人 GET /admin/people
+=> 200 {"people":[{"id":$a,"accounts":[{"source":"weibo","id":"u2","name":"路人"}]}],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u3","name":"邻居"}]}
+
+## 请求写错，指出哪里
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {}
+=> 400 {"errors":[{"code":"missing","path":"/name"},{"code":"missing","path":"/accounts"}]}
+主人 POST /admin/people {"name":"","accounts":[]}
+=> 400 {"errors":[{"code":"invalid","path":"/name"}]}
+主人 POST /admin/people {"name":"甲","accounts":[],"x":1}
+=> 400 {"errors":[{"code":"unknown","path":"/x"}]}
+主人 POST /admin/people {"name":"甲","accounts":[{"source":"weibo"}]}
+=> 400 {"errors":[{"code":"missing","path":"/accounts/0/id"}]}
+主人 PUT /admin/people/99 {"name":"甲","accounts":[]}
+=> 404 {"errors":[{"code":"not_found"}]}
+主人 DELETE /admin/people/99
+=> 404 {"errors":[{"code":"not_found"}]}
+
+## 调顺序要列全所有人
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u3"}]}
+=> 200
+记 b id
+主人 PUT /admin/people/order {"people":[$b]}
+=> 400 {"errors":[{"code":"invalid","path":"/people"}]}
+主人 PUT /admin/people/order {"people":[$a,$b,99]}
+=> 400 {"errors":[{"code":"invalid","path":"/people/2"}]}
+主人 GET /admin/people
+=> 200 {"people":[{"id":$a},{"id":$b}]}
+
+## 重启后人物和顺序还在
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u3"}]}
+=> 200
+记 b id
+主人 PUT /admin/people/order {"people":[$b,$a]}
+=> 200
+重启
+主人 GET /admin/people
+=> 200 {"people":[{"id":$b,"name":"乙"},{"id":$a,"name":"甲"}]}
+
+## 主人读内容时能看到作者属于哪个人，访客看不到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /api/items/$o
+=> 200 {"author":{"name":"路人","person":$b}}
+主人 GET /api/items/$m
+=> 200 {"author":{"name":"阿青","person":$a}}
+访客 GET /api/items/$o
+=> 200 {"author":{"name":"路人"}}
+不含 "person"
+
+## 作者带 self：是不是排第一的人的账号，访客也有，会话页靠它分左右
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"路人甲","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 b id
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"他的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"m","author":"me","text":"我的帖子","title":null,"url":null,"files":[],"ts":1796572800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/m
+=> 200
+记 m ref
+主人 PATCH /admin/items/$m {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$m
+=> 200 {"author":{"name":"阿青","self":true}}
+访客 GET /api/items/$o
+=> 200 {"author":{"name":"路人","self":false}}
+主人 PUT /admin/people/order {"people":[$b,$a]}
+=> 200
+访客 GET /api/items/$m
+=> 200 {"author":{"self":false}}
+访客 GET /api/items/$o
+=> 200 {"author":{"self":true}}
+
+## 账号后采到也行，没有的不行
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u2"}]}
+=> 404 {"errors":[{"code":"not_found","path":"/accounts/0"}]}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"weibo","id":"u2"}]}
+=> 200
+记 a id
+
+## 会话属于写过消息的账号所在的人
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"你好","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"甲","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+记 a id
+主人 POST /admin/people {"name":"乙","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+记 b id
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[]}
+主人 GET /api/timeline?person=$b
+=> 200 {"items":[{"ref":"$s","day":"20261214","count":1,"latest":"你好"}]}
+主人 PUT /admin/people/order {"people":[$b,$a]}
+=> 200
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$s","day":"20261214","count":1,"latest":"你好"}]}

@@ -1,0 +1,199 @@
+# 公开内容引用的原帖跟着显示，但原帖自己的状态不变
+
+## 转发带出私密原帖和它的图
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$r
+=> 200 {"record":{"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001},"target":{"record":{"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000},"author":{"name":"路人"},"ref":null}}
+访客 GET /files/sha(甲)
+=> 200 甲
+
+## 私密原帖自己打不开，也不在时间线上
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$q
+=> 404
+访客 GET /api/items/$nothing0000
+=> 404
+同上一次
+访客 GET /api/items/$q?history=1
+=> 404
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$r"}]}
+
+## 原帖也公开时可以点进去
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$r
+=> 200 {"target":{"ref":"$q"}}
+
+## 原帖带出来的是最新版
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+访客 GET /api/items/$r
+=> 200 {"target":{"record":{"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖改了","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000}}}
+
+## 赞也带出原帖
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"like:me:q","author":"me","ref":"q","ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/like:me:q
+=> 200
+记 l ref
+主人 PATCH /admin/items/$l {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$l
+=> 200 {"target":{"record":{"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000},"author":{"name":"路人"},"ref":null}}
+
+## 引用的引用一路带出
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"me","ref":"q","text":"引到更上一层","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"rr","author":"me","ref":"c","text":"再转","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/rr
+=> 200
+记 rr ref
+主人 PATCH /admin/items/$rr {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$rr
+=> 200 {"target":{"record":{"type":"comment","source":"weibo","id":"c","author":"me","ref":"q","text":"引到更上一层","url":null,"files":[],"ts":1001},"target":{"record":{"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000}}}}
+
+## 删掉的原帖和没采到的原帖看起来一样
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"u2","text":"原帖","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"看这个","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r2","author":"me","ref":"missing","text":"转一条没采到的","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r2
+=> 200
+记 r2 ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$r2 {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$q {"state":"deleted"}
+=> 200 {"state":"deleted"}
+访客 GET /api/items/$r
+=> 200 {"target":null}
+访客 GET /api/items/$r2
+=> 200 {"target":null}
+访客 GET /files/sha(甲)
+=> 404

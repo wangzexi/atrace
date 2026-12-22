@@ -1,0 +1,73 @@
+# 公开的是这条记录本身：最新版和全部历史
+
+## 改了字，访客看到最新的
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+访客 GET /api/items/$p
+=> 200 {"record":{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000}}
+
+## 访客能看历史，包括公开之前的版本
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000}]}
+
+## 原平台删了：显示空记录，历史里还在
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","raw":null}
+=> 200 {"result":"changed"}
+访客 GET /api/items/$p
+=> 200 {"record":{"type":"post","source":"weibo","id":"p"},"author":null}
+访客 GET /api/items/$p?history=1
+=> 200 = {"versions":[{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000},{"type":"post","source":"weibo","id":"p"}]}
+
+## 访客读不到原始数据
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":{"k":"暗号原始"}}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200
+不含 暗号原始
+访客 GET /api/items/$p?history=1
+=> 200
+不含 暗号原始

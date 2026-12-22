@@ -85,12 +85,6 @@
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 200 {"result":"new"}
 
-## account 少写 name
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","is_self":false,"raw":null}
-=> 400 {"errors":[{"code":"missing","path":"/name","expected":"string","line":1,"column":1}]}
-源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
-=> 200 {"result":"new"}
-
 ## post 少写 raw
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":null,"title":null,"url":null,"files":[],"ts":null}
 => 400 {"errors":[{"code":"missing","path":"/raw","expected":"any","line":1,"column":1}]}
@@ -121,9 +115,9 @@
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 200 {"result":"new"}
 
-## account 少写 is_self
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","name":"阿青","raw":null}
-=> 400 {"errors":[{"code":"missing","path":"/is_self","expected":"boolean","line":1,"column":1}]}
+## account 带着已去掉的 is_self
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","name":"阿青","is_self":true,"raw":null}
+=> 400 {"errors":[{"code":"unknown","path":"/is_self","line":1,"column":57}]}
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 200 {"result":"new"}
 
@@ -247,12 +241,6 @@
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 200 {"result":"new"}
 
-## is_self 写成 null
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","name":"阿青","is_self":null,"raw":null}
-=> 400 {"errors":[{"code":"invalid","path":"/is_self","expected":"boolean","got":"null","line":1,"column":67}]}
-源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
-=> 200 {"result":"new"}
-
 ## 必填的写 null
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":null,"text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 400 {"errors":[{"code":"invalid","path":"/author","expected":"string","got":"null","line":1,"column":51}]}
@@ -266,7 +254,7 @@
 => 200 {"result":"new"}
 
 ## 账号没有名字
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","name":null,"is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"1","name":null,"raw":null}
 => 400 {"errors":[{"code":"invalid","path":"/name","expected":"string","got":"null","line":1,"column":52}]}
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 200 {"result":"new"}
@@ -344,17 +332,17 @@
 => 200 {"result":"new"}
 
 ## 同一个认定换了类型
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","raw":null}
 => 200 {"result":"new"}
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"u1","author":"u1","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
 => 409 {"errors":[{"code":"conflict","path":"/type","expected":"\"account\"","got":"\"post\"","line":1,"column":9}]}
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"u1","raw":null}
 => 409 {"errors":[{"code":"conflict","path":"/type","expected":"\"account\"","got":"\"post\"","line":1,"column":9}]}
 主人 GET /api/records/weibo/u1
-=> 200 = {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":false}
+=> 200 = {"type":"account","source":"weibo","id":"u1","name":"阿青"}
 
 ## 格式错、类型冲突、缺文件一次全报
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","raw":null}
 => 200 {"result":"new"}
 源:weibo POST /api/records {"type":"post","source":"weibo","id":"u1","author":"u1","text":"爬山","url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
 => 400 {"errors":[{"code":"missing","path":"/title","expected":"string | null","line":1,"column":1},{"code":"conflict","path":"/type","expected":"\"account\"","got":"\"post\"","line":1,"column":9},{"code":"missing_file","path":"/files/0/sha256","got":"\"sha(甲)\"","line":1,"column":114}]}

@@ -1,0 +1,135 @@
+# 每条有一个状态：私密（默认）、公开、删除
+
+## 默认私密
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+访客 GET /api/items/$p
+=> 404
+访客 GET /api/timeline
+=> 200 {"items":[]}
+主人 GET /api/items/$p
+=> 200 {"state":"private","record":{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000},"author":{"name":"阿青"}}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$p","state":"private"}]}
+
+## 公开后访客看到同样的内容
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200 {"ref":"$p","record":{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000},"author":{"name":"阿青"}}
+不含 state
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$p","record":{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000}}]}
+
+## 改回私密立刻看不到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$p {"state":"private"}
+=> 200 {"state":"private"}
+访客 GET /api/items/$p
+=> 404
+访客 GET /api/items/$nothing0000
+=> 404
+同上一次
+访客 GET /api/timeline
+=> 200 {"items":[]}
+
+## ref 不随状态变，重启后状态还在
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+重启
+访客 GET /api/items/$p
+=> 200
+主人 PATCH /admin/items/$p {"state":"private"}
+=> 200 {"state":"private"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 again ref
+主人 GET /api/items/$again
+=> 200 {"ref":"$p"}
+
+## 只有主人能改状态
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+源:weibo PATCH /admin/items/$p {"state":"public"}
+=> 403
+访客 PATCH /admin/items/$p {"state":"public"}
+=> 401
+源:weibo GET /admin/items/weibo/p
+=> 403
+访客 GET /admin/items/weibo/p
+=> 401
+访客 GET /api/items/$p
+=> 404
+
+## 状态写错，指出哪里
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"open"}
+=> 400 {"errors":[{"code":"invalid","path":"/state","expected":"private | public | deleted","got":"\"open\"","line":1,"column":10}]}
+主人 PATCH /admin/items/$p {}
+=> 400 {"errors":[{"code":"missing","path":"/state"}]}
+主人 PATCH /admin/items/$p {"state":"public","x":1}
+=> 400 {"errors":[{"code":"unknown","path":"/x"}]}
+
+## 没有的 ref
+主人 PATCH /admin/items/$nothing0000 {"state":"public"}
+=> 404 {"errors":[{"code":"not_found"}]}
+主人 GET /admin/items/weibo/nothing
+=> 404
+
+## 账号没有状态
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+主人 GET /admin/items/weibo/me
+=> 404

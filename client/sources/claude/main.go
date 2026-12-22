@@ -22,7 +22,6 @@ type account struct {
 	Source string `json:"source"`
 	ID     string `json:"id"`
 	Name   string `json:"name"`
-	IsSelf bool   `json:"is_self"`
 	Raw    any    `json:"raw"`
 }
 
@@ -217,7 +216,7 @@ func parse(path, source, device string, targets map[string]bool) ([]any, error) 
 		selfName = "Me"
 	}
 	return append([]any{
-		account{Type: "account", Source: source, ID: "user", Name: selfName, IsSelf: true},
+		account{Type: "account", Source: source, ID: "user", Name: selfName},
 		account{Type: "account", Source: source, ID: "assistant", Name: "Claude"},
 		session{Type: "session", Source: source, ID: id, Title: text(title), Head: text(head), Meta: meta{Platform: text("Claude Code"), CWD: text(cwd), Device: text(device)}, TS: moment(created)},
 	}, messages...), nil

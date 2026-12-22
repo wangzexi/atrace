@@ -1,0 +1,56 @@
+# 访客只拿得到看得见的内容用到的文件
+
+## 私密内容的文件拿不到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"有图","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+访客 GET /files/sha(甲)
+=> 404
+访客 GET /files/sha(乙)
+=> 404
+同上一次
+主人 GET /files/sha(甲)
+=> 200 甲
+
+## 历史版本里的图也拿得到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"有图","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"图撤了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+访客 GET /files/sha(甲)
+=> 200 甲
+
+## 删掉后图也拿不到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo PUT /api/files/sha(甲) image/png 甲
+=> 201
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"有图","title":null,"url":null,"files":[{"kind":"image","sha256":"sha(甲)","original_url":null,"name":null,"still_sha256":null}],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200 {"state":"deleted"}
+访客 GET /files/sha(甲)
+=> 404

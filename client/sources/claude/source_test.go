@@ -56,7 +56,7 @@ func TestSessionKeepsWordsAndToolNamesOnly(t *testing.T) {
 	if session["type"] != "session" || session["title"] != "Fix the login bug" || meta["platform"] != "Claude Code" || meta["device"] != "laptop" || meta["cwd"] != "/Users/alex/work/app" {
 		t.Fatalf("session %v", session)
 	}
-	if ls[0]["name"] != "Alex" || ls[0]["is_self"] != true || ls[1]["name"] != "Claude" {
+	if ls[0]["name"] != "Alex" || ls[0]["is_self"] != nil || ls[1]["name"] != "Claude" {
 		t.Fatalf("accounts %v %v", ls[0], ls[1])
 	}
 	// The tool call carries the tool's name only, and the chain walks past what was dropped: a tool

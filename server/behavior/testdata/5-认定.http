@@ -25,7 +25,7 @@
 => 404 {"errors":[{"code":"not_found","path":""}]}
 主人 GET /api/records/weibo/unknown
 => 404 {"errors":[{"code":"not_found","path":""}]}
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"stranger","name":"陌生人","is_self":false,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"stranger","name":"陌生人","raw":null}
 => 200 {"result":"new"}
 
 ## ID 里有空格

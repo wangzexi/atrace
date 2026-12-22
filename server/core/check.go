@@ -38,7 +38,7 @@ func refuse(status int, code, message, hint string) *refusal {
 
 // rule is what one key may hold.
 type rule struct {
-	kind     string // "id", "source", "string", "boolean", "integer", "sha256", "array", "object", "any"
+	kind     string // "id", "source", "string", "integer", "sha256", "array", "object", "any"
 	nullable bool
 	min      uint64 // smallest integer
 }
@@ -75,7 +75,7 @@ var (
 	typeNames = []string{"account", "session", "post", "comment", "repost", "like", "bookmark", "message"}
 	// content is every key of a whole record beyond the envelope.
 	content = map[string][]field{
-		"account":  {{"name", name}, {"is_self", rule{kind: "boolean"}}},
+		"account":  {{"name", name}},
 		"session":  {{"title", text}, {"head", maybeID}, {"meta", rule{kind: "object"}}, ts},
 		"post":     {author, body, {"title", text}, link, files, ts},
 		"comment":  {author, ref, body, link, files, ts},
@@ -239,10 +239,6 @@ func (c *checker) value(r rule, n *node, path string) {
 			c.invalid(n, path, r.expected(), "这个 ID 不能放进读取地址", "不要含空格、控制字符、? # %，按 / 分开后不要有空段、. 或 ..")
 		case r.kind == "source" && !validSource(n.text):
 			c.invalid(n, path, r.expected(), "来源名不合规", "只用小写字母、数字和 -")
-		}
-	case "boolean":
-		if n.kind != 'b' {
-			c.invalid(n, path, r.expected(), "这里要布尔值", "写 true 或 false，不加引号")
 		}
 	case "integer":
 		v, err := strconv.ParseUint(n.text, 10, 64)

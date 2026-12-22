@@ -1,0 +1,625 @@
+# 时间线：排序、会话按天、筛选、搜索、翻页
+
+## 按发生时间，新的在前
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a","author":"me","text":"甲","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/a
+=> 200
+记 a ref
+主人 PATCH /admin/items/$a {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"b","author":"me","text":"乙","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/b
+=> 200
+记 b ref
+主人 PATCH /admin/items/$b {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"c","author":"me","text":"丙","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/c
+=> 200
+记 c ref
+主人 PATCH /admin/items/$c {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$b"},{"ref":"$c"},{"ref":"$a"}]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$b"},{"ref":"$c"},{"ref":"$a"}]}
+
+## 发生时间相同，后入库的在前
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"x","author":"me","text":"先到的","title":null,"url":null,"files":[],"ts":1796400000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/x
+=> 200
+记 x ref
+主人 PATCH /admin/items/$x {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"y","author":"me","text":"后到的","title":null,"url":null,"files":[],"ts":1796400000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/y
+=> 200
+记 y ref
+主人 PATCH /admin/items/$y {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$y"},{"ref":"$x"}]}
+
+## 没有发生时间的，按入库时间排
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a","author":"me","text":"甲","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/a
+=> 200
+记 a ref
+主人 PATCH /admin/items/$a {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"b","author":"me","text":"乙","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/b
+=> 200
+记 b ref
+主人 PATCH /admin/items/$b {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"n","author":"me","text":"不知道时间的","title":null,"url":null,"files":[],"ts":null,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/n
+=> 200
+记 n ref
+主人 PATCH /admin/items/$n {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$n"},{"ref":"$b"},{"ref":"$a"}]}
+
+## 会话每天一张卡片，和别的内容按时间混排
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"},{"source":"codex","id":"user"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"mid","author":"me","text":"中午的帖子","title":null,"url":null,"files":[],"ts":1797224400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/mid
+=> 200
+记 mid ref
+主人 PATCH /admin/items/$mid {"state":"public"}
+=> 200 {"state":"public"}
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$s","day":"20261215","count":1,"latest":"过了零点","record":{"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"ts":1}},{"ref":"$mid"},{"ref":"$s","day":"20261214","count":2,"latest":"十二点","record":{"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"ts":1}}]}
+不含 "messages" 暗号目录 暗号设备
+
+## 一天从北京时间零点算起
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"深夜","files":[],"tools":[],"ts":1797263999999,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"凌晨","files":[],"tools":[],"ts":1797264000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$s","day":"20261215","count":1,"latest":"凌晨"},{"ref":"$s","day":"20261214","count":1,"latest":"深夜"}]}
+
+## 会话私密时，访客没有卡片，主人有
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+访客 GET /api/timeline
+=> 200 {"items":[]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$s","day":"20261215","count":1,"latest":"过了零点","state":"private"},{"ref":"$s","day":"20261214","count":2,"latest":"十二点","state":"private"}]}
+
+## 会话收回后卡片立刻没了
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$s {"state":"private"}
+=> 200 {"state":"private"}
+访客 GET /api/timeline
+=> 200 {"items":[]}
+
+## 打开卡片就是整个会话
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$s
+=> 200 {"messages":[{"record":{"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000}},{"record":{"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000}},{"record":{"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000}}]}
+
+## 不选类型就是全部
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"原帖","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"转发","url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"l","author":"me","ref":"q","ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/l
+=> 200
+记 l ref
+主人 PATCH /admin/items/$l {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"me","ref":"q","text":"评论","url":null,"files":[],"ts":1796313600000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/c
+=> 200
+记 c ref
+主人 PATCH /admin/items/$c {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$c"},{"ref":"$l"},{"ref":"$r"},{"ref":"$q"}]}
+
+## 按类型筛选
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"原帖","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"转发","url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"like","source":"weibo","id":"l","author":"me","ref":"q","ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/l
+=> 200
+记 l ref
+主人 PATCH /admin/items/$l {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c","author":"me","ref":"q","text":"评论","url":null,"files":[],"ts":1796313600000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/c
+=> 200
+记 c ref
+主人 PATCH /admin/items/$c {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?types=post
+=> 200 {"items":[{"ref":"$q"}]}
+访客 GET /api/timeline?types=repost,like
+=> 200 {"items":[{"ref":"$l"},{"ref":"$r"}]}
+访客 GET /api/timeline?types=comment
+=> 200 {"items":[{"ref":"$c"}]}
+
+## 会话的类型叫 session
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"},{"source":"codex","id":"user"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"原帖","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?types=session
+=> 200 {"items":[{"ref":"$s","day":"20261215","count":1,"latest":"过了零点"},{"ref":"$s","day":"20261214","count":2,"latest":"十二点"}]}
+
+## 类型写错，指出哪里
+访客 GET /api/timeline?types=post,photo
+=> 400 {"errors":[{"code":"invalid","path":"types","expected":"post | comment | repost | like | bookmark | session"}]}
+
+## 时间线是第一个人的；别人的帖子公开了也只能按地址打开
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u2","name":"路人","raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"u2","text":"别人的帖子","title":null,"url":null,"files":[],"ts":1796486400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"原帖","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$q"}]}
+访客 GET /api/items/$o
+=> 200 {"record":{"type":"post","source":"weibo","id":"o","author":"u2","text":"别人的帖子","title":null,"url":null,"files":[],"ts":1796486400000},"author":{"name":"路人"}}
+
+## 搜索不分大小写，只匹配看得见的内容
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"h1","author":"me","text":"Hello 世界","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/h1
+=> 200
+记 h1 ref
+主人 PATCH /admin/items/$h1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"h2","author":"me","text":"别的","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/h2
+=> 200
+记 h2 ref
+主人 PATCH /admin/items/$h2 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"hid","author":"me","text":"hello 私密","title":null,"url":null,"files":[],"ts":1796745600000,"raw":null}
+=> 200 {"result":"new"}
+访客 GET /api/timeline?q=HELLO
+=> 200 {"items":[{"ref":"$h1"}]}
+访客 GET /api/timeline?q=没有这个词
+=> 200 {"items":[]}
+主人 GET /api/timeline?q=hello
+=> 200 {"items":[{"state":"private"},{"state":"public"}]}
+
+## 搜作者名
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"h1","author":"me","text":"Hello 世界","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/h1
+=> 200
+记 h1 ref
+主人 PATCH /admin/items/$h1 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?q=阿青
+=> 200 {"items":[{"ref":"$h1"}]}
+
+## 转发按它指向的原帖搜
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"登山路线","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/q
+=> 200
+记 q ref
+主人 PATCH /admin/items/$q {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r","author":"me","ref":"q","text":"转发","url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r
+=> 200
+记 r ref
+主人 PATCH /admin/items/$r {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?q=登山
+=> 200 {"items":[{"ref":"$r"},{"ref":"$q"}]}
+
+## 搜会话只看消息，卡片仍是整天
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"十点","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"十二点","files":[],"tools":[],"ts":1797220800000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/3","author":"user","session":"s1","ref":null,"text":"过了零点","files":[],"tools":[],"ts":1797265800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?q=十点
+=> 200 {"items":[{"ref":"$s","day":"20261214","count":2,"latest":"十二点"}]}
+访客 GET /api/timeline?q=暗号目录
+=> 200 {"items":[]}
+
+## 正则
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"h1","author":"me","text":"Hello 世界","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/h1
+=> 200
+记 h1 ref
+主人 PATCH /admin/items/$h1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"h2","author":"me","text":"别的","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/h2
+=> 200
+记 h2 ref
+主人 PATCH /admin/items/$h2 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?q=%5EHello&regex=1
+=> 200 {"items":[{"ref":"$h1"}]}
+访客 GET /api/timeline?q=%5E%E5%88%AB&regex=1
+=> 200 {"items":[{"ref":"$h2"}]}
+
+## 正则写错，指出哪里
+访客 GET /api/timeline?q=(&regex=1
+=> 400 {"errors":[{"code":"invalid","path":"q"}]}
+
+## 主人按状态筛选
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"a","author":"me","text":"甲","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/a
+=> 200
+记 a ref
+主人 PATCH /admin/items/$a {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"b","author":"me","text":"乙","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/b
+=> 200
+记 b ref
+主人 GET /api/timeline?state=public
+=> 200 {"items":[{"ref":"$a"}]}
+主人 GET /api/timeline?state=private
+=> 200 {"items":[{"ref":"$b"}]}
+主人 GET /api/timeline
+=> 200 {"items":[{"ref":"$b"},{"ref":"$a"}]}
+访客 GET /api/timeline?state=private
+=> 403
+
+## 翻页：每页 limit 条，next 接着往下，最后一页 next 是 null
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p1","author":"me","text":"第1条","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p1
+=> 200
+记 p1 ref
+主人 PATCH /admin/items/$p1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p2","author":"me","text":"第2条","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p2
+=> 200
+记 p2 ref
+主人 PATCH /admin/items/$p2 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p3","author":"me","text":"第3条","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p3
+=> 200
+记 p3 ref
+主人 PATCH /admin/items/$p3 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p4","author":"me","text":"第4条","title":null,"url":null,"files":[],"ts":1796313600000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p4
+=> 200
+记 p4 ref
+主人 PATCH /admin/items/$p4 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p5","author":"me","text":"第5条","title":null,"url":null,"files":[],"ts":1796400000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p5
+=> 200
+记 p5 ref
+主人 PATCH /admin/items/$p5 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?limit=2
+=> 200 {"items":[{"ref":"$p5"},{"ref":"$p4"}]}
+记 n next
+访客 GET /api/timeline?limit=2&after=$n
+=> 200 {"items":[{"ref":"$p3"},{"ref":"$p2"}]}
+记 n next
+访客 GET /api/timeline?limit=2&after=$n
+=> 200 {"items":[{"ref":"$p1"}],"next":null}
+
+## 翻页期间来了新内容，不重复也不漏
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p1","author":"me","text":"第1条","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p1
+=> 200
+记 p1 ref
+主人 PATCH /admin/items/$p1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p2","author":"me","text":"第2条","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p2
+=> 200
+记 p2 ref
+主人 PATCH /admin/items/$p2 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p3","author":"me","text":"第3条","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p3
+=> 200
+记 p3 ref
+主人 PATCH /admin/items/$p3 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p4","author":"me","text":"第4条","title":null,"url":null,"files":[],"ts":1796313600000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p4
+=> 200
+记 p4 ref
+主人 PATCH /admin/items/$p4 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p5","author":"me","text":"第5条","title":null,"url":null,"files":[],"ts":1796400000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p5
+=> 200
+记 p5 ref
+主人 PATCH /admin/items/$p5 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?limit=2
+=> 200
+记 n next
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"new","author":"me","text":"新来的","title":null,"url":null,"files":[],"ts":1797696000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/new
+=> 200
+记 new ref
+主人 PATCH /admin/items/$new {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?limit=2&after=$n
+=> 200 {"items":[{"ref":"$p3"},{"ref":"$p2"}]}
+
+## 不写 limit 也能取，写错了指出哪里
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p1","author":"me","text":"第1条","title":null,"url":null,"files":[],"ts":1796054400000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p1
+=> 200
+记 p1 ref
+主人 PATCH /admin/items/$p1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p2","author":"me","text":"第2条","title":null,"url":null,"files":[],"ts":1796140800000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p2
+=> 200
+记 p2 ref
+主人 PATCH /admin/items/$p2 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p3","author":"me","text":"第3条","title":null,"url":null,"files":[],"ts":1796227200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p3
+=> 200
+记 p3 ref
+主人 PATCH /admin/items/$p3 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p4","author":"me","text":"第4条","title":null,"url":null,"files":[],"ts":1796313600000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p4
+=> 200
+记 p4 ref
+主人 PATCH /admin/items/$p4 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p5","author":"me","text":"第5条","title":null,"url":null,"files":[],"ts":1796400000000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p5
+=> 200
+记 p5 ref
+主人 PATCH /admin/items/$p5 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$p5"},{"ref":"$p4"},{"ref":"$p3"},{"ref":"$p2"},{"ref":"$p1"}]}
+访客 GET /api/timeline?limit=0
+=> 400 {"errors":[{"code":"invalid","path":"limit"}]}
+访客 GET /api/timeline?after=乱写
+=> 400 {"errors":[{"code":"invalid","path":"after"}]}

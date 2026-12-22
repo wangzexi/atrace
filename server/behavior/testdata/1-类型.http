@@ -1,12 +1,12 @@
 # 八种类型，每种两个形状：完整记录和空记录
 
 ## account 完整提交，读出来一个键不多一个键不少
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","raw":null}
 => 200 {"result":"new"}
-源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true,"raw":null}
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"u1","name":"阿青","raw":null}
 => 200 {"result":"duplicate"}
 主人 GET /api/records/weibo/u1
-=> 200 = {"type":"account","source":"weibo","id":"u1","name":"阿青","is_self":true}
+=> 200 = {"type":"account","source":"weibo","id":"u1","name":"阿青"}
 
 ## session 完整提交，读出来一个键不多一个键不少
 源:weibo POST /api/records {"type":"session","source":"weibo","id":"s","title":"计划","head":"m2","meta":{"platform":"Codex","cwd":"/tmp/demo","device":"demo","environment":"env"},"ts":1000,"raw":null}

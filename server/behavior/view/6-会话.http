@@ -1,0 +1,135 @@
+# 消息跟着会话走
+
+## 公开会话，整段都看得到
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m1","author":"user","session":"s1","ref":null,"text":"第一句","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m2","author":"user","session":"s1","ref":null,"text":"暗号删掉的话","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 GET /admin/items/codex/s1/m1
+=> 200
+记 m1 ref
+主人 GET /admin/items/codex/s1/m2
+=> 200
+记 m2 ref
+访客 GET /api/items/$s
+=> 404
+访客 GET /api/items/$m1
+=> 404
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$s
+=> 200 {"record":{"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"ts":1000},"messages":[{"record":{"type":"message","source":"codex","id":"s1/m1","author":"user","session":"s1","ref":null,"text":"第一句","files":[],"tools":[],"ts":1000}},{"record":{"type":"message","source":"codex","id":"s1/m2","author":"user","session":"s1","ref":null,"text":"暗号删掉的话","files":[],"tools":[],"ts":1000}}]}
+不含 暗号目录 暗号设备 meta
+访客 GET /api/items/$m1
+=> 200
+访客 GET /api/items/$s?history=1
+=> 200
+不含 暗号目录 暗号设备 meta
+主人 GET /api/items/$s
+=> 200 {"record":{"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null}}}
+
+## 会话收回或删掉，消息一起看不见
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m1","author":"user","session":"s1","ref":null,"text":"第一句","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m2","author":"user","session":"s1","ref":null,"text":"暗号删掉的话","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 GET /admin/items/codex/s1/m1
+=> 200
+记 m1 ref
+主人 GET /admin/items/codex/s1/m2
+=> 200
+记 m2 ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+主人 PATCH /admin/items/$s {"state":"private"}
+=> 200 {"state":"private"}
+访客 GET /api/items/$m2
+=> 404
+访客 GET /api/items/$nothing0000
+=> 404
+同上一次
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$m2
+=> 200
+主人 PATCH /admin/items/$s {"state":"deleted"}
+=> 200 {"state":"deleted"}
+访客 GET /api/items/$m2
+=> 404
+访客 GET /api/items/$nothing0000
+=> 404
+同上一次
+
+## 消息不能单独设置
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m1","author":"user","session":"s1","ref":null,"text":"第一句","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m2","author":"user","session":"s1","ref":null,"text":"暗号删掉的话","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 GET /admin/items/codex/s1/m1
+=> 200
+记 m1 ref
+主人 GET /admin/items/codex/s1/m2
+=> 200
+记 m2 ref
+主人 PATCH /admin/items/$m1 {"state":"public"}
+=> 409 {"errors":[{"code":"conflict","path":"/state"}]}
+主人 PATCH /admin/items/$m1 {"state":"private"}
+=> 409 {"errors":[{"code":"conflict","path":"/state"}]}
+主人 PATCH /admin/items/$m1 {"state":"deleted"}
+=> 409 {"errors":[{"code":"conflict","path":"/state"}]}
+访客 GET /api/items/$m1
+=> 404
+
+## 原平台删了一句，它仍属于这段会话
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m1","author":"user","session":"s1","ref":null,"text":"第一句","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m2","author":"user","session":"s1","ref":null,"text":"暗号删掉的话","files":[],"tools":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 GET /admin/items/codex/s1/m1
+=> 200
+记 m1 ref
+主人 GET /admin/items/codex/s1/m2
+=> 200
+记 m2 ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/m2","raw":null}
+=> 200 {"result":"changed"}
+访客 GET /api/items/$m2
+=> 200 {"record":{"type":"message","source":"codex","id":"s1/m2"}}
