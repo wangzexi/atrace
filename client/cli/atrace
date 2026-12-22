@@ -5,22 +5,30 @@ const { spawn } = require('node:child_process');
 const { homedir, hostname } = require('node:os');
 const { join, resolve } = require('node:path');
 
-// The owner's commands, each a request to the archive's admin API.
-const commands = {
-  people: ['GET', '/admin/people', ''],
-  'person-add': ['POST', '/admin/people', 'NAME [ACCOUNT...]', (name, ...accounts) => ({ name, accounts })],
-  'person-set': ['PUT', '/admin/people/:id', 'ID NAME [ACCOUNT...]', (id, name, ...accounts) => ({ name, accounts })],
-  'person-rm': ['DELETE', '/admin/people/:id', 'ID'],
-  'people-order': ['PUT', '/admin/people/order', 'ID...', (...ids) => ({ people: ids.map(number) })],
-  owner: ['PUT', '/admin/owner', 'ID', person => ({ person: number(person) })],
-  title: ['PUT', '/admin/settings', 'TITLE', title => ({ title })],
-};
-
 function number(id) {
   const value = Number(id);
   if (!/^\d+$/.test(id) || !Number.isSafeInteger(value) || value <= 0) throw Error('ID must be a positive integer');
   return value;
 }
+
+// An account is written source:id.
+function account(text) {
+  const at = text.indexOf(':');
+  if (at <= 0 || at === text.length - 1) throw Error(`账号要写成 来源:ID，收到 ${text}`);
+  return { source: text.slice(0, at), id: text.slice(at + 1) };
+}
+
+// The owner's commands on the view layer: each is a request, so the usage is the request.
+const commands = {
+  people: ['GET', '/admin/people', ''],
+  'person-add': ['POST', '/admin/people', 'NAME [SOURCE:ID...]', (name, ...accounts) => ({ name, accounts: accounts.map(account) })],
+  'person-set': ['PUT', '/admin/people/:id', 'ID NAME [SOURCE:ID...]', (id, name, ...accounts) => ({ name, accounts: accounts.map(account) })],
+  'person-rm': ['DELETE', '/admin/people/:id', 'ID'],
+  'people-order': ['PUT', '/admin/people/order', 'ID...', (...ids) => ({ people: ids.map(number) })],
+  sources: ['GET', '/admin/sources', ''],
+  state: ['PATCH', '/admin/items/:ref', 'REF private|public|deleted', (ref, state) => ({ state })],
+  alias: ['PUT', '/admin/items/:ref/alias', 'REF NAME|-', (ref, name) => ({ alias: name === '-' ? null : name })],
+};
 
 const localRoot = () => resolve(process.env.ATRACE_HOME || join(homedir(), '.atrace'));
 const sourceRoot = () => resolve(process.env.ATRACE_SOURCES || join(localRoot(), 'sources'));
@@ -98,36 +106,61 @@ async function runSource([name, ...flags]) {
   }
 }
 
-// edit REF [--hidden=0|1] [--public=0|1] [--alias=NAME]: only the fields given are changed. REF names an entry or a comment.
-async function runEdit(args) {
-  const usage = '用法：atrace edit <REF> [--hidden=0|1] [--public=0|1] [--alias=NAME]';
-  const [ref, ...flags] = args;
-  if (!ref || !/^[\w-]+$/.test(ref)) throw Error(usage);
-  const body = {};
-  for (const flag of flags) {
-    const match = /^--(hidden|public|alias)=(.*)$/s.exec(flag);
-    if (!match) throw Error(usage);
-    const [, field, value] = match;
-    if (field === 'alias') body.alias = value;
-    else if (value === '0' || value === '1') body[field] = value === '1';
-    else throw Error(`--${field} 只能是 0 或 1`);
-  }
-  if (Object.keys(body).length === 0) throw Error(usage);
-  const response = await fetch(`${serverBase()}/admin/entry/${ref}`, {
-    method: 'PATCH',
-    headers: ownerHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(body),
-    redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
-  });
+async function request(path, init = {}) {
+  const response = await fetch(new URL(path, serverBase()), { redirect: 'error', signal: AbortSignal.timeout(60_000), ...init, headers: ownerHeaders(init.headers) });
+  return response;
+}
+
+async function ok(response) {
+  if (response.ok) return response;
   const text = await response.text();
-  if (!response.ok) throw Error(`HTTP ${response.status}${text ? `: ${text.trim()}` : ''}`);
-  process.stdout.write(`${text.trim()}\n`);
+  throw Error(`HTTP ${response.status}${text ? `: ${text.trim()}` : ''}`);
+}
+
+const hex = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+// submit [FILE]: one record as JSON from the file or standard input; the answer is the core's, errors included.
+async function runSubmit([file]) {
+  const body = file && file !== '-' ? fs.readFileSync(file, 'utf8') : await Bun.stdin.text();
+  const response = await ok(await request('/api/records', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }));
+  process.stdout.write(`${(await response.text()).trim()}\n`);
+}
+
+// get SOURCE ID [--history]: the latest version of a record, or every version.
+async function runGet(args) {
+  const usage = '用法：atrace get <来源> <ID> [--history]';
+  const history = args.includes('--history');
+  const [source, id, ...extra] = args.filter((arg) => arg !== '--history');
+  if (!source || !id || extra.length) throw Error(usage);
+  const response = await ok(await request(`/api/records/${source}/${id}${history ? '?history=1' : ''}`));
+  process.stdout.write(`${(await response.text()).trim()}\n`);
+}
+
+// upload FILE --type=MIME: the file goes up under its hash, once; the hash is printed for the record's files.
+async function runUpload([file, flag]) {
+  const type = /^--type=(.+)$/.exec(flag || '')?.[1];
+  if (!file || !type) throw Error('用法：atrace upload <文件> --type=类型/子类型');
+  const bytes = fs.readFileSync(file);
+  const sha256 = await hex(bytes);
+  const known = await request(`/api/files/${sha256}`, { method: 'HEAD' });
+  if (known.status !== 200) await ok(await request(`/api/files/${sha256}`, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes }));
+  process.stdout.write(`${sha256}\n`);
+}
+
+// download SHA256 [FILE]: the file to FILE, or to standard output.
+async function runDownload([sha256, file]) {
+  if (!/^[0-9a-f]{64}$/.test(sha256 || '')) throw Error('用法：atrace download <sha256> [文件]');
+  const bytes = new Uint8Array(await (await ok(await request(`/api/files/${sha256}`))).arrayBuffer());
+  if (file) fs.writeFileSync(file, bytes);
+  else process.stdout.write(bytes);
 }
 
 async function main([name, ...args]) {
   if (name === 'source') return runSource(args);
-  if (name === 'edit') return runEdit(args);
+  if (name === 'submit') return runSubmit(args);
+  if (name === 'get') return runGet(args);
+  if (name === 'upload') return runUpload(args);
+  if (name === 'download') return runDownload(args);
   if (name === 'person') {
     // person add|set|rm: the same as person-add, person-set, person-rm.
     const [sub, ...rest] = args;
@@ -142,7 +175,10 @@ async function main([name, ...args]) {
 
 命令：
 ${list.join('\n')}
-  edit REF [--hidden=0|1] [--public=0|1] [--alias=NAME]  改一条内容或评论
+  submit [文件]                          提交一条记录（JSON，默认读标准输入）
+  get 来源 ID [--history]               读一条记录的最新版，或所有版本
+  upload 文件 --type=类型/子类型          上传文件，打印它的 sha256
+  download sha256 [文件]                取文件，不给文件名就写到标准输出
   source <数据源> [--full | --target=ID]  手动运行本机已安装的数据源
 
 编写数据源：
@@ -154,15 +190,16 @@ ${list.join('\n')}
   ATRACE_HOME     本机工作目录，默认 ~/.atrace
   ATRACE_SERVER   服务地址，默认 http://127.0.0.1:8184
   ATRACE_SOURCES  数据源目录，默认 ~/.atrace/sources
-  ATRACE_TOKEN    令牌：管理命令需要 admin 范围，数据源写入需要 write 范围
+  ATRACE_TOKEN    令牌：管理和读取需要 admin 范围，数据源写入需要 write 范围
   ATRACE_DEVICE   设备显示名，默认本机名
 
 示例：
-  atrace edit k7x2m9ab --public=1  公开一条（--public=0 取消公开）
-  atrace edit k7x2m9ab --hidden=1  删掉一条或一条评论（--hidden=0 恢复）
-  atrace title 'My Notes'
+  atrace state k7x2m9ab public     公开一条（private 取消公开，deleted 删掉，可以再改回来）
+  atrace alias k7x2m9ab my-trip    给一条起别名（- 取掉）
+  atrace person add Alex weibo:1000000001 x:100
+  echo '{"type":"account","source":"notes","id":"alex","name":"Alex","raw":null}' | atrace submit
 
-REF 是条目或评论的网页标识。成功结果写入标准输出；失败写入标准错误并返回非零状态。CLI 不跟随重定向。`);
+REF 是网页地址里的 8 位编号。记录的形状见 docs/core.md。成功结果写入标准输出；失败写入标准错误并返回非零状态。CLI 不跟随重定向。`);
     return;
   }
   if (!Object.hasOwn(commands, name)) throw Error(`Unknown command: ${name}`);
@@ -170,7 +207,7 @@ REF 是条目或评论的网页标识。成功结果写入标准输出；失败�
   const fields = usage.split(' ').filter(Boolean);
   const required = fields.filter(field => !field.startsWith('[')).length;
   if (args.length < required || (!usage.endsWith('...]') && args.length > required)) throw Error(`Usage: atrace ${name} ${usage}`);
-  const url = new URL(path.includes(':id') ? path.replace(':id', String(number(args[0]))) : path, serverBase());
+  const url = new URL(path.includes(':id') ? path.replace(':id', String(number(args[0]))) : path.replace(':ref', encodeURIComponent(args[0])), serverBase());
   const body = typeof input === 'function' ? JSON.stringify(input(...args)) : undefined;
   const response = await fetch(url, {
     method,
