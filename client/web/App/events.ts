@@ -1,11 +1,11 @@
 // The server tells the page what changed; the page asks for what it shows. A signal carries no data.
 //   entries     what the timeline or a post shows
-//   collectors  the collector's connection, its runs and its platforms (the owner only)
+//   sources     a data source wrote something (the owner only)
 
-export type Change = 'entries' | 'collectors'
+export type Change = 'entries' | 'sources'
 
-const CHANGES: Change[] = ['entries', 'collectors']
-const listeners: Record<Change, Set<() => void>> = { entries: new Set(), collectors: new Set() }
+const CHANGES: Change[] = ['entries', 'sources']
+const listeners: Record<Change, Set<() => void>> = { entries: new Set(), sources: new Set() }
 let source: EventSource | null = null
 let lost = false
 

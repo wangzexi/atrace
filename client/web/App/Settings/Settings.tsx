@@ -1,40 +1,23 @@
-import { ChevronRight, Globe, Users, Database, Paintbrush, LockKeyhole } from 'lucide-react'
+import { ChevronRight, Users, Database, Paintbrush } from 'lucide-react'
 import PageHeader from '../PageHeader'
 import Sources from './Sources'
 import Renderers from './Renderers'
 import People from './People'
-import Password from './Password'
-import Website from './Website'
 
 const pages = [
-  { path: '/settings/site/', title: '网站', description: '标题和页脚', icon: Globe },
   { path: '/settings/people/', title: '人物', description: '平台账号归属与人物顺序', icon: Users },
-  { path: '/settings/sources/', title: '数据源', description: '写入过档案的数据源和在线状态', icon: Database },
+  { path: '/settings/sources/', title: '数据源', description: '写入过档案的数据源', icon: Database },
   { path: '/settings/renderers/', title: '渲染器', description: '内容怎么显示，可选', icon: Paintbrush },
-  {
-    path: '/settings/password/',
-    title: '修改密码',
-    description: '更新登录密码',
-    icon: LockKeyhole,
-  },
 ]
 
 export default function Settings({
   path,
-  title,
-  onTitle,
-  footer,
-  onFooter,
   onOwner,
   onLogin,
   onNavigate,
   onBack,
 }: {
   path: string
-  title: string
-  onTitle: (title: string) => void
-  footer: string | undefined
-  onFooter: (footer: string) => void
   onOwner: () => void
   onLogin: () => void
   onNavigate: (path: string) => void
@@ -75,25 +58,20 @@ export default function Settings({
                 </a>
               ))}
             </nav>
-            <form className="settings-logout" method="post" action="/logout">
-              <button type="submit">退出登录</button>
-            </form>
+            <div className="settings-logout">
+              <button
+                type="button"
+                onClick={() => void fetch('/admin/logout', { method: 'POST' }).then(() => location.assign('/'))}
+              >
+                退出登录
+              </button>
+            </div>
           </>
         ) : (
           <div key={path}>
-            {path === '/settings/site/' && (
-              <Website
-                title={title}
-                onTitle={onTitle}
-                footer={footer}
-                onFooter={onFooter}
-                onLogin={onLogin}
-              />
-            )}
             {path === '/settings/people/' && <People onLogin={onLogin} onOwner={onOwner} />}
             {path === '/settings/sources/' && <Sources onLogin={onLogin} />}
             {path === '/settings/renderers/' && <Renderers />}
-            {path === '/settings/password/' && <Password />}
           </div>
         )}
       </section>

@@ -62,7 +62,7 @@ export default function People({ onLogin, onOwner }: { onLogin: () => void; onOw
     void load()
   }, [load])
   // The accounts on offer are what the data sources wrote, which changes as they do.
-  useEffect(() => subscribe('collectors', () => void load(), 500, 3000), [load])
+  useEffect(() => subscribe('sources', () => void load(), 500, 3000), [load])
 
   // Each change goes to the server and the list is read again, so what is shown is what is kept.
   async function change(work: () => Promise<void>, ownerChanged = false) {

@@ -1,6 +1,6 @@
 import { ArrowUpRight, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LOAD_FAILED, personOfAccount, readEntry, type Entry as EntryData } from '../api'
+import { LOAD_FAILED, readEntry, type Entry as EntryData } from '../api'
 import { subscribe } from '../events'
 import { pickRenderer } from './ActivityCard/Renderers'
 import type { Actions } from './ActivityCard/ActivityCard'
@@ -102,7 +102,7 @@ export default function Timeline({
   // Browsing a name never creates or changes a configured person.
   async function openPerson(account: string, name: string) {
     try {
-      const id = await personOfAccount(account)
+      const id = Number(account)
       if (!id) return
       viewPerson({ id, name })
       if (path !== '/') navigate('/')

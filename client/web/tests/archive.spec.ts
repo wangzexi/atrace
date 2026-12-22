@@ -1,40 +1,47 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
+import { account, asOwner, logIn, message, post, refOf, submit } from './helpers'
 
 // Synthetic records only. A feed with one Markdown post, and one long conversation with tool calls.
 const at = (minutes: number) => Date.UTC(2026, 0, 1, 0, 0) + minutes * 60_000
-function seed() {
+async function seed(request: APIRequestContext) {
   const records: object[] = [
-    { type: 'account', source: 'notes', native_id: 'alex', name: 'Alex', is_self: true },
-    { type: 'container', source: 'notes', native_id: 'public', kind: 'feed' },
-    { type: 'entry', source: 'notes', native_id: 'p1', container_native_id: 'public', actor_native_id: 'alex', kind: 'post', ts: at(0), observed_at: at(0), text: '## Plan\n\nA **bold** line with ==mark==.' },
-    { type: 'account', source: 'codex-laptop', native_id: 'user', name: 'Alex', is_self: true },
-    { type: 'account', source: 'codex-laptop', native_id: 'assistant', name: 'Agent' },
-    { type: 'container', source: 'codex-laptop', native_id: 's1', kind: 'session', title: 'Fix the login bug', created_at: at(10), updated_at: at(200), meta: { platform: 'Example Agent', device: 'laptop', cwd: '/Users/alex/app' } },
+    account('notes', 'alex', 'Alex'),
+    post('notes', 'p1', 'alex', '## Plan\n\nA **bold** line with ==mark==.', at(0)),
+    account('codex-laptop', 'user', 'Alex'),
+    account('codex-laptop', 'assistant', 'Agent'),
   ]
-  let previous = ''
-  const add = (id: string, actor: string, kind: string, minute: number, text: string, tools?: string[]) => {
-    records.push({ type: 'entry', source: 'codex-laptop', native_id: 's1/' + id, container_native_id: 's1', actor_native_id: actor, kind, ts: at(minute), seq: minute, observed_at: at(minute), text, ref_native_id: previous || undefined, attrs: tools ? { tools } : undefined })
+  let previous: string | null = null
+  const chat = (id: string, author: string, minute: number, text: string | null, tools: string[] = []) => {
+    records.push(message('codex-laptop', 's1', id, author, previous, text, tools, at(minute)))
     previous = 's1/' + id
   }
   for (let round = 0; round < 12; round++) {
     const minute = 10 + round * 15
-    add(`u${round}`, 'user', 'message', minute, round === 0 ? 'Fix the login bug' : `Next step ${round}`)
-    add(`t${round}a`, 'assistant', 'event', minute + 1, '', ['bash'])
-    add(`t${round}b`, 'assistant', 'event', minute + 2, '', ['bash'])
-    add(`a${round}`, 'assistant', 'message', minute + 3, `Done with step ${round}. See [the file](/Users/alex/app/a.go).\n\n${'More detail on the change. '.repeat(30)}`)
+    chat(`u${round}`, 'user', minute, round === 0 ? 'Fix the login bug' : `Next step ${round}`)
+    chat(`t${round}a`, 'assistant', minute + 1, null, ['bash'])
+    chat(`t${round}b`, 'assistant', minute + 2, null, ['bash'])
+    chat(`a${round}`, 'assistant', minute + 3, `Done with step ${round}. See [the file](/Users/alex/app/a.go).\n\n${'More detail on the change. '.repeat(30)}`)
   }
-  return records.map((r) => JSON.stringify(r)).join('\n') + '\n'
+  records.push({
+    type: 'session', source: 'codex-laptop', id: 's1', title: 'Fix the login bug', head: previous,
+    meta: { platform: 'Example Agent', device: 'laptop', cwd: '/Users/alex/app', environment: null }, ts: at(10), raw: null,
+  })
+  await submit(request, records)
+  expect((await asOwner.post(request, '/admin/people', { name: 'Alex', accounts: [{ source: 'notes', id: 'alex' }, { source: 'codex-laptop', id: 'user' }] })).ok()).toBeTruthy()
+  for (const [source, id] of [['notes', 'p1'], ['codex-laptop', 's1']])
+    expect((await asOwner.patch(request, '/admin/items/' + (await refOf(request, source, id)), { state: 'private' })).ok()).toBeTruthy()
 }
 
 // The address of the conversation's page, read from its card in the timeline.
 async function conversationPath(request: APIRequestContext) {
-  const page = await (await request.get('/api/entries?types=Session')).json()
-  return page.entries.find((e: { post: { title: string } }) => e.post.title === 'Fix the login bug').url as string
+  return '/' + (await refOf(request, 'codex-laptop', 's1'))
 }
 
 test.beforeAll(async ({ request }) => {
-  const response = await request.post('/v1/put', { data: seed(), headers: { 'Content-Type': 'application/x-ndjson' } })
-  expect(response.ok()).toBeTruthy()
+  await seed(request)
+})
+test.beforeEach(async ({ page }) => {
+  await logIn(page)
 })
 
 test('a post renders as Markdown by default', async ({ page }) => {
@@ -48,11 +55,11 @@ test('a conversation is a card with its title, and opens as a page that folds th
   await page.getByLabel('筛选和搜索').click()
   await page.locator('.filter-panel .chip', { hasText: '会话' }).first().click()
   await page.mouse.click(5, 5)
-  const card = page.locator('.chat-card', { hasText: 'Fix the login bug' })
+  const card = page.locator('.chat-card', { hasText: 'Fix the login bug' }).first()
   await expect(card).toBeVisible()
   await expect(card).not.toContainText('Example Agent')
   await card.click()
-  await expect(page).toHaveURL(/\/c\d+/)
+  await expect(page).toHaveURL(/\/[a-z0-9]{8}/)
   await expect(page.locator('.chat-title')).toHaveText('Fix the login bug')
   // The conversation opens at its end: the last answer is on screen, the work before it is one folded line.
   await expect(page.getByText('Done with step 11.')).toBeVisible()
@@ -86,13 +93,12 @@ test('clicking the title goes to the top first, then back', async ({ page, reque
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('the Markdown for AI tags the owner’s words and folds the tool calls', async ({ request }) => {
-  const body = await (await request.get(`${await conversationPath(request)}.md`)).text()
-  expect(body).toContain('类型: 会话')
-  expect(body).toContain('平台: Example Agent')
-  expect(body).toContain('位置: laptop:/Users/alex/app')
-  expect(body).toContain('<user>\nFix the login bug\n</user>')
+test('the Markdown for AI tags the speakers and folds the tool calls', async ({ request }) => {
+  const body = await (await asOwner.get(request, `${await conversationPath(request)}.md`)).text()
+  expect(body).toContain('# Fix the login bug')
+  expect(body).toContain('**Alex**：Fix the login bug')
   expect(body).toContain('*调用了 2 次工具：bash*')
+  expect(body).not.toContain('Example Agent')
 })
 
 test('settings list the data sources and the renderers', async ({ page }) => {

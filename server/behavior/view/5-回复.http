@@ -45,3 +45,34 @@
 => 200 {"replies":[{"ref":"$c","record":{"type":"comment","source":"weibo","id":"c1","author":"me","ref":"p","text":"我补一句","url":null,"files":[],"ts":1001}}]}
 主人 GET /api/items/$p
 => 200 {"replies":[{"ref":"$c","state":"public"}]}
+
+## 回复的回复也在这条内容的评论里，按时间排，没公开的不列
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c1","author":"me","ref":"p","text":"一楼","url":null,"files":[],"ts":1001,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c2","author":"me","ref":"c1","text":"二楼回一楼","url":null,"files":[],"ts":1003,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"comment","source":"weibo","id":"c3","author":"me","ref":"p","text":"三楼","url":null,"files":[],"ts":1002,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /admin/items/weibo/c1
+=> 200
+记 c1 ref
+主人 PATCH /admin/items/$c1 {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /admin/items/weibo/c2
+=> 200
+记 c2 ref
+主人 PATCH /admin/items/$c2 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200 {"replies":[{"record":{"id":"c1"}},{"record":{"id":"c2","ref":"c1"}}]}

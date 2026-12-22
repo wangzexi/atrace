@@ -1,4 +1,6 @@
-// The server API fields and requests used by the application.
+// The page's own words for what it draws, and the requests to the server (docs/view.md); adapt.ts turns the answers into them.
+import { entryOf, type Item } from './adapt'
+
 export type Visibility = 'all' | 'public' | 'private'
 
 export interface Reply {
@@ -97,9 +99,39 @@ export const KINDS: { kind: Kind; label: string }[] = [
 // and the button is the way to try again.
 export const LOAD_FAILED = 'load failed'
 
+// Whether the server knows this browser as the owner. Nothing is drawn before it is known, because what an entry
+// offers the owner follows from it.
+let signedIn = false
+interface Site {
+  title: string
+  footer: string
+  owner: boolean
+}
+let known: Promise<Site | null> | null = null
+export function setSignedIn(value: boolean) {
+  signedIn = value
+  known = null
+}
+// The site's own words and who is reading, asked once.
+export function siteInfo(): Promise<Site | null> {
+  return (known ??= fetchSite())
+}
+
+const KIND_TYPES: Record<Kind, string> = {
+  Create: 'post',
+  Reply: 'comment',
+  Announce: 'repost',
+  Like: 'like',
+  Add: 'bookmark',
+  Session: 'session',
+}
+
+// The ref a card edits: the card of one day of a conversation is the conversation's.
+const itemRef = (ref: string) => ref.replace(/-\d{8}$/, '')
+
 // One page of the timeline. The server does the searching, page by page, over everything stored:
-// text is looked for in the entries' own words, their post, its author, the post they answer and
-// the comments; regex reads it as a regular expression. person is whose timeline it is, 0 for the owner's own.
+// text is looked for in the words, the title, the author and what the entry points at; regex reads it as a
+// regular expression. person is whose timeline it is, 0 for the public one.
 export async function fetchEntries(
   after: string,
   kinds: Kind[],
@@ -109,21 +141,23 @@ export async function fetchEntries(
   visibility: Visibility = 'all',
   signal?: AbortSignal,
 ): Promise<Page> {
-  const query =
-    (text ? `&q=${encodeURIComponent(text)}${regex ? '&regex=1' : ''}` : '') +
-    (person ? `&person=${person}` : '')
-  const response = await fetch(
-    `/api/entries?after=${encodeURIComponent(after)}&types=${kinds.join(',')}&visibility=${visibility}${query}`,
-    {
-      signal,
-    },
-  )
+  await siteInfo()
+  const params = new URLSearchParams({ types: kinds.map((kind) => KIND_TYPES[kind]).join(',') })
+  if (after) params.set('after', after)
+  if (text) params.set('q', text)
+  if (text && regex) params.set('regex', '1')
+  if (person) params.set('person', String(person))
+  if (visibility !== 'all') params.set('state', visibility)
+  const response = await fetch(`/api/timeline?${params}`, { signal })
   if (response.status === 400 && regex) throw new Error('正则表达式不正确。')
   if (!response.ok) throw new Error(LOAD_FAILED)
-  return response.json()
+  const page: { items: Item[]; next: string | null } = await response.json()
+  const owner = signedIn
+  return { entries: page.items.map((item) => entryOf(item, owner)), next: page.next ?? '', more: page.next !== null, owner }
 }
 
 // A person is the owner's note on who is who: a name and the accounts, on any platform, that are theirs.
+// The first one is the public timeline.
 export interface Person {
   id: number
   name: string
@@ -145,36 +179,49 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-// The people, the owner first, and the accounts the data sources wrote that belong to nobody yet.
+// An account is written "source/id" on this page; the server wants the two apart.
+const accountOf = (account: string) => {
+  const slash = account.indexOf('/')
+  return { source: account.slice(0, slash), id: account.slice(slash + 1) }
+}
+const accountName = (a: { source: string; id: string; name: string }) => ({ id: `${a.source}/${a.id}`, name: a.name })
+
+// The people in order, and the accounts the data sources wrote that belong to nobody yet.
 export interface People {
   people: Person[]
   offered: { id: string; name: string }[]
 }
 
 export async function fetchPeople(): Promise<People> {
-  return (await ownerFetch('/admin/people')).json()
+  const body = await (await ownerFetch('/admin/people')).json()
+  return {
+    people: body.people.map((p: { id: number; name: string; accounts: { source: string; id: string; name: string }[] }) => ({
+      id: p.id,
+      name: p.name,
+      owner: false,
+      accounts: p.accounts.map(accountName),
+    })),
+    offered: body.offered.map(accountName),
+  }
 }
 
 export async function createPerson(name: string, accounts: string[]): Promise<number> {
-  return (await (await ownerFetch('/admin/people', json('POST', { name, accounts }))).json()).id
+  return (await (await ownerFetch('/admin/people', json('POST', { name, accounts: accounts.map(accountOf) }))).json()).id
 }
 
 export async function updatePerson(id: number, name: string, accounts: string[]): Promise<void> {
-  await ownerFetch(`/admin/people/${id}`, json('PUT', { name, accounts }))
+  await ownerFetch(`/admin/people/${id}`, json('PUT', { name, accounts: accounts.map(accountOf) }))
 }
 
 export async function deletePerson(id: number): Promise<void> {
   await ownerFetch(`/admin/people/${id}`, { method: 'DELETE' })
 }
 
-// The person an account belongs to, 0 when it belongs to none.
-export async function personOfAccount(account: string): Promise<number> {
-  return (
-    await (await ownerFetch(`/admin/people/of?account=${encodeURIComponent(account)}`)).json()
-  ).id
+export async function orderPeople(people: number[]): Promise<void> {
+  await ownerFetch('/admin/people/order', json('PUT', { people }))
 }
 
-// A data source as the archive knows it: what it has written, and whether it is connected to answer a refresh.
+// A data source as the archive knows it: how many records it has written, and when it last wrote.
 export interface Source {
   name: string
   entries: number
@@ -183,82 +230,71 @@ export interface Source {
 }
 
 export async function fetchSources(): Promise<Source[]> {
-  return (await (await ownerFetch('/admin/sources')).json()).sources
+  const body = await (await ownerFetch('/admin/sources')).json()
+  return body.sources.map((s: { name: string; records: number; last_received_at: number }) => ({
+    name: s.name,
+    entries: s.records,
+    lastObserved: new Date(s.last_received_at).toISOString(),
+    online: false,
+  }))
 }
 
-// One entry's or comment's edits, named by its ref: only the fields given are changed.
-function editEntry(
-  ref: string,
-  fields: { hidden?: boolean; public?: boolean; alias?: string; confirm?: boolean },
-): Promise<Response> {
-  return fetch(`/admin/entry/${ref}`, json('PATCH', fields))
-}
-
-// Taking an entry away can leave public entries pointing at nothing. The server then answers 409 with the
-// reason; the owner confirms and the same edit is sent again with confirm. false: the owner said no.
-async function edit(
-  ref: string,
-  fields: { hidden?: boolean; public?: boolean },
-): Promise<{ also: string[]; ref: string } | null> {
-  let response = await editEntry(ref, fields)
-  if (response.status === 409) {
-    const body = await response.json().catch(() => null)
-    if (body?.error !== 'public_dependents') throw new Error('操作失败，请重试。')
-    if (!window.confirm(body.message)) return null
-    response = await editEntry(ref, { ...fields, confirm: true })
-  }
-  if (!response.ok) throw new Error('操作失败，请重试。')
-  const body = await response.json().catch(() => null)
-  return { also: body?.also ?? [], ref: body?.ref ?? '' }
-}
-
-// Deleting is soft: the entry, or a comment the platform says is deleted, is hidden from every reader and can be restored.
+// Taking an entry away is soft: it is hidden from every reader and can be restored.
 export async function setHidden(ref: string, hidden: boolean): Promise<boolean> {
-  return (await edit(ref, { hidden })) !== null
+  return (await setState(ref, hidden ? 'deleted' : 'private')) !== null
 }
 
-// Entries are private until made public. Publishing a comment, repost, quote, like or bookmark publishes
-// what it points at too: the refs of those come back, and the address it has for everyone. null: the owner
-// declined to leave public entries pointing at nothing.
-export async function setPublic(
-  ref: string,
-  value: boolean,
-): Promise<{ also: string[]; ref: string } | null> {
-  return edit(ref, { public: value })
+// Entries are private until made public. A public repost, comment, like or bookmark shows what it points at
+// without making that public. The ref and address do not change.
+export async function setPublic(ref: string, value: boolean): Promise<{ also: string[]; ref: string } | null> {
+  if ((await setState(ref, value ? 'public' : 'private')) === null) return null
+  return { also: [], ref: '' }
+}
+
+async function setState(ref: string, state: 'private' | 'public' | 'deleted'): Promise<true | null> {
+  const response = await fetch(`/admin/items/${itemRef(ref)}`, json('PATCH', { state }))
+  if (response.status === 401) throw new Unauthorized()
+  if (!response.ok) throw new Error('操作失败，请重试。')
+  return true
 }
 
 // A readable address for the entry, /<alias>; an empty alias takes it away.
 export async function setAlias(ref: string, alias: string): Promise<void> {
-  const response = await editEntry(ref, { alias })
+  const response = await fetch(`/admin/items/${itemRef(ref)}/alias`, json('PUT', { alias: alias || null }))
   if (response.ok) return
   const body = await response.json().catch(() => null)
   throw new Error(
-    response.status === 400 && body?.error?.message
-      ? aliasMessage(body.error.message)
-      : '操作失败，请重试。',
+    response.status === 409 ? '这个链接已被别的条目用了。' : response.status === 400 && body?.errors?.[0] ? RULES : '操作失败，请重试。',
   )
 }
 
 export const RULES =
   '链接要 3 到 40 个小写字母、数字或连字符，不能以连字符开头或结尾，也不能是 8 位字母数字或网站自己用的名字。'
 
-function aliasMessage(message: string): string {
-  return message.includes('already used') ? '这个链接已被别的条目用了。' : RULES
+// An entry is read by its ref or alias, with the page's own parameters (the part of the address after ?).
+export async function readEntry(ref: string, signal?: AbortSignal, search = ''): Promise<Entry> {
+  await siteInfo()
+  const response = await fetch(`/api/items/${encodeURIComponent(itemRef(ref))}`, { signal })
+  if (!response.ok) throw new Error('加载失败。')
+  const item: Item = await response.json()
+  return entryOf(item, signedIn, new URLSearchParams(search).get('branches') === 'true')
 }
 
-// An entry is read by its ref, with the page's own parameters (the part of the address after ?).
-export async function readEntry(ref: string, signal?: AbortSignal, search = ''): Promise<Entry> {
-  const params = new URLSearchParams(search)
-  params.set('ref', ref)
-  const response = await fetch(`/api/entry?${params}`, { signal })
-  if (!response.ok) throw new Error('加载失败。')
-  return response.json()
+// Who is reading, and the site's own words.
+async function fetchSite(): Promise<Site | null> {
+  const response = await fetch('/api/site').catch(() => null)
+  if (!response?.ok) return null
+  const site = await response.json()
+  signedIn = site.owner
+  return site
+}
+
+// Logging in takes the owner's token.
+export async function logIn(token: string): Promise<boolean> {
+  const response = await fetch('/admin/login', json('POST', { token }))
+  setSignedIn(response.ok)
+  return response.ok
 }
 
 // Thrown when the viewer is not the owner.
 export class Unauthorized extends Error {}
-
-export async function orderPeople(people: number[]): Promise<void> {
-  await ownerFetch('/admin/people/order', json('PUT', { people }))
-}
-

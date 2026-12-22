@@ -1,6 +1,9 @@
 package view
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 var targeting = map[string]bool{"comment": true, "repost": true, "like": true, "bookmark": true}
 
@@ -192,11 +195,30 @@ func (v *View) full(w who, it *item) (map[string]any, error) {
 	return out, err
 }
 
+// replies is the whole thread under a record: the comments on it and the comments on those, oldest first.
+// Each comment's own ref says whom it answers.
 func (v *View) replies(w who, it *item) ([]any, error) {
-	found, err := v.entries(`WHERE source = ? AND kind = 'comment' AND ref = ? ORDER BY COALESCE(ts, first_at), rec`, it.source, it.id)
-	if err != nil {
-		return nil, err
+	var found []*entry
+	asked := map[string]bool{it.id: true}
+	for queue := []string{it.id}; len(queue) > 0; queue = queue[1:] {
+		direct, err := v.entries(`WHERE source = ? AND kind = 'comment' AND ref = ?`, it.source, queue[0])
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range direct {
+			if !asked[e.id] {
+				asked[e.id] = true
+				found = append(found, e)
+				queue = append(queue, e.id)
+			}
+		}
 	}
+	sort.SliceStable(found, func(i, j int) bool {
+		if a, b := found[i].when(), found[j].when(); a != b {
+			return a < b
+		}
+		return found[i].rec < found[j].rec
+	})
 	out := []any{}
 	for _, e := range found {
 		if !v.listed(w, e.source, e.id) {

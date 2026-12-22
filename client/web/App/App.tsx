@@ -4,6 +4,7 @@ import Timeline from './Timeline/Timeline'
 import Login from './Login'
 import Settings from './Settings/Settings'
 import PageHeader from './PageHeader'
+import { siteInfo, setSignedIn } from './api'
 
 // One address for everything that has a page: /<ref>, a post or a conversation alike.
 const PAGE_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]{0,38}[A-Za-z0-9])$/
@@ -55,13 +56,11 @@ export default function App() {
   const markOwner = useCallback(() => setOwner(true), [])
   useEffect(() => {
     let current = true
-    void fetch('/api/site')
-      .then(async (response) => {
-        if (!response.ok || !current) return
-        const site: { title: string; owner: boolean; footer?: string } = await response.json()
-        if (!current) return
+    void siteInfo()
+      .then((site) => {
+        if (!site || !current) return
         setTitle(site.title)
-        setFooter(site.footer ?? '')
+        setFooter(site.footer)
         if (site.owner) setOwner(true)
       })
       .catch(() => {})
@@ -112,6 +111,7 @@ export default function App() {
             {onLogin ? (
               <Login
                 onSuccess={() => {
+                  setSignedIn(true)
                   setOwner(true)
                   setSessionVersion((v) => v + 1)
                   navigate('/', true)
@@ -122,10 +122,6 @@ export default function App() {
                 path={path}
                 onNavigate={navigate}
                 onBack={back}
-                title={title}
-                onTitle={setTitle}
-                footer={footer}
-                onFooter={setFooter}
                 onOwner={markOwner}
                 onLogin={() => navigate('/login', true)}
               />

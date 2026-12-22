@@ -19,14 +19,14 @@ export default function Sources({ onLogin }: { onLogin: () => void }) {
   }, [onLogin])
   useEffect(() => {
     void refresh()
-    // A source that disconnects is not announced, so the list is read again now and then.
+    // The list is read again now and then.
     const timer = window.setInterval(() => void refresh(), 30_000)
     return () => window.clearInterval(timer)
   }, [refresh])
 
   return (
     <div className="settings-section settings-section--list">
-      <p className="settings-note">写入过档案的数据源。在线表示它连着，可以响应刷新。</p>
+      <p className="settings-note">写入过档案的数据源。</p>
       {failed && (
         <p className="settings-note" role="status">
           无法加载数据源。
@@ -40,9 +40,6 @@ export default function Sources({ onLogin }: { onLogin: () => void }) {
           <li key={source.name} className="person">
             <div className="person-head">
               <strong className="person-name-text">{source.name}</strong>
-              <span className="person-owner" data-online={source.online}>
-                {source.online ? '在线' : '未连接'}
-              </span>
             </div>
             <ul className="owner-chips" aria-label={source.name}>
               <li>{source.entries} 条</li>

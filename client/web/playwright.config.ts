@@ -1,14 +1,28 @@
 import { defineConfig } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-// The archive server is started fresh on a temporary database, without authentication, and filled by the tests.
+// One archive server, started fresh on a temporary directory and filled by the tests. They are the owner by
+// logging in with a token, and a visitor by not doing so.
 const port = process.env.ATRACE_TEST_PORT || '8190'
 const baseURL = 'http://127.0.0.1:' + port
-// The same database again, read as a visitor: no --dev-no-auth, so nobody is the owner.
-const visitorPort = String(Number(port) + 1)
 const directory = mkdtempSync(join(tmpdir(), 'atrace-browser-'))
+const store = ['--db', join(directory, 'test.db'), '--blobs', join(directory, 'blobs')]
+// The tokens are made before the server starts, once: the test workers read this file again and find them set.
+function token(scope: string, name: string) {
+  if (!process.env[name])
+    process.env[name] = execFileSync('go', ['run', './cmd/atrace-server', 'token', 'create', '--scope', scope, ...store], {
+      cwd: '../../server',
+    })
+      .toString()
+      .trim()
+  return process.env[name]
+}
+token('admin', 'ATRACE_TEST_OWNER')
+token('write:*', 'ATRACE_TEST_WRITER')
+
 export default defineConfig({
   testDir: './tests',
   workers: 1,
@@ -23,22 +37,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  webServer: [
-    {
-      command:
-        `cd ../../server && go run ./cmd/atrace-server serve --db ${join(directory, 'test.db')} ` +
-        `--blobs ${join(directory, 'blobs')} --web-dir ../client/web/build --addr 127.0.0.1:${port} --dev-no-auth`,
-      url: baseURL + '/',
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-    {
-      command:
-        `sleep 8 && cd ../../server && go run ./cmd/atrace-server serve --db ${join(directory, 'test.db')} ` +
-        `--blobs ${join(directory, 'blobs')} --web-dir ../client/web/build --addr 127.0.0.1:${visitorPort}`,
-      url: 'http://127.0.0.1:' + visitorPort + '/',
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-  ],
+  webServer: {
+    command:
+      `cd ../../server && go run ./cmd/atrace-server serve ${store.join(' ')} --core-dir ${join(directory, 'core')} ` +
+      `--web-dir ../client/web/build --addr 127.0.0.1:${port}`,
+    url: baseURL + '/api/site',
+    reuseExistingServer: false,
+    timeout: 120_000,
+  },
 })

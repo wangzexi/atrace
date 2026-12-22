@@ -78,16 +78,42 @@ func (v *View) render(b *strings.Builder, as who, it *item) error {
 		if err != nil {
 			return err
 		}
+		tools := map[string]int{}
+		var names []string
+		flush := func() {
+			if len(names) == 0 {
+				return
+			}
+			total := 0
+			for _, n := range tools {
+				total += n
+			}
+			fmt.Fprintf(b, "*调用了 %d 次工具：%s*\n\n", total, strings.Join(names, "、"))
+			tools, names = map[string]int{}, nil
+		}
 		for _, m := range messages {
 			card := m.(map[string]any)
 			rec := card["record"].(map[string]any)
+			text, _ := rec["text"].(string)
+			used, _ := rec["tools"].([]any)
+			for _, t := range used {
+				name, _ := t.(string)
+				if tools[name] == 0 {
+					names = append(names, name)
+				}
+				tools[name]++
+			}
+			if text == "" {
+				continue
+			}
+			flush()
 			who := ""
 			if a, ok := card["author"].(map[string]any); ok {
 				who, _ = a["name"].(string)
 			}
-			text, _ := rec["text"].(string)
 			fmt.Fprintf(b, "**%s**：%s\n\n", who, text)
 		}
+		flush()
 		return nil
 	}
 	if a, err := v.authorJSON(as, it.source, r); err != nil {
