@@ -1,0 +1,51 @@
+# 数据源：写进来多少，最近什么时候
+
+## 还没有数据源
+主人 GET /admin/sources
+=> 200 = {"sources":[]}
+
+## 数据源有几条记录、最近什么时候收到
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山了","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"changed"}
+主人 GET /admin/sources
+=> 200 {"sources":[{"name":"weibo","records":2}]}
+近 sources.0.last_received_at
+
+## 记录数不算版本，也不管主人公开还是删除
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"甲","title":null,"url":null,"files":[],"ts":1,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"乙","title":null,"url":null,"files":[],"ts":2,"raw":null}
+=> 200 {"result":"new"}
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200 {"state":"deleted"}
+主人 GET /admin/sources
+=> 200 {"sources":[{"name":"weibo","records":4}]}
+
+## 最近收到的在前
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/sources
+=> 200 {"sources":[{"name":"codex"},{"name":"weibo"}]}

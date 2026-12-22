@@ -1,0 +1,62 @@
+# 登录、退出、网站信息
+
+## 网页用主人的 token 登录，之后就是主人
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+网页 GET /api/timeline
+=> 200 {"items":[{"ref":"$p"}]}
+不含 state
+网页 POST /admin/login {"token":"$token"}
+=> 200 {"owner":true}
+网页 GET /api/timeline
+=> 200 {"items":[{"ref":"$p","state":"public"}]}
+网页 GET /api/site
+=> 200 {"title":"atrace","footer":"","owner":true}
+访客 GET /api/site
+=> 200 {"title":"atrace","footer":"","owner":false}
+
+## token 不对，登录不了
+网页 POST /admin/login {"token":"不对"}
+=> 401 {"errors":[{"code":"unauthorized"}]}
+网页 GET /api/site
+=> 200 {"title":"atrace","footer":"","owner":false}
+
+## 退出后又是访客
+网页 POST /admin/login {"token":"$token"}
+=> 200
+网页 POST /admin/logout
+=> 200
+网页 GET /api/site
+=> 200 {"title":"atrace","footer":"","owner":false}
+网页 GET /admin/sources
+=> 401
+
+## 登录请求写错，指出哪里
+网页 POST /admin/login {}
+=> 400 {"errors":[{"code":"missing","path":"/token"}]}
+网页 POST /admin/login {"token":"","x":1}
+=> 400 {"errors":[{"code":"invalid","path":"/token"},{"code":"unknown","path":"/x"}]}
+
+## 登录状态重启后还在
+网页 POST /admin/login {"token":"$token"}
+=> 200
+重启
+网页 GET /api/site
+=> 200 {"title":"atrace","footer":"","owner":true}
+
+## 不带凭据的主人接口：访客 401，来源 403
+访客 GET /admin/sources
+=> 401
+源:weibo GET /admin/sources
+=> 403
+访客 GET /admin/people
+=> 401

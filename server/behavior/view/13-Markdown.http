@@ -1,0 +1,112 @@
+# 给 AI 读的 Markdown
+
+## 一条内容的 Markdown：有正文，没有 meta 和 raw
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山很累","title":"山","url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /$p.md
+=> 200
+类型 text/markdown
+含 爬山很累 山 阿青
+访客 GET /$p.md
+=> 200
+不含 raw meta
+
+## 首页 Markdown 是公开时间线
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"公开的","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"私密的","title":null,"url":null,"files":[],"ts":2000,"raw":null}
+=> 200 {"result":"new"}
+访客 GET /index.md
+=> 200
+类型 text/markdown
+含 公开的
+不含 私密的
+
+## 私密和删掉的，和不存在的一样
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"私密的","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+访客 GET /$p.md
+=> 404
+访客 GET /nothing0000.md
+=> 404
+同上一次
+
+## 用别名也能取
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山很累","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200
+访客 GET /my-trip.md
+=> 200
+含 爬山很累
+
+## 会话的 Markdown：每句话在，meta 不在
+源:codex POST /api/records {"type":"account","source":"codex","id":"user","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"codex","id":"user"}]}
+=> 200
+源:codex POST /api/records {"type":"session","source":"codex","id":"s1","title":"聊天","head":null,"meta":{"platform":"Codex","cwd":"/暗号目录","device":"暗号设备","environment":null},"ts":1,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/1","author":"user","session":"s1","ref":null,"text":"你好","files":[],"tools":[],"ts":1797213600000,"raw":null}
+=> 200 {"result":"new"}
+源:codex POST /api/records {"type":"message","source":"codex","id":"s1/2","author":"user","session":"s1","ref":null,"text":"好的","files":[],"tools":[],"ts":1797217200000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/codex/s1
+=> 200
+记 s ref
+主人 PATCH /admin/items/$s {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /$s.md
+=> 200
+含 你好 好的
+不含 暗号目录 暗号设备 meta
+
+## 主人读到的 Markdown 也不带 raw
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /$p.md
+=> 200
+不含 "raw"

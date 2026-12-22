@@ -26,7 +26,9 @@ go test ./behavior
 go test -tags view ./behavior
 ```
 
-用例在 `view/*.http`，多了几种写法：`记 p ref` 把上一个回应里的 `ref` 记成 `$p`；`不含 甲 乙` 要求上一个回应里没有这些字；`同上一次` 要求状态码和内容与再上一个回应完全相同。
+用例在 `view/*.http`，多了几种写法：`记 p ref` 把上一个回应里的 `ref` 记成 `$p`；`不含 甲 乙` 要求上一个回应里没有这些字；`同上一次` 要求状态码和内容与再上一个回应完全相同；`含 甲 乙` 和 `不含` 相反；`匹配 路径 正则` 查某个值的写法；`近 路径` 要求某个值是刚才的时间；`类型 text/markdown` 查 Content-Type。身份还有 `网页`：不带 token，只用登录后的 cookie；`$token` 是主人的 token。
+
+`events_test.go` 测实时事件。
 
 `leak_test.go` 在每个访客看不到的位置放一个暗号，再把访客能读的都读一遍。**新增访客接口时，要加进它的 `visitorRoutes`。**
 

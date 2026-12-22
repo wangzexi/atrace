@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,7 +114,7 @@ type step struct {
 }
 
 var (
-	request = regexp.MustCompile(`^(主人|访客|源:[a-z]+) (GET|HEAD|PUT|POST|PATCH|DELETE) (\S+)(?: (.*))?$`)
+	request = regexp.MustCompile(`^(主人|访客|网页|源:[a-z]+) (GET|HEAD|PUT|POST|PATCH|DELETE) (\S+)(?: (.*))?$`)
 	answer  = regexp.MustCompile(`^=> (\d{3})(?: (.*?))?$`)
 	sha     = regexp.MustCompile(`sha\(([^)]*)\)`)
 )
@@ -151,6 +152,15 @@ func playAll(t *testing.T, dir string) {
 					steps = append(steps, step{line: i + 1, method: "save", path: f[2], want: f[1]})
 				case strings.HasPrefix(line, "不含 "):
 					steps = append(steps, step{line: i + 1, method: "without", body: strings.Fields(line)[1:]})
+				case strings.HasPrefix(line, "含 "):
+					steps = append(steps, step{line: i + 1, method: "with", body: strings.Fields(line)[1:]})
+				case strings.HasPrefix(line, "匹配 "): // 匹配 path regex: the value is a string that matches
+					f := strings.Fields(line)
+					steps = append(steps, step{line: i + 1, method: "match", path: f[1], want: f[2]})
+				case strings.HasPrefix(line, "近 "): // 近 path: the value is a time in Unix milliseconds, from just now
+					steps = append(steps, step{line: i + 1, method: "recent", path: strings.Fields(line)[1]})
+				case strings.HasPrefix(line, "类型 "): // 类型 text/markdown: the Content-Type begins so
+					steps = append(steps, step{line: i + 1, method: "type", want: strings.Fields(line)[1]})
 				case line == "同上一次": // status and bytes equal the answer before
 					steps = append(steps, step{line: i + 1, method: "same"})
 				case strings.HasPrefix(line, "## "):
@@ -192,6 +202,11 @@ func play(t *testing.T, name string, steps []step) {
 		saved := map[string]string{}
 		var last, before string // status and body of the last two answers
 		var lastBody []byte
+		var lastType string
+		jar, _ := cookiejar.New(nil) // the web page: a login is kept in a cookie
+		browser := &http.Client{Jar: jar}
+		tokens["admin"] = srv.token("admin")
+		saved["token"] = tokens["admin"]
 		fill := func(s string) string {
 			for name, value := range saved {
 				s = strings.ReplaceAll(s, "$"+name, value)
@@ -209,23 +224,32 @@ func play(t *testing.T, name string, steps []step) {
 			case "restart":
 				srv.base = srv.restart()
 				continue
-			case "save":
-				var v any
-				_ = json.Unmarshal(lastBody, &v)
-				for _, key := range strings.Split(s.path, ".") {
-					switch at := v.(type) {
-					case map[string]any:
-						v = at[key]
-					case []any:
-						if n, err := strconv.Atoi(key); err == nil && n < len(at) {
-							v = at[n]
-						} else {
-							v = nil
-						}
-					default:
-						v = nil
+			case "with":
+				for _, word := range s.body {
+					if !strings.Contains(string(lastBody), fill(word)) {
+						t.Fatalf("第 %d 行：回应里没有 %s：%.300s", s.line, word, lastBody)
 					}
 				}
+				continue
+			case "type":
+				if !strings.HasPrefix(lastType, s.want) {
+					t.Fatalf("第 %d 行：Content-Type 是 %q，应以 %s 开头", s.line, lastType, s.want)
+				}
+				continue
+			case "match":
+				text, _ := valueAt(lastBody, s.path).(string)
+				if ok, _ := regexp.MatchString("^(?:"+s.want+")$", text); !ok {
+					t.Fatalf("第 %d 行：%s 是 %q，应匹配 %s", s.line, s.path, text, s.want)
+				}
+				continue
+			case "recent":
+				at, _ := valueAt(lastBody, s.path).(float64)
+				if age := time.Since(time.UnixMilli(int64(at))); age < -time.Minute || age > time.Minute {
+					t.Fatalf("第 %d 行：%s 不是刚才的时间（Unix 毫秒）：%v", s.line, s.path, at)
+				}
+				continue
+			case "save":
+				v := valueAt(lastBody, s.path)
 				text, ok := v.(string)
 				if number, isNumber := v.(float64); isNumber { // an integer, written without a fraction
 					text, ok = strconv.FormatInt(int64(number), 10), true
@@ -259,7 +283,11 @@ func play(t *testing.T, name string, steps []step) {
 			if mime != "" && mime != "-" {
 				req.Header.Set("Content-Type", mime)
 			}
-			if s.who != "访客" {
+			client := http.DefaultClient
+			if s.who == "网页" {
+				client = browser
+			}
+			if s.who != "访客" && s.who != "网页" {
 				scope := "admin"
 				if source, ok := strings.CutPrefix(s.who, "源:"); ok {
 					scope = "write:" + source
@@ -269,10 +297,11 @@ func play(t *testing.T, name string, steps []step) {
 				}
 				req.Header.Set("Authorization", "Bearer "+tokens[scope])
 			}
-			res, err := http.DefaultClient.Do(req)
+			res, err := client.Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
+			lastType = res.Header.Get("Content-Type")
 			body, err := io.ReadAll(res.Body)
 			res.Body.Close()
 			if err != nil {
@@ -363,4 +392,25 @@ func contains(got, want any) bool {
 		return true
 	}
 	return got == want
+}
+
+// valueAt follows a dotted path (keys, list positions) into a JSON body.
+func valueAt(body []byte, path string) any {
+	var v any
+	_ = json.Unmarshal(body, &v)
+	for _, key := range strings.Split(path, ".") {
+		switch at := v.(type) {
+		case map[string]any:
+			v = at[key]
+		case []any:
+			if n, err := strconv.Atoi(key); err == nil && n < len(at) {
+				v = at[n]
+			} else {
+				v = nil
+			}
+		default:
+			v = nil
+		}
+	}
+	return v
 }

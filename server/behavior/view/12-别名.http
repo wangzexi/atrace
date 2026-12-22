@@ -1,0 +1,205 @@
+# 地址：随机的 ref，和可以自己起的别名
+
+## ref 是 8 位小写字母数字
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 GET /admin/items/weibo/p
+=> 200
+匹配 ref [a-z0-9]{8}
+
+## 起一个别名，访客用别名也能打开
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200 {"alias":"my-trip"}
+访客 GET /api/items/my-trip
+=> 200 {"ref":"$p","alias":"my-trip","record":{"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000}}
+访客 GET /api/items/$p
+=> 200 {"alias":"my-trip"}
+访客 GET /api/timeline
+=> 200 {"items":[{"ref":"$p","alias":"my-trip"}]}
+
+## 改别名，旧的就没了；取掉别名也是
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"first-one"}
+=> 200 {"alias":"first-one"}
+主人 PUT /admin/items/$p/alias {"alias":"second-one"}
+=> 200 {"alias":"second-one"}
+访客 GET /api/items/first-one
+=> 404
+访客 GET /api/items/second-one
+=> 200
+主人 PUT /admin/items/$p/alias {"alias":null}
+=> 200 {"alias":null}
+访客 GET /api/items/second-one
+=> 404
+访客 GET /api/items/$p
+=> 200 {"alias":null}
+
+## 私密或删掉的内容，别名和随便写的地址一样
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200 {"alias":"my-trip"}
+访客 GET /api/items/my-trip
+=> 404
+访客 GET /api/items/nothing-here
+=> 404
+同上一次
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200
+访客 GET /api/items/my-trip
+=> 200
+主人 PATCH /admin/items/$p {"state":"deleted"}
+=> 200
+访客 GET /api/items/my-trip
+=> 404
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200
+访客 GET /api/items/my-trip
+=> 200
+
+## 别名不能重复
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"o","author":"me","text":"另一条","title":null,"url":null,"files":[],"ts":2,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/o
+=> 200
+记 o ref
+主人 PATCH /admin/items/$o {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200 {"alias":"my-trip"}
+主人 PUT /admin/items/$o/alias {"alias":"my-trip"}
+=> 409 {"errors":[{"code":"conflict","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200 {"alias":"my-trip"}
+
+## 别名的规则
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"ab"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"-abc"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"abc-"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"ABC"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"a_b"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"abcd1234"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"admin"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"api"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"files"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"login"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"settings"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"index"}
+=> 400 {"errors":[{"code":"invalid","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"a1b"}
+=> 200 {"alias":"a1b"}
+主人 PUT /admin/items/$p/alias {"alias":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+=> 200 {"alias":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+## 请求写错，指出哪里
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {}
+=> 400 {"errors":[{"code":"missing","path":"/alias"}]}
+主人 PUT /admin/items/$p/alias {"alias":"abc","x":1}
+=> 400 {"errors":[{"code":"unknown","path":"/x"}]}
+主人 PUT /admin/items/nothing0000/alias {"alias":"abc"}
+=> 404 {"errors":[{"code":"not_found"}]}
+访客 PUT /admin/items/$p/alias {"alias":"abc"}
+=> 401
+源:weibo PUT /admin/items/$p/alias {"alias":"abc"}
+=> 403
+
+## 重启后别名还在
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"me","text":"爬山","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+主人 PUT /admin/items/$p/alias {"alias":"my-trip"}
+=> 200 {"alias":"my-trip"}
+重启
+访客 GET /api/items/my-trip
+=> 200

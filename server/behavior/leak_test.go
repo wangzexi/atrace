@@ -17,6 +17,10 @@ import (
 // {ref} and {file} are tried with every ref and file hash that exists, visible or not.
 var visitorRoutes = []string{
 	"/api/timeline",
+	"/index.md",
+	"/{ref}.md",
+	"/api/site",
+	"/admin/sources",
 	"/api/timeline?types=post,comment,repost,like,bookmark,session,message,account",
 	"/api/timeline?types=session",
 	"/api/timeline?q=secret&regex=1",
