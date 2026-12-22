@@ -91,16 +91,6 @@ export default function People({ onLogin, onOwner }: { onLogin: () => void; onOw
   return (
     <div className="settings-section settings-section--list">
       <p className="settings-note">将同一个人的平台账号归到一起。</p>
-      {offered.length > 0 && (
-        <p className="settings-note" aria-label="还没有归属的账号">
-          还没有归属的账号：
-          {offered
-            .map((account) =>
-              account.name ? `${platformOf(account.id)} · ${account.name}` : account.id,
-            )
-            .join('，')}
-        </p>
-      )}
       <ul className="people" ref={list} aria-label="人物排序" aria-busy={saving}>
         {people.map((person, index) => {
           const source = drag ? people.findIndex((item) => item.id === drag.id) : -1
