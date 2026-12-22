@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,12 +8,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
-	"github.com/wangzexi/atrace/server/api"
+	"github.com/wangzexi/atrace/server/auth"
 	"github.com/wangzexi/atrace/server/core"
-	"github.com/wangzexi/atrace/server/store"
 	"github.com/wangzexi/atrace/server/view"
 )
 
@@ -27,7 +23,7 @@ func main() {
 }
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("subcommand required")
+		return fmt.Errorf("subcommand required: serve or token create")
 	}
 	cmd := args[0]
 	args = args[1:]
@@ -39,96 +35,54 @@ func run(args []string, out io.Writer) error {
 	}
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	f.SetOutput(io.Discard)
-	db := f.String("db", "", "database")
-	blobs := f.String("blobs", "", "blobs")
+	db := f.String("db", "", "token database")
 	addr := f.String("addr", "127.0.0.1:8184", "address")
-	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
+	noAuth := f.Bool("dev-no-auth", false, "let the core accept any request without a token, for local development")
 	siteTitle := f.String("site-title", "atrace", "web page title")
 	siteFooter := f.String("site-footer", "", "trusted HTML for the web page footer")
 	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
-	coreDir := f.String("core-dir", "", "directory of the core (docs/core.md); without it /api/records and /api/files are off")
-	scope := f.String("scope", "admin", "scope")
-	to := f.String("to", "", "backup")
+	coreDir := f.String("core-dir", "", "directory of the core (docs/core.md)")
+	scope := f.String("scope", "admin", "scope of the new token")
 	if e := f.Parse(args); e != nil {
 		return e
 	}
-	rest := f.Args()
-	ctx := context.Background()
-	s, e := store.Open(*db, *blobs)
+	tokens, e := auth.Open(*db)
 	if e != nil {
 		return e
 	}
-	defer s.Close()
+	defer tokens.Close()
 	switch cmd {
 	case "serve":
-		mux := http.NewServeMux()
 		if *coreDir == "" {
-			mux.Handle("/v1/", api.NewHandlerWithOptions(s, *noAuth))
-			api.RegisterWebUI(mux, s, *webDir, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
-		} else {
-			c, e := core.Open(*coreDir)
-			if e != nil {
-				return e
-			}
-			defer c.Close()
-			c.Register(mux, scopeOf(s, *noAuth))
-			v, e := view.New(view.Options{Core: c, Dir: filepath.Join(*coreDir, "view"), WebDir: *webDir, Title: *siteTitle, Footer: *siteFooter,
-				Auth: func(token string) (string, error) { return s.AuthToken(token) }})
-			if e != nil {
-				return e
-			}
-			defer v.Close()
-			v.Register(mux)
+			return fmt.Errorf("--core-dir is required")
 		}
+		c, e := core.Open(*coreDir)
+		if e != nil {
+			return e
+		}
+		defer c.Close()
+		mux := http.NewServeMux()
+		c.Register(mux, scopeOf(tokens, *noAuth))
+		v, e := view.New(view.Options{Core: c, Dir: filepath.Join(*coreDir, "view"), WebDir: *webDir, Title: *siteTitle, Footer: *siteFooter, Auth: tokens.Scope})
+		if e != nil {
+			return e
+		}
+		defer v.Close()
+		v.Register(mux)
 		return http.ListenAndServe(*addr, mux)
 	case "token":
-		v, e := s.CreateToken(*scope)
+		v, e := tokens.Create(*scope)
 		if e == nil {
 			_, e = fmt.Fprintln(out, v)
 		}
 		return e
-	case "backup":
-		return s.Backup(ctx, *to)
-	case "sh":
-		if len(rest) == 0 {
-			return fmt.Errorf("shell command required")
-		}
-		var v any
-		switch rest[0] {
-		case "ls":
-			v, e = s.ListContainers(ctx, *scope, "", 1000)
-		case "cat":
-			if len(rest) < 2 || len(rest) > 3 {
-				return fmt.Errorf("cat requires container id [--branches]")
-			}
-			id, er := strconv.ParseInt(rest[1], 10, 64)
-			if er != nil {
-				return er
-			}
-			branches := len(rest) == 3 && rest[2] == "--branches"
-			if len(rest) == 3 && !branches {
-				return fmt.Errorf("unknown option")
-			}
-			v, e = s.ReadContainerEntries(ctx, *scope, id, branches)
-		case "grep":
-			if len(rest) != 2 {
-				return fmt.Errorf("grep requires query")
-			}
-			v, e = s.Search(ctx, *scope, rest[1], 1000)
-		default:
-			return fmt.Errorf("unknown shell command")
-		}
-		if e != nil {
-			return e
-		}
-		return json.NewEncoder(out).Encode(v)
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
 	}
 }
 
 // scopeOf reads the scope of a request's token; tokens belong to the server, not to the core.
-func scopeOf(s *store.Store, noAuth bool) core.Scope {
+func scopeOf(t *auth.Tokens, noAuth bool) core.Scope {
 	return func(r *http.Request) (string, error) {
 		if noAuth {
 			return "admin", nil
@@ -137,6 +91,6 @@ func scopeOf(s *store.Store, noAuth bool) core.Scope {
 		if !ok {
 			return "", errors.New("no token")
 		}
-		return s.AuthToken(token)
+		return t.Scope(token)
 	}
 }

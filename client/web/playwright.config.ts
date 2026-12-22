@@ -9,7 +9,7 @@ import { join } from 'node:path'
 const port = process.env.ATRACE_TEST_PORT || '8190'
 const baseURL = 'http://127.0.0.1:' + port
 const directory = mkdtempSync(join(tmpdir(), 'atrace-browser-'))
-const store = ['--db', join(directory, 'test.db'), '--blobs', join(directory, 'blobs')]
+const store = ['--db', join(directory, 'test.db')]
 // The tokens are made before the server starts, once: the test workers read this file again and find them set.
 function token(scope: string, name: string) {
   if (!process.env[name])

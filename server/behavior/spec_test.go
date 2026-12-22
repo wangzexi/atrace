@@ -52,7 +52,7 @@ type server struct {
 // launch starts an empty server.
 var launch = func(t *testing.T) server {
 	dir := t.TempDir()
-	store := []string{"--db", filepath.Join(dir, "archive.sqlite"), "--blobs", filepath.Join(dir, "blobs"), "--core-dir", filepath.Join(dir, "core")}
+	store := []string{"--db", filepath.Join(dir, "archive.sqlite"), "--core-dir", filepath.Join(dir, "core")}
 	var stop func()
 	start := func() string {
 		l, err := net.Listen("tcp", "127.0.0.1:0")

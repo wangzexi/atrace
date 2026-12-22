@@ -7,25 +7,16 @@ import (
 	"testing"
 )
 
-func TestCLI(t *testing.T) {
-	d := t.TempDir()
-	db := filepath.Join(d, "a.db")
-	blobs := filepath.Join(d, "blobs")
+func TestTokens(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "a.db")
 	var out bytes.Buffer
-	runArgs := func(a ...string) {
-		t.Helper()
-		out.Reset()
-		if e := run(a, &out); e != nil {
-			t.Fatal(a, e)
-		}
+	if e := run([]string{"token", "create", "--db", db, "--scope", "admin"}, &out); e != nil || strings.TrimSpace(out.String()) == "" {
+		t.Fatal("token missing", e)
 	}
-	runArgs("token", "create", "--db", db, "--blobs", blobs, "--scope", "admin")
-	if strings.TrimSpace(out.String()) == "" {
-		t.Fatal("token missing")
+	if e := run([]string{"token", "create", "--db", db, "--scope", "read:everything"}, &out); e == nil {
+		t.Fatal("a scope that does not exist must be refused")
 	}
-	runArgs("sh", "--db", db, "--blobs", blobs, "ls")
-	if strings.TrimSpace(out.String()) != "[]" {
-		t.Fatal(out.String())
+	if e := run([]string{"serve", "--db", db}, &out); e == nil {
+		t.Fatal("serve without --core-dir must be refused")
 	}
-	runArgs("backup", "--db", db, "--blobs", blobs, "--to", filepath.Join(d, "backup"))
 }

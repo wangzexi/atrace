@@ -6,4 +6,4 @@ COPY client/web/build /app/web
 WORKDIR /data
 EXPOSE 8187
 ENTRYPOINT ["/app/atrace-server"]
-CMD ["serve", "--db", "/data/archive.sqlite", "--blobs", "/data/blobs", "--web-dir", "/app/web", "--addr", "0.0.0.0:8187"]
+CMD ["serve", "--db", "/data/tokens.sqlite", "--core-dir", "/data/core", "--web-dir", "/app/web", "--addr", "0.0.0.0:8187"]
