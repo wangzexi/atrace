@@ -132,7 +132,7 @@
 访客 GET /api/timeline
 => 200 {"items":[{"ref":"$o"}]}
 主人 GET /admin/people
-=> 200 = {"people":[{"id":$b,"accounts":[{"source":"weibo","id":"u2","name":"路人"}]}],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u3","name":"邻居"}]}
+=> 200 = {"people":[{"id":$b,"name":"路人甲","accounts":[{"source":"weibo","id":"u2","name":"路人"}]}],"offered":[{"source":"weibo","id":"me","name":"阿青"},{"source":"weibo","id":"u3","name":"邻居"}]}
 
 ## 看别的人的时间线：只有主人，不管公开与否都列出来
 源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
@@ -269,7 +269,7 @@
 源:weibo POST /api/records {"type":"account","source":"weibo","id":"u3","name":"邻居","raw":null}
 => 200 {"result":"new"}
 主人 POST /admin/people {}
-=> 400 {"errors":[{"code":"missing","path":"/name"},{"code":"missing","path":"/accounts"}]}
+=> 400 {"errors":[{"code":"missing","path":"/accounts"},{"code":"missing","path":"/name"}]}
 主人 POST /admin/people {"name":"","accounts":[]}
 => 400 {"errors":[{"code":"invalid","path":"/name"}]}
 主人 POST /admin/people {"name":"甲","accounts":[],"x":1}

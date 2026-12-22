@@ -100,6 +100,11 @@ func (c *Core) submit(w http.ResponseWriter, r *http.Request, who string) (*refu
 	if no != nil || err != nil {
 		return no, err
 	}
+	if result != "duplicate" && c.OnChange != nil {
+		var head struct{ Type, Source, ID string }
+		_ = json.Unmarshal(body, &head)
+		c.OnChange(head.Source, head.ID, head.Type)
+	}
 	return nil, respond(w, map[string]string{"result": result})
 }
 

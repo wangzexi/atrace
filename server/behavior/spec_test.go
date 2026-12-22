@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -208,8 +209,13 @@ func play(t *testing.T, name string, steps []step) {
 		tokens["admin"] = srv.token("admin")
 		saved["token"] = tokens["admin"]
 		fill := func(s string) string {
-			for name, value := range saved {
-				s = strings.ReplaceAll(s, "$"+name, value)
+			names := make([]string, 0, len(saved))
+			for name := range saved {
+				names = append(names, name)
+			}
+			sort.Slice(names, func(i, j int) bool { return len(names[i]) > len(names[j]) }) // $rr before $r
+			for _, name := range names {
+				s = strings.ReplaceAll(s, "$"+name, saved[name])
 			}
 			s = sha.ReplaceAllStringFunc(s, func(m string) string {
 				sum := sha256.Sum256([]byte(sha.FindStringSubmatch(m)[1]))

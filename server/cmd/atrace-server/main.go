@@ -9,12 +9,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/wangzexi/atrace/server/api"
 	"github.com/wangzexi/atrace/server/core"
 	"github.com/wangzexi/atrace/server/store"
+	"github.com/wangzexi/atrace/server/view"
 )
 
 func main() {
@@ -41,7 +43,7 @@ func run(args []string, out io.Writer) error {
 	blobs := f.String("blobs", "", "blobs")
 	addr := f.String("addr", "127.0.0.1:8184", "address")
 	noAuth := f.Bool("dev-no-auth", false, "disable authentication for local development")
-	siteTitle := f.String("site-title", "Atrace", "web page title")
+	siteTitle := f.String("site-title", "atrace", "web page title")
 	siteFooter := f.String("site-footer", "", "trusted HTML for the web page footer")
 	webDir := f.String("web-dir", "../client/web/build", "frontend build directory")
 	coreDir := f.String("core-dir", "", "directory of the core (docs/core.md); without it /api/records and /api/files are off")
@@ -60,15 +62,23 @@ func run(args []string, out io.Writer) error {
 	switch cmd {
 	case "serve":
 		mux := http.NewServeMux()
-		mux.Handle("/v1/", api.NewHandlerWithOptions(s, *noAuth))
-		api.RegisterWebUI(mux, s, *webDir, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
-		if *coreDir != "" {
+		if *coreDir == "" {
+			mux.Handle("/v1/", api.NewHandlerWithOptions(s, *noAuth))
+			api.RegisterWebUI(mux, s, *webDir, *noAuth, api.SiteConfig{File: *db + ".site.json", Title: *siteTitle, Footer: *siteFooter})
+		} else {
 			c, e := core.Open(*coreDir)
 			if e != nil {
 				return e
 			}
 			defer c.Close()
 			c.Register(mux, scopeOf(s, *noAuth))
+			v, e := view.New(view.Options{Core: c, Dir: filepath.Join(*coreDir, "view"), WebDir: *webDir, Title: *siteTitle, Footer: *siteFooter,
+				Auth: func(token string) (string, error) { return s.AuthToken(token) }})
+			if e != nil {
+				return e
+			}
+			defer v.Close()
+			v.Register(mux)
 		}
 		return http.ListenAndServe(*addr, mux)
 	case "token":

@@ -1,5 +1,3 @@
-//go:build view
-
 package behavior
 
 import (

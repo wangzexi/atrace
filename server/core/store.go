@@ -26,10 +26,13 @@ var schema string
 
 // Core is one directory: core.sqlite, files/ and the raw archive.
 type Core struct {
-	db    *sql.DB
-	raw   *rawArchive
-	files string
-	write sync.Mutex // one write at a time, so that "differs from the latest" holds
+	// OnChange is called after every submission that stored a new version: the record's source, id and type.
+	OnChange func(source, id, kind string)
+	dir      string
+	db       *sql.DB
+	raw      *rawArchive
+	files    string
+	write    sync.Mutex // one write at a time, so that "differs from the latest" holds
 }
 
 func openDB(path, schema string) (*sql.DB, error) {
@@ -52,7 +55,7 @@ func Open(dir string) (*Core, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Core{files: filepath.Join(dir, "files")}
+	c := &Core{dir: dir, files: filepath.Join(dir, "files")}
 	if err := os.MkdirAll(c.files, 0700); err != nil {
 		return nil, err
 	}
@@ -65,6 +68,12 @@ func Open(dir string) (*Core, error) {
 	}
 	return c, nil
 }
+
+// Database is the file of the facts; a view opens it read-only.
+func (c *Core) Database() string { return filepath.Join(c.dir, "core.sqlite") }
+
+// FilePath is where the content of an uploaded file is; its type is in the database.
+func (c *Core) FilePath(hash string) string { return c.path(hash) }
 
 // Close waits for sealing to finish and closes the database.
 func (c *Core) Close() error {

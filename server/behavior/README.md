@@ -20,11 +20,7 @@ go test ./behavior
 
 ## 视图层
 
-说明在 [docs/view.md](../../docs/view.md)。视图层还没实现，这些测试带 `view` 标签，平时和 CI 不跑：
-
-```sh
-go test -tags view ./behavior
-```
+说明在 [docs/view.md](../../docs/view.md)，和核心的夹具一起跑，CI 每次都跑。
 
 用例在 `view/*.http`，多了几种写法：`记 p ref` 把上一个回应里的 `ref` 记成 `$p`；`不含 甲 乙` 要求上一个回应里没有这些字；`同上一次` 要求状态码和内容与再上一个回应完全相同；`含 甲 乙` 和 `不含` 相反；`匹配 路径 正则` 查某个值的写法；`近 路径` 要求某个值是刚才的时间；`类型 text/markdown` 查 Content-Type。身份还有 `网页`：不带 token，只用登录后的 cookie；`$token` 是主人的 token。
 

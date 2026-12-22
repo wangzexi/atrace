@@ -34,7 +34,7 @@
 主人 PATCH /admin/items/$p {"state":"deleted"}
 => 200 {"state":"deleted"}
 主人 GET /admin/sources
-=> 200 {"sources":[{"name":"weibo","records":4}]}
+=> 200 {"sources":[{"name":"weibo","records":3}]}
 
 ## 最近收到的在前
 源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
