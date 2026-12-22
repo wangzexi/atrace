@@ -50,10 +50,10 @@ test("synthetic articles produce the exact dry-run contract", async () => {
   const path = import.meta.dir + "/testdata/golden.ndjson";
   if (process.env.UPDATE_GOLDEN === "1") await Bun.write(path, actual);
   expect(actual).toBe(await Bun.file(path).text());
-  const entries = lines.map(line => JSON.parse(line)).filter(record => record.type === "entry");
-  expect(entries.map(entry => entry.native_id)).toEqual(["abc123", expect.stringMatching(/^[0-9a-f]{12}$/)]);
+  const entries = lines.map(line => JSON.parse(line)).filter(record => record.type === "post");
+  expect(entries.map(entry => entry.id)).toEqual(["abc123", expect.stringMatching(/^[0-9a-f]{12}$/)]);
   expect(entries[0].text).toBe("Hello ![pic](assets/a.png) and ![again](assets/a.png) and ![odd](assets/b.bmp).");
-  expect(entries[0].blobs).toHaveLength(1);
+  expect(entries[0].files).toHaveLength(1);
 });
 
 test("a target reads one article, and an unknown one is an error", async () => {
@@ -61,7 +61,7 @@ test("a target reads one article, and an unknown one is an error", async () => {
   const log = spyOn(console, "log").mockImplementation(line => lines.push(line));
   try {
     await sync({ ...options, targets: ["abc123"] }, writer({ dry: true }), archive());
-    expect(lines.map(line => JSON.parse(line)).filter(r => r.type === "entry")).toHaveLength(1);
+    expect(lines.map(line => JSON.parse(line)).filter(r => r.type === "post")).toHaveLength(1);
     await expect(sync({ ...options, targets: ["nope"] }, writer({ dry: true }), archive())).rejects.toThrow("is not an article");
   } finally { log.mockRestore(); }
 });

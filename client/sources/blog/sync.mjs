@@ -12,19 +12,18 @@ export function writer({ server, token, dry }, request = fetch) {
     if (type) headers["Content-Type"] = type;
     const response = await request(server + path, { method, headers, body });
     if (method === "HEAD" && response.status === 404) return false;
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw new Error("HTTP " + response.status + ": " + (await response.text()).slice(0, 2000));
     return true;
   }
   return async function put({ records, media = [] }) {
-    for (const [idx, file] of media.entries()) {
+    for (const file of media) {
       const hash = await crypto.subtle.digest("SHA-256", file.bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-      if (!dry && !await core("/v1/blobs/" + sha256, "HEAD")) await core("/v1/blobs/" + sha256, "PUT", file.bytes, file.mime);
-      (records.at(-1).blobs ??= []).push({ idx, kind: file.kind, sha256, name: "sha256:" + sha256, mime: file.mime, original_url: file.url });
+      if (!dry && !await core("/api/files/" + sha256, "HEAD")) await core("/api/files/" + sha256, "PUT", file.bytes, file.mime);
+      records.at(-1).files.push({ kind: file.kind, sha256, original_url: file.url, name: null, still_sha256: null });
     }
-    const lines = records.map(record => JSON.stringify(record));
-    if (dry) lines.forEach(line => console.log(line));
-    else await core("/v1/put", "POST", lines.join("\n") + "\n", "application/x-ndjson");
+    if (dry) records.forEach(record => console.log(JSON.stringify(record)));
+    else for (const record of records) await core("/api/records", "POST", JSON.stringify(record), "application/json");
   };
 }
 

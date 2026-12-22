@@ -31,8 +31,8 @@ const options = { accountId: author, source: "xiaohongshu-user", state: {}, targ
 test("refresh reads only the configured author's note without reactions", async () => {
   const page = pageFor(author), written = [];
   await sync(page, options, async (...groups) => written.push(...groups.flatMap(g => g.records)), async () => {});
-  expect(written.find(r => r.type === "account")).toMatchObject({ native_id: author, is_self: false });
-  expect(written.filter(r => r.type === "entry").map(r => r.kind)).toEqual(["post"]);
+  expect(written.find(r => r.type === "account")).toMatchObject({ id: author });
+  expect(written.filter(r => r.type !== "account").map(r => r.type)).toEqual(["post"]);
   expect(page.urls).toHaveLength(3);
   expect(page.urls[2]).toContain(`/${author}/${id}`);
 });

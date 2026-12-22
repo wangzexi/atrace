@@ -60,7 +60,7 @@ export function readmePaths(files) {
   return [...files.keys()].filter(path => /^[^/.][^/]*\/README\.md$/.test(path));
 }
 
-// One article as V2 records, and the images it uses from its own assets/ directory (their address on GitHub,
+// One article as records, and the images it uses from its own assets/ directory (their address on GitHub,
 // the type and the bytes in the archive). Formats outside IMAGE_TYPES keep no copy.
 export async function articleRecords(source, options, directory, text, files) {
   const { meta, body } = parseArticle(text);
@@ -81,19 +81,15 @@ export async function articleRecords(source, options, directory, text, files) {
     media.push({ url: `${raw}/${encodePath(`${directory}/${relative}`)}`, mime, bytes, kind: "image" });
   }
   const id = meta.id || (await sha256Hex(new TextEncoder().encode(directory))).slice(0, 12);
-  const attrs = { title, url: `https://github.com/${options.repository}/tree/${options.branch}/${encodePath(directory)}` };
   const author = options.login;
   return {
     id,
-    records: [{ type: "entry", source, native_id: id, container_native_id: "public", actor_native_id: author, kind: "post",
-      ts: timeOf(meta.created_at), observed_at: Date.now(), state: "live", text: content, attrs }],
+    records: [{ type: "post", source, id, author, text: content || null, title,
+      url: `https://github.com/${options.repository}/tree/${options.branch}/${encodePath(directory)}`, files: [], ts: timeOf(meta.created_at) || null, raw: null }],
     media,
   };
 }
 
 export function startRecords(source, options) {
-  return { records: [
-    { type: "account", source, native_id: options.login, name: options.name, is_self: true },
-    { type: "container", source, native_id: "public", kind: "feed" },
-  ] };
+  return { records: [{ type: "account", source, id: options.login, name: options.name || options.login, raw: null }] };
 }

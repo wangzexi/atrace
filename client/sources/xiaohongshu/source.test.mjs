@@ -36,7 +36,7 @@ test("a media file the CDN refuses costs that file, not the run", async () => {
   try {
     const put = writer({ dry: true }, undefined, async () => {}, async () => new Response("", { status: 403 }));
     const file = { url: "https://sns-img.xhscdn.com/a", source: "https://sns-img.xhscdn.com/a", kind: "image" };
-    await put({ records: [{ type: "entry", native_id: "1" }], media: [file] });
+    await put({ records: [{ type: "post", id: "1", files: [] }], media: [file] });
   } finally { log.mockRestore(); warn.mockRestore(); }
   expect(lines).toHaveLength(1);
   expect(JSON.parse(lines[0]).blobs).toBeUndefined();
@@ -60,8 +60,8 @@ test("a liked note is read from its own page, and one that is gone leaves only t
   const records = [];
   const put = async (...groups) => { for (const group of groups) records.push(...group.records); };
   const state = await sync(page, { source: "xiaohongshu", targets: [], state: {} }, put, async () => {});
-  const entries = records.filter(record => record.type === "entry");
-  expect(entries.filter(record => record.kind === "post").map(record => [record.native_id, record.text])).toEqual([[kept, "text topic [微笑]"]]);
-  expect(entries.filter(record => record.kind === "like")).toHaveLength(2);
+  const entries = records.filter(record => record.type !== "account");
+  expect(entries.filter(record => record.type === "post").map(record => [record.id, record.text])).toEqual([[kept, "text topic [微笑]"]]);
+  expect(entries.filter(record => record.type === "like")).toHaveLength(2);
   expect(state.likes.sort()).toEqual([gone, kept]);
 });

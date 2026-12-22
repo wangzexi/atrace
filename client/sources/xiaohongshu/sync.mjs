@@ -46,7 +46,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     if (type) headers["Content-Type"] = type;
     const response = await request(server + path, { method, headers, body });
     if (method === "HEAD" && response.status === 404) return false;
-    check(response);
+    if (!response.ok) throw new Error("HTTP " + response.status + ": " + (await response.text()).slice(0, 2000));
     return true;
   }
 
@@ -80,9 +80,9 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     }
     const hash = await crypto.subtle.digest("SHA-256", bytes);
     const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-    const path = "/v1/blobs/" + sha256;
+    const path = "/api/files/" + sha256;
     if (!dry && !await core(path, "HEAD")) await core(path, "PUT", bytes, mime);
-    const blob = { kind: file.kind, sha256, name: "sha256:" + sha256, mime };
+    const blob = { kind: file.kind, sha256, original_url: file.url, name: null, still_sha256: null };
     downloaded.set(file.url, blob);
     return blob;
   }
@@ -90,14 +90,14 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
   return async function put(...groups) {
     const lines = [];
     for (const { records, media = [] } of groups) {
-      for (const [idx, file] of media.entries()) {
+      for (const file of media) {
         const blob = await archive(file);
-        if (blob) (records.at(-1).blobs ??= []).push({ idx, ...blob });
+        if (blob) records.at(-1).files.push(blob);
       }
-      for (const record of records) lines.push(JSON.stringify(record));
+      for (const record of records) lines.push(record);
     }
-    if (dry) lines.forEach(line => console.log(line));
-    else await core("/v1/put", "POST", lines.join("\n") + "\n", "application/x-ndjson");
+    if (dry) lines.forEach(line => console.log(JSON.stringify(line)));
+    else for (const record of lines) await core("/api/records", "POST", JSON.stringify(record), "application/json");
   };
 }
 

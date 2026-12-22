@@ -23,17 +23,16 @@ export function targetRepoOf(target) {
   return /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/.test(target) ? target : "";
 }
 
-// The V2 records for this account's stars. The page gives no time for a star, so none is written.
+// The records for this account's stars. The page gives no time for a star, so none is written.
 export function recordsFor(source, login) {
-  const entry = (kind, native_id, actor, ref, text, attrs) => ({ type: "entry", source, native_id, container_native_id: "public", actor_native_id: actor,
-    kind, ...(ref ? { ref_native_id: ref } : {}), ts: 0, observed_at: Date.now(), state: "live", ...(attrs ? { text, attrs } : {}) });
+  const account = id => ({ type: "account", source, id, name: id, raw: null });
   const repo = card => ({ records: [
-    { type: "account", source, native_id: card.owner, name: card.owner, is_self: card.owner === login },
-    entry("post", card.fullName, card.owner, null, card.description || "", { title: card.fullName, url: `https://github.com/${card.fullName}` }),
+    account(card.owner),
+    { type: "post", source, id: card.fullName, author: card.owner, text: card.description || null, title: card.fullName, url: `https://github.com/${card.fullName}`, files: [], ts: null, raw: null },
   ] });
   return {
-    start: { records: [{ type: "account", source, native_id: login, name: login, is_self: true }, { type: "container", source, native_id: "public", kind: "feed" }] },
+    start: { records: [account(login)] },
     repo,
-    star: card => ({ records: [...repo(card).records, entry("bookmark", `bookmark:${login}:${card.fullName}`, login, card.fullName)] }),
+    star: card => ({ records: [...repo(card).records, { type: "bookmark", source, id: `bookmark:${login}:${card.fullName}`, author: login, ref: card.fullName, ts: null, raw: null }] }),
   };
 }

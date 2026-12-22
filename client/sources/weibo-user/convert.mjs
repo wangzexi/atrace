@@ -118,22 +118,20 @@ function postText(item, longtext, video) {
   return text.replace(/\[超话\]#/g, "#").replace(/\u200b/g, "").trim();
 }
 
-// Only stable URLs enter attrs. Signed addresses live just long enough to download.
-export function recordsFor(source, user, origin = "https://weibo.com", self = true) {
+// Only stable URLs are written. Signed addresses live just long enough to download.
+export function recordsFor(source, user, origin = "https://weibo.com") {
   const uid = idOf(user);
   const accounts = new Set();
   function account(author) {
-    const native_id = idOf(author);
-    if (!native_id || accounts.has(native_id)) return [];
-    accounts.add(native_id);
-    return [{ type: "account", source, native_id, name: author.screen_name || author.name || "", is_self: self && native_id === uid }];
+    const id = idOf(author);
+    if (!id || accounts.has(id)) return [];
+    accounts.add(id);
+    return [{ type: "account", source, id, name: author.screen_name || author.name || id, raw: null }];
   }
 
-  function entry(kind, native_id, actor_native_id, ref_native_id, item) {
-    if (!native_id) throw new Error("Missing Weibo ID");
-    return { type: "entry", source, native_id, container_native_id: "public", actor_native_id,
-      kind, ref_native_id, ts: Date.parse(item?.created_at) || 0, observed_at: Date.now(), state: "live" };
-  }
+  const words = value => value || null;
+  const moment = item => Date.parse(item?.created_at) || null;
+  const link = status => origin + "/" + (idOf(status.user) || uid) + "/" + (status.mblogid || idOf(status));
 
   function note(item, status, ref, longtext) {
     const comment = item !== status;
@@ -150,31 +148,32 @@ export function recordsFor(source, user, origin = "https://weibo.com", self = tr
       for (const clip of livePhotosOf(item, media)) media.push({ ...clip, kind: "video", motion: true });
       if (video) media.push({ ...video, kind: "video" });
     }
-    const url = origin + "/" + (idOf(status.user) || uid) + "/" + (status.mblogid || idOf(status));
-    const attrs = { url };
-    const record = entry(comment ? "comment" : "post", idOf(item), idOf(item.user) || "unknown", ref, item);
-    return { records: [...account(item.user), { ...record, text, attrs }], media };
+    const id = idOf(item);
+    if (!id) throw new Error("Missing Weibo ID");
+    const author = idOf(item.user) || "unknown";
+    // A forward is a repost; one with nothing added has only the default words.
+    const forward = !comment && ref;
+    if (forward && /^(转发微博|轉發微博|repost)?$/i.test(text)) text = "";
+    const record = comment || forward
+      ? { type: comment ? "comment" : "repost", source, id, author, ref, text: words(text), url: link(status), files: [], ts: moment(item), raw: null }
+      : { type: "post", source, id, author, text: words(text), title: null, url: link(status), files: [], ts: moment(item), raw: null };
+    return { records: [...account(item.user), record], media };
   }
 
   function post(status, longtext) {
     const original = status.retweeted_status;
     if (!idOf(original)) return [note(status, status, undefined, longtext)];
-    const cited = note(original, original);
-    const own = note(status, status, idOf(original), longtext);
-    if (/^(转发微博|轉發微博|repost)?$/i.test(own.records.at(-1).text)) {
-      const id = "announce/weibo:post:" + idOf(status);
-      return [cited, { records: [entry("repost", id, uid, idOf(original), status)] }];
-    }
-    return [cited, own];
+    return [note(original, original), note(status, status, idOf(original), longtext)];
   }
 
-  function reaction(status, kind) {
+  // Reactions lack a timestamp.
+  function reaction(status, type) {
     const target = idOf(status);
-    return [note(status, status), { records: [entry(kind, kind + ":" + uid + ":" + target, uid, target)] }];
+    return [note(status, status), { records: [{ type, source, id: type + ":" + uid + ":" + target, author: uid, ref: target, ts: null, raw: null }] }];
   }
 
   return {
-    start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] },
+    start: { records: account(user) },
     post, reaction,
     comment: (item, status, root) => note(item, status, root ? item.reply_comment?.idstr || item.rootidstr || root : idOf(status)),
   };

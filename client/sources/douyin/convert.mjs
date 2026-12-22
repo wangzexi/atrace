@@ -18,24 +18,23 @@ export function recordsFor(source, user) {
   const uid = String(user.uid);
   const accounts = new Set();
   function account(author) {
-    const native_id = String(author?.uid || "");
-    if (!native_id || accounts.has(native_id)) return [];
-    accounts.add(native_id);
-    return [{ type: "account", source, native_id, name: author.nickname || "", is_self: native_id === uid }];
-  }
-  function entry(kind, native_id, actor_native_id, ref_native_id, ts = 0) {
-    return { type: "entry", source, native_id, container_native_id: "public", actor_native_id, kind, ref_native_id, ts, observed_at: Date.now(), state: "live" };
+    const id = String(author?.uid || "");
+    if (!id || accounts.has(id)) return [];
+    accounts.add(id);
+    return [{ type: "account", source, id, name: author.nickname || id, raw: null }];
   }
   function post(video) {
     const id = idOf(video);
     if (!id) throw new Error("Missing Douyin ID");
     const media = covers(video);
-    const attrs = { url: `https://www.douyin.com/video/${id}` };
-    return { records: [...account(video.author), { ...entry("post", id, String(video.author?.uid || "unknown"), undefined, Number(video.create_time || 0) * 1000), text: video.desc || "", attrs }], media: media.length ? [media[0]] : [] };
+    const record = { type: "post", source, id, author: String(video.author?.uid || "unknown"), text: video.desc || null, title: null,
+      url: `https://www.douyin.com/video/${id}`, files: [], ts: Number(video.create_time || 0) * 1000 || null, raw: null };
+    return { records: [...account(video.author), record], media: media.length ? [media[0]] : [] };
   }
-  function reaction(video, kind) {
+  // Reactions lack a timestamp.
+  function reaction(video, type) {
     const id = idOf(video);
-    return [post(video), { records: [entry(kind, `${kind}:${uid}:${id}`, uid, id)] }];
+    return [post(video), { records: [{ type, source, id: `${type}:${uid}:${id}`, author: uid, ref: id, ts: null, raw: null }] }];
   }
-  return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, post, reaction };
+  return { start: { records: account(user) }, post, reaction };
 }

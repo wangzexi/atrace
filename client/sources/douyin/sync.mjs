@@ -15,12 +15,12 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     if (type) headers["Content-Type"] = type;
     const response = await request(server + path, { method, headers, body });
     if (method === "HEAD" && response.status === 404) return false;
-    check(response); return true;
+    if (!response.ok) throw new Error("HTTP " + response.status + ": " + (await response.text()).slice(0, 2000)); return true;
   }
   return async (...groups) => {
     const lines = [];
     for (const { records, media = [] } of groups) {
-      for (const [idx, file] of media.entries()) {
+      for (const file of media) {
         let blob = downloaded.get(file.url);
         if (!blob) {
           await wait(1000);
@@ -38,16 +38,16 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
           const bytes = await response.arrayBuffer();
           const hash = await crypto.subtle.digest("SHA-256", bytes);
           const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-          if (!dry && !await core("/v1/blobs/" + sha256, "HEAD")) await core("/v1/blobs/" + sha256, "PUT", bytes, mime);
-          blob = { kind: "image", sha256, name: "sha256:" + sha256, mime };
+          if (!dry && !await core("/api/files/" + sha256, "HEAD")) await core("/api/files/" + sha256, "PUT", bytes, mime);
+          blob = { kind: "image", sha256, original_url: file.url, name: null, still_sha256: null };
           downloaded.set(file.url, blob);
         }
-        (records.at(-1).blobs ??= []).push({ idx, ...blob });
+        records.at(-1).files.push(blob);
       }
-      lines.push(...records.map(record => JSON.stringify(record)));
+      lines.push(...records);
     }
-    if (dry) lines.forEach(line => console.log(line));
-    else await core("/v1/put", "POST", lines.join("\n") + "\n", "application/x-ndjson");
+    if (dry) lines.forEach(line => console.log(JSON.stringify(line)));
+    else for (const record of lines) await core("/api/records", "POST", JSON.stringify(record), "application/json");
   };
 }
 

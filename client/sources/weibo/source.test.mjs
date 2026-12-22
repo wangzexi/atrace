@@ -46,9 +46,9 @@ test("only missing blobs are uploaded before put, with credentials confined to t
       calls.push(init.method);
       expect(init.headers.Authorization).toBe("Bearer example");
       if (init.method === "POST") {
-        expect(url).toBe(options.server + "/v1/put");
-        expect(JSON.parse(init.body).blobs[0].kind).toBe("image");
-      } else expect(url).toMatch(/\/v1\/blobs\/[a-f0-9]{64}$/);
+        expect(url).toBe(options.server + "/api/records");
+        expect(JSON.parse(init.body).files[0].kind).toBe("image");
+      } else expect(url).toMatch(/\/api\/files\/[a-f0-9]{64}$/);
       return new Response(null, { status: init.method === "HEAD" && !known ? 404 : 200 });
     }, skip, async (url, init) => {
       expect(init.headers.Authorization).toBeUndefined();
@@ -83,9 +83,9 @@ test("refresh reads only requested posts, long text and comments including paged
   const targets = [long.idstr, post.idstr];
   expect(await sync(page, { ...options, targets }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip)).toBeUndefined();
   expect(ids).toEqual(targets);
-  expect(saved.find(r => r.native_id === long.idstr).text).toBe(longtext.data.longTextContent);
-  expect(saved.filter(r => r.kind === "comment")).toHaveLength(4);
-  expect(saved.at(-1)).toMatchObject({ text: "[微笑]", ref_native_id: comment.idstr });
+  expect(saved.find(r => r.id === long.idstr).text).toBe(longtext.data.longTextContent);
+  expect(saved.filter(r => r.type === "comment")).toHaveLength(4);
+  expect(saved.at(-1)).toMatchObject({ text: "[微笑]", ref: comment.idstr });
 });
 
 test("each list stops at its saved ID and reactions are written oldest first", async () => {
@@ -99,8 +99,8 @@ test("each list stops at its saved ID and reactions are written oldest first", a
   const saved = [];
   const next = await sync(page, { ...options, state }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip);
   expect(next).toEqual({ uid, posts: quote.idstr, likes: like.idstr, favorites: favorite.idstr });
-  expect(saved.filter(r => r.kind === "like").map(r => r.ref_native_id)).toEqual([favorite.idstr, like.idstr]);
-  expect(saved.some(r => r.native_id === post.idstr)).toBe(false);
+  expect(saved.filter(r => r.type === "like").map(r => r.ref)).toEqual([favorite.idstr, like.idstr]);
+  expect(saved.some(r => r.id === post.idstr)).toBe(false);
 });
 
 function feed(pages, fail, tick) {
@@ -121,14 +121,14 @@ test("a run that runs out of time keeps its place and the next run finishes the 
   try {
     const paused = await sync(page, { ...options, budget: 1000 }, stored(first), skip);
     expect(paused).toEqual({ uid, pass: { page: 2, cursor: "2", newest: quote.idstr, full: false } });
-    expect(first.some(r => r.native_id === quote.idstr)).toBe(true);
-    expect(first.some(r => r.native_id === post.idstr)).toBe(false);
+    expect(first.some(r => r.id === quote.idstr)).toBe(true);
+    expect(first.some(r => r.id === post.idstr)).toBe(false);
     const asked = [];
     const done = await sync(feed([quote, post, plain], undefined, n => asked.push(n)), { ...options, state: paused }, stored(second), skip);
     expect(asked).toEqual([2, 3]);
     expect(done).toEqual({ uid, posts: quote.idstr });
-    expect(second.some(r => r.native_id === quote.idstr)).toBe(false);
-    expect(second.some(r => r.native_id === post.idstr)).toBe(true);
+    expect(second.some(r => r.id === quote.idstr)).toBe(false);
+    expect(second.some(r => r.id === post.idstr)).toBe(true);
   } finally {
     setSystemTime();
   }
@@ -177,6 +177,6 @@ test("the notice left by a deleted post is not written as that post", () => {
   const records = recordsFor("weibo", { idstr: "1", screen_name: "alex" });
   const notice = { idstr: "3", text_raw: "deleted", user: null };
   const groups = records.post({ idstr: "2", user: { idstr: "1" }, text_raw: "see this", retweeted_status: notice });
-  const written = groups.flatMap(group => group.records).filter(record => record.type === "entry");
-  expect(written.map(record => record.native_id)).toEqual(["2"]);
+  const written = groups.flatMap(group => group.records).filter(record => record.type !== "account");
+  expect(written.map(record => record.id)).toEqual(["2"]);
 });

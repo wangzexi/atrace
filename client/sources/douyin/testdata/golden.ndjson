@@ -1,10 +1,9 @@
-{"type":"account","source":"douyin","native_id":"1001","name":"alex","is_self":true}
-{"type":"container","source":"douyin","native_id":"public","kind":"feed"}
-{"type":"entry","source":"douyin","native_id":"101","container_native_id":"public","actor_native_id":"1001","kind":"post","ts":1700000000000,"observed_at":1796083200000,"state":"live","text":"Hello #topic [微笑]","attrs":{"url":"https://www.douyin.com/video/101"},"blobs":[{"idx":0,"kind":"image","sha256":"431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460","name":"sha256:431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460","mime":"image/png"}]}
-{"type":"account","source":"douyin","native_id":"1002","name":"alex","is_self":false}
-{"type":"entry","source":"douyin","native_id":"102","container_native_id":"public","actor_native_id":"1002","kind":"post","ts":1700000001000,"observed_at":1796083200000,"state":"live","text":"Another","attrs":{"url":"https://www.douyin.com/video/102"}}
-{"type":"entry","source":"douyin","native_id":"like:1001:102","container_native_id":"public","actor_native_id":"1001","kind":"like","ref_native_id":"102","ts":0,"observed_at":1796083200000,"state":"live"}
-{"type":"entry","source":"douyin","native_id":"102","container_native_id":"public","actor_native_id":"1002","kind":"post","ts":1700000001000,"observed_at":1796083200000,"state":"live","text":"Another","attrs":{"url":"https://www.douyin.com/video/102"}}
-{"type":"entry","source":"douyin","native_id":"bookmark:1001:102","container_native_id":"public","actor_native_id":"1001","kind":"bookmark","ref_native_id":"102","ts":0,"observed_at":1796083200000,"state":"live"}
-{"type":"entry","source":"douyin","native_id":"102","container_native_id":"public","actor_native_id":"1002","kind":"post","ts":1700000001000,"observed_at":1796083200000,"state":"live","text":"Another","attrs":{"url":"https://www.douyin.com/video/102"}}
-{"type":"entry","source":"douyin","native_id":"bookmark:1001:102","container_native_id":"public","actor_native_id":"1001","kind":"bookmark","ref_native_id":"102","ts":0,"observed_at":1796083200000,"state":"live"}
+{"type":"account","source":"douyin","id":"1001","name":"alex","raw":null}
+{"type":"post","source":"douyin","id":"101","author":"1001","text":"Hello #topic [微笑]","title":null,"url":"https://www.douyin.com/video/101","files":[{"kind":"image","sha256":"431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460","original_url":"https://p3-example.douyinpic.com/image.png","name":null,"still_sha256":null}],"ts":1700000000000,"raw":null}
+{"type":"account","source":"douyin","id":"1002","name":"alex","raw":null}
+{"type":"post","source":"douyin","id":"102","author":"1002","text":"Another","title":null,"url":"https://www.douyin.com/video/102","files":[],"ts":1700000001000,"raw":null}
+{"type":"like","source":"douyin","id":"like:1001:102","author":"1001","ref":"102","ts":null,"raw":null}
+{"type":"post","source":"douyin","id":"102","author":"1002","text":"Another","title":null,"url":"https://www.douyin.com/video/102","files":[],"ts":1700000001000,"raw":null}
+{"type":"bookmark","source":"douyin","id":"bookmark:1001:102","author":"1001","ref":"102","ts":null,"raw":null}
+{"type":"post","source":"douyin","id":"102","author":"1002","text":"Another","title":null,"url":"https://www.douyin.com/video/102","files":[],"ts":1700000001000,"raw":null}
+{"type":"bookmark","source":"douyin","id":"bookmark:1001:102","author":"1001","ref":"102","ts":null,"raw":null}

@@ -48,8 +48,8 @@ test("stars are read newest first until the saved one and stored oldest first", 
   const saved = [];
   const state = await sync(pageFor(stars), { ...options, state: { login: "alex", stars: "example/two" } }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip);
   expect(state).toEqual({ login: "alex", stars: "example/four" });
-  expect(saved.filter(r => r.kind === "bookmark").map(r => r.ref_native_id)).toEqual(["example/three", "example/four"]);
-  expect(saved.filter(r => r.kind === "bookmark").every(r => r.native_id === `bookmark:alex:${r.ref_native_id}`)).toBe(true);
+  expect(saved.filter(r => r.type === "bookmark").map(r => r.ref)).toEqual(["example/three", "example/four"]);
+  expect(saved.filter(r => r.type === "bookmark").every(r => r.id === `bookmark:alex:${r.ref}`)).toBe(true);
 });
 
 test("a refresh reads one repository again and stores no star", async () => {
@@ -59,8 +59,8 @@ test("a refresh reads one repository again and stores no star", async () => {
     evaluate: async fn => (fn.toString().includes("og:url") ? { path: "/example/tool", description: "A tool" } : "alex"),
   };
   expect(await sync(page, { ...options, targets: ["example/tool"] }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip)).toBeUndefined();
-  expect(saved.some(r => r.kind === "bookmark")).toBe(false);
-  expect(saved.find(r => r.kind === "post")).toMatchObject({ native_id: "example/tool", text: "A tool" });
+  expect(saved.some(r => r.type === "bookmark")).toBe(false);
+  expect(saved.find(r => r.type === "post")).toMatchObject({ id: "example/tool", text: "A tool" });
 });
 
 test("not logged in and platform blocks are told apart", async () => {

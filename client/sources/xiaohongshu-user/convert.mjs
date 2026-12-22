@@ -1,4 +1,4 @@
-// The signed address is used only for downloading; attrs keep the stable address.
+// The signed address is used only for downloading; files keep the stable address.
 function imageOf(value) {
   if (!value) return;
   const source = new URL(value.replace(/^http:/, "https:"));
@@ -14,15 +14,15 @@ export function videoOf(note) {
   return source ? source.replace(/^http:/, "https:") : "";
 }
 
-export function recordsFor(source, me, self = true) {
-  const account = (id, name) => id ? [{ type: "account", source, native_id: id, name: name || "", is_self: self && id === me.id }] : [];
-  const entry = (kind, id, actor, ref, ts, text, attrs) => ({ type: "entry", source, native_id: id, container_native_id: "public", actor_native_id: actor || "unknown", kind, ...(ref ? { ref_native_id: ref } : {}), ts: ts || 0, observed_at: Date.now(), state: "live", ...(text !== undefined ? { text, attrs } : {}) });
+export function recordsFor(source, me) {
+  const account = (id, name) => id ? [{ type: "account", source, id, name: name || id, raw: null }] : [];
   const url = id => `https://www.xiaohongshu.com/explore/${id}`;
   function post(card, note) {
     const media = (note.images || []).map(imageOf).filter(Boolean);
     if (note.video) { const u = new URL(note.video); const source = u.href; u.search = u.hash = ""; media.push({ url: u.href, source, kind: "video" }); }
-    const attrs = { ...(note.title || card.title ? { title: note.title || card.title } : {}), url: url(card.id) };
-    return { records: [entry("post", card.id, me.id, null, note.time || card.time, String(note.desc || "").replace(/\[话题\]#?/g, ""), attrs)], media };
+    const record = { type: "post", source, id: card.id, author: me.id, text: String(note.desc || "").replace(/\[话题\]#?/g, "") || null,
+      title: note.title || card.title || null, url: url(card.id), files: [], ts: note.time || card.time || null, raw: null };
+    return { records: [record], media };
   }
   function comment(noteId, item) {
     if (!/^[0-9a-f]{24}$/.test(item.id || "")) return;
@@ -33,8 +33,8 @@ export function recordsFor(source, me, self = true) {
     let text = item.rich || item.text || "";
     if (item.reply) text = text.replace(/^回复\s*\S+\s*[:：]\s*/, "");
     if (item.pictures?.length && !media.length) text = `${text} [图片]`.trim();
-    const attrs = { url: url(noteId) };
-    return { records: [...account(id, item.author), entry("comment", item.id, id, ref, Date.parse(item.published) || 0, text, attrs)], media };
+    const record = { type: "comment", source, id: item.id, author: id || "unknown", ref, text: text || null, url: url(noteId), files: [], ts: Date.parse(item.published) || null, raw: null };
+    return { records: [...account(id, item.author), record], media };
   }
-  return { start: { records: [...account(me.id, me.name), { type: "container", source, native_id: "public", kind: "feed" }] }, post, comment };
+  return { start: { records: account(me.id, me.name) }, post, comment };
 }

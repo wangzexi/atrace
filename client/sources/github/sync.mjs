@@ -12,12 +12,14 @@ function delay(min, max) {
 
 export function writer({ server, token, dry }, request = fetch) {
   return async function put(...groups) {
-    const lines = groups.flatMap(({ records }) => records.map(record => JSON.stringify(record)));
-    if (dry) return lines.forEach(line => console.log(line));
-    const headers = { "Content-Type": "application/x-ndjson" };
+    const records = groups.flatMap(({ records }) => records);
+    if (dry) return records.forEach(record => console.log(JSON.stringify(record)));
+    const headers = { "Content-Type": "application/json" };
     if (token) headers.Authorization = "Bearer " + token;
-    const response = await request(server + "/v1/put", { method: "POST", headers, body: lines.join("\n") + "\n" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    for (const record of records) {
+      const response = await request(server + "/api/records", { method: "POST", headers, body: JSON.stringify(record) });
+      if (!response.ok) throw new Error("HTTP " + response.status + ": " + (await response.text()).slice(0, 2000));
+    }
   };
 }
 

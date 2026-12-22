@@ -32,37 +32,32 @@ export function pinBody(entry) {
 
 export function recordsFor(source, me) {
   const uid = idOf(me.id), accounts = new Set([uid]);
-  const base = (kind, native_id, actor_native_id, ref_native_id, ts) => ({ type: "entry", source, native_id, container_native_id: "public", actor_native_id, kind, ref_native_id, ts: time(ts), observed_at: Date.now(), state: "live" });
+  const moment = value => time(value) || null;
   function post(entry, body) {
     const id = idOf(entry?.id);
     if (!id || entry.is_deleted || !["answer", "article", "pin"].includes(entry.type)) return;
-    const native_id = entry.type + ":" + id;
     const author = idOf(entry.author?.id);
     const records = [];
     if (author && !accounts.has(author)) {
       accounts.add(author);
-      records.push({ type: "account", source, native_id: author, name: entry.author.name || "" });
+      records.push({ type: "account", source, id: author, name: entry.author.name || author, raw: null });
     }
     const media = [...new Map(body.attachment.map(image).filter(Boolean).map(file => [file.url, file])).values()];
     const question = idOf(entry.question?.id);
     const url = entry.type === "article" ? `https://zhuanlan.zhihu.com/p/${id}` : entry.type === "pin" ? `https://www.zhihu.com/pin/${id}` : question ? `https://www.zhihu.com/question/${question}/answer/${id}` : `https://www.zhihu.com/answer/${id}`;
-    const attrs = {};
-    const title = entry.question?.title || entry.title;
-    if (title) attrs.title = title;
-    attrs.url = url;
-    records.push({ ...base("post", native_id, author || "unknown", undefined, entry.created_time ?? entry.created), text: body.content, attrs });
+    records.push({ type: "post", source, id: entry.type + ":" + id, author: author || "unknown", text: body.content || null, title: entry.question?.title || entry.title || null,
+      url, files: [], ts: moment(entry.created_time ?? entry.created), raw: null });
     return { records, media: media.slice(0, 9) };
   }
-  function reaction(kind, ref, timestamp) {
-    return { records: [base(kind, `${kind}:${uid}:${ref}`, uid, ref, timestamp)] };
+  function reaction(type, ref, timestamp) {
+    return { records: [{ type, source, id: `${type}:${uid}:${ref}`, author: uid, ref, ts: moment(timestamp), raw: null }] };
   }
+  // A highlight is the owner's selection from an answer or article: a comment on it.
   function highlight(segment) {
     const id = idOf(segment.id), src = segment.source_content, sid = idOf(src?.token ?? src?.id);
     if (!id || !sid || !segment.content?.trim() || !["answer", "article"].includes(src.type)) return;
     const ref = `${src.type}:${sid}`, native = `highlight:${id}`;
-    const attrs = {};
-    if (src.url) attrs.url = src.url;
-    return { ref, native, group: { records: [{ ...base("post", native, uid, ref), text: segment.content.trim(), attrs }] } };
+    return { ref, native, group: { records: [{ type: "comment", source, id: native, author: uid, ref, text: segment.content.trim(), url: src.url || null, files: [], ts: null, raw: null }] } };
   }
-  return { start: { records: [{ type: "account", source, native_id: uid, name: me.name || "", is_self: true }, { type: "container", source, native_id: "public", kind: "feed" }] }, post, reaction, highlight };
+  return { start: { records: [{ type: "account", source, id: uid, name: me.name || uid, raw: null }] }, post, reaction, highlight };
 }

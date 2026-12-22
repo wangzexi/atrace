@@ -289,12 +289,10 @@ export function recordsFor(source, me, name = "") {
   function account(user) {
     if (!user.id || accounts.has(user.id)) return [];
     accounts.add(user.id);
-    return [{ type: "account", source, native_id: user.id, name: user.name || "", is_self: user.id === me }];
+    return [{ type: "account", source, id: user.id, name: user.name || user.id, raw: null }];
   }
-  function entry(kind, id, actor, ref, tweet) {
-    return { type: "entry", source, native_id: id, container_native_id: "public", actor_native_id: actor || "unknown", kind,
-      ...(ref ? { ref_native_id: ref } : {}), ts: Date.parse(tweet?.legacy?.created_at) || 0, observed_at: Date.now(), state: "live" };
-  }
+  const moment = tweet => Date.parse(tweet?.legacy?.created_at) || null;
+  // A tweet that replies is a comment, one that quotes another is a repost with its own words, any other a post.
   function note(tweet, ref) {
     const user = userOf(tweet);
     const doc = noteDocument(tweet, attachmentsOf(tweet));
@@ -304,20 +302,27 @@ export function recordsFor(source, me, name = "") {
       address.search = ""; address.hash = "";
       return { kind: item.type.toLowerCase(), url: address.href, source };
     });
-    const attrs = { ...(doc.name ? { title: doc.name } : {}), url: doc.url };
     let text = doc.content;
     const quoted = tweet.legacy.is_quote_status && unwrap(tweet.quoted_status_result?.result);
     if (quoted) text = withoutTrailingLink(text, statusUrl(quoted));
     const parent = tweet.legacy.in_reply_to_status_id_str;
-    return { records: [...account(user), { ...entry(parent ? "comment" : "post", tweet.rest_id, user.id, parent || ref, tweet), text, attrs }], media };
+    const base = { source, id: tweet.rest_id, author: user.id || "unknown" };
+    const rest = { text: text || null, url: doc.url, files: [], ts: moment(tweet), raw: null };
+    const reference = parent || ref;
+    const record = reference ? { type: parent ? "comment" : "repost", ...base, ref: reference, ...rest }
+      : { type: "post", ...base, text: rest.text, title: doc.name || null, url: rest.url, files: [], ts: rest.ts, raw: null };
+    return { records: [...account(user), record], media };
   }
   function post(tweet) {
     const retweet = unwrap(tweet.legacy.retweeted_status_result?.result);
-    if (retweet && userOf(tweet).id === me) return [note(retweet), { records: [entry("repost", "announce/x:post:" + tweet.rest_id, me, retweet.rest_id, tweet)] }];
+    if (retweet && userOf(tweet).id === me) {
+      return [note(retweet), { records: [{ type: "repost", source, id: tweet.rest_id, author: me, ref: retweet.rest_id, text: null, url: null, files: [], ts: moment(tweet), raw: null }] }];
+    }
     const quoted = tweet.legacy.is_quote_status && unwrap(tweet.quoted_status_result?.result);
     return [...(quoted ? [note(quoted)] : []), note(tweet, quoted?.rest_id)];
   }
-  return { start: { records: [...account({ id: me, name }), { type: "container", source, native_id: "public", kind: "feed" }] }, post,
-    reaction: (tweet, kind) => [note(tweet), { records: [entry(kind, `${kind}:${me}:${tweet.rest_id}`, me, tweet.rest_id)] }],
+  return { start: { records: account({ id: me, name }) }, post,
+    // Reactions lack a timestamp.
+    reaction: (tweet, type) => [note(tweet), { records: [{ type, source, id: `${type}:${me}:${tweet.rest_id}`, author: me, ref: tweet.rest_id, ts: null, raw: null }] }],
     comment: tweet => note(tweet) };
 }

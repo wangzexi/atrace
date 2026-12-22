@@ -21,37 +21,37 @@ function pictures(item) {
 export function recordsFor(source, user) {
   const uid = id(user.mid), accounts = new Set();
   function account(author) {
-    const native_id = id(author?.mid);
-    if (!native_id || accounts.has(native_id)) return [];
-    accounts.add(native_id);
-    return [{ type: "account", source, native_id, name: author.name || author.uname || "", is_self: native_id === uid }];
+    const mid = id(author?.mid);
+    if (!mid || accounts.has(mid)) return [];
+    accounts.add(mid);
+    return [{ type: "account", source, id: mid, name: author.name || author.uname || mid, raw: null }];
   }
-  function entry(kind, native_id, actor_native_id, ref_native_id, ts = 0) {
-    return { type: "entry", source, native_id, container_native_id: "public", actor_native_id: actor_native_id || "unknown", kind, ref_native_id, ts, observed_at: Date.now(), state: "live" };
-  }
+  const words = value => value || null;
+  const moment = value => time(value) || null;
   function video(v) {
-    const native = "video:" + v.bvid, owner = v.owner || v.upper, media = [image(v.pic || v.cover)].filter(Boolean);
-    const attrs = { title: v.title || "", url: "https://www.bilibili.com/video/" + v.bvid };
-    const summary = String(v.desc || v.intro || "").trim();
-    return { records: [...account(owner), { ...entry("post", native, id(owner?.mid), undefined, time(v.pubdate || v.pubtime)), text: summary && summary !== "-" ? summary : "", attrs }], media };
+    const owner = v.owner || v.upper, summary = String(v.desc || v.intro || "").trim();
+    const record = { type: "post", source, id: "video:" + v.bvid, author: id(owner?.mid) || "unknown", text: summary && summary !== "-" ? summary : null,
+      title: v.title || null, url: "https://www.bilibili.com/video/" + v.bvid, files: [], ts: moment(v.pubdate || v.pubtime), raw: null };
+    return { records: [...account(owner), record], media: [image(v.pic || v.cover)].filter(Boolean) };
   }
+  // A dynamic that forwards another one is a repost, with the forwarder's own words when there are any.
   function note(item, ref) {
-    const author = item.modules?.module_author, native = "dynamic:" + item.id_str, media = pictures(item);
-    const attrs = { url: "https://www.bilibili.com/opus/" + item.id_str };
-    return { records: [...account(author), { ...entry("post", native, id(author?.mid), ref, time(author?.pub_ts)), text: text(item), attrs }], media };
+    const author = item.modules?.module_author, base = { source, id: "dynamic:" + item.id_str, author: id(author?.mid) || "unknown" };
+    const rest = { text: words(text(item)), url: "https://www.bilibili.com/opus/" + item.id_str, files: [], ts: moment(author?.pub_ts), raw: null };
+    const record = ref ? { type: "repost", ...base, ref, ...rest } : { type: "post", ...base, text: rest.text, title: null, url: rest.url, files: [], ts: rest.ts, raw: null };
+    return { records: [...account(author), record], media: pictures(item) };
   }
   function dynamic(item) {
     if (id(item.modules?.module_author?.mid) !== uid) return [];
     if (item.type !== "DYNAMIC_TYPE_FORWARD" || !item.orig?.id_str) return [note(item)];
-    const ref = "dynamic:" + item.orig.id_str;
-    const original = note(item.orig);
-    if (!/^\s*(转发动态)?\s*$/.test(text(item))) return [original, note(item, ref)];
-    return [original, { records: [entry("repost", "announce/bilibili:dynamic:" + item.id_str, uid, ref, time(item.modules?.module_author?.pub_ts))] }];
+    const own = note(item, "dynamic:" + item.orig.id_str);
+    if (/^\s*(转发动态)?\s*$/.test(text(item))) own.records.at(-1).text = null;
+    return [note(item.orig), own];
   }
-  function reaction(v, kind) {
+  // Only a favorite has a time.
+  function reaction(v, type) {
     const target = "video:" + v.bvid;
-    const native = kind + ":" + uid + ":" + target;
-    return [video(v), { records: [entry(kind, native, uid, target, time(kind === "bookmark" ? v.fav_time || v.time : 0))] }];
+    return [video(v), { records: [{ type, source, id: type + ":" + uid + ":" + target, author: uid, ref: target, ts: type === "bookmark" ? moment(v.fav_time || v.time) : null, raw: null }] }];
   }
-  return { start: { records: [...account(user), { type: "container", source, native_id: "public", kind: "feed" }] }, video, dynamic, reaction };
+  return { start: { records: account(user) }, video, dynamic, reaction };
 }

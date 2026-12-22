@@ -34,7 +34,7 @@ test("uploads only missing blobs and keeps credentials on core requests", async 
       return new Response(null, { status: init.method === "HEAD" && !known ? 404 : 200 });
     }, skip, image);
     await put(recordsFor("bilibili", data.user).video(data.video));
-    expect(calls).toEqual(known ? ["HEAD", "POST"] : ["HEAD", "PUT", "POST"]);
+    expect(calls).toEqual(known ? ["HEAD", "POST", "POST"] : ["HEAD", "PUT", "POST", "POST"]);
   }
 });
 
@@ -47,7 +47,7 @@ test("refresh reads only requested IDs", async () => {
   }};
   await sync(page, { ...options, targets: ["video:BV1234567890", "dynamic:101"] }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip);
   expect(paths).toEqual(["/x/web-interface/nav", "/x/web-interface/view", "/x/polymer/web-dynamic/v1/detail"]);
-  expect(saved.filter(x => x.kind === "post")).toHaveLength(2);
+  expect(saved.filter(x => x.type === "post")).toHaveLength(2);
 });
 
 test("login and blocks stop immediately", async () => {
@@ -76,5 +76,5 @@ test("checkpoints stop each list and advance after writes", async () => {
   const next = await sync(page, { ...options, state }, (...groups) => saved.push(...groups.flatMap(g => g.records)), skip);
   expect(next).toEqual({ uid: "1", coins: newer.bvid, likes: newer.bvid, "folder:5": newer.bvid, dynamics: "104" });
   expect(paths.filter(p => p.endsWith("/resource/list"))).toHaveLength(1);
-  expect(saved.filter(r => r.kind === "like")).toHaveLength(1);
+  expect(saved.filter(r => r.type === "like")).toHaveLength(1);
 });

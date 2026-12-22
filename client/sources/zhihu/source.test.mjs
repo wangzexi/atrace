@@ -8,7 +8,7 @@ test("converts posts, reactions and highlights into the migration shape", async 
   try {
     const source = recordsFor("zhihu", fixture.me);
     const post = source.post(fixture.answer, fixture.body);
-    expect(post.records.at(-1).native_id).toBe("answer:123");
+    expect(post.records.at(-1).id).toBe("answer:123");
     expect(post.media[0].source).toContain("signature=synthetic");
     expect(targetOf("zhihu:answer:123")).toEqual({ type: "answer", id: "123" });
     const highlight = source.highlight({ id: "12", content: "Example", source_content: { type: "answer", id: "123", url: "https://example.com/" } });

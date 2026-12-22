@@ -11,7 +11,7 @@ test("synthetic responses produce the golden records", async () => {
   const lines = [];
   const log = spyOn(console, "log").mockImplementation(line => lines.push(line));
   try {
-    const r = recordsFor("xiaohongshu-user", me, false);
+    const r = recordsFor("xiaohongshu-user", me);
     const put = writer({ dry: true });
     await put(r.start, r.post(card, note));
     await put(r.comment(card.id, { id: "000000000000000000000004", profile: "/user/profile/000000000000000000000003", author: "alex", text: "hello [微笑]", pictures: [] }));
@@ -34,7 +34,7 @@ test("a media file the CDN refuses costs that file, not the run", async () => {
   try {
     const put = writer({ dry: true }, undefined, async () => {}, async () => new Response("", { status: 403 }));
     const file = { url: "https://sns-img.xhscdn.com/a", source: "https://sns-img.xhscdn.com/a", kind: "image" };
-    await put({ records: [{ type: "entry", native_id: "1" }], media: [file] });
+    await put({ records: [{ type: "post", id: "1", files: [] }], media: [file] });
   } finally { log.mockRestore(); warn.mockRestore(); }
   expect(lines).toHaveLength(1);
   expect(JSON.parse(lines[0]).blobs).toBeUndefined();
