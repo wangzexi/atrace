@@ -268,10 +268,38 @@
 => 200 {"state":"public"}
 访客 GET /api/timeline?types=post
 => 200 {"items":[{"ref":"$q"}]}
-访客 GET /api/timeline?types=repost,like
+访客 GET /api/timeline?types=quote,like
 => 200 {"items":[{"ref":"$l"},{"ref":"$r"}]}
+访客 GET /api/timeline?types=repost
+=> 200 = {"items":[],"next":null}
 访客 GET /api/timeline?types=comment
 => 200 {"items":[{"ref":"$c"}]}
+
+## 转发分两种：带自己的话是 quote，不带是 repost
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"q","author":"me","text":"原帖","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r1","author":"me","ref":"q","text":null,"url":null,"files":[],"ts":2000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r1
+=> 200
+记 plain ref
+主人 PATCH /admin/items/$plain {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"repost","source":"weibo","id":"r2","author":"me","ref":"q","text":"说得好","url":null,"files":[],"ts":3000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/r2
+=> 200
+记 words ref
+主人 PATCH /admin/items/$words {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/timeline?types=repost
+=> 200 {"items":[{"ref":"$plain"}]}
+访客 GET /api/timeline?types=quote
+=> 200 {"items":[{"ref":"$words"}]}
 
 ## 会话的类型叫 session
 源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
@@ -305,7 +333,7 @@
 
 ## 类型写错，指出哪里
 访客 GET /api/timeline?types=post,photo
-=> 400 {"errors":[{"code":"invalid","path":"types","expected":"post | comment | repost | like | bookmark | session"}]}
+=> 400 {"errors":[{"code":"invalid","path":"types","expected":"post | quote | comment | repost | like | bookmark | session"}]}
 
 ## 时间线是第一个人的；别人的帖子公开了也只能按地址打开
 源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}

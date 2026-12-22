@@ -78,17 +78,22 @@ func apply(tx *sql.Tx, rec int64, source, id, kind, body string, at int64) error
 		}
 		return nil
 	}
+	quote := 0
+	if kind == "repost" && text("text") != nil {
+		quote = 1
+	}
 	var ts any
 	if n, ok := m["ts"].(float64); ok {
 		ts = int64(n)
 	}
-	if _, err := tx.Exec(`INSERT INTO cache_entry(source, id, kind, rec, author, session, ref, ts, first_at, gone) VALUES(?,?,?,?,?,?,?,?,?,?)
+	if _, err := tx.Exec(`INSERT INTO cache_entry(source, id, kind, rec, author, session, ref, quote, ts, first_at, gone) VALUES(?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(source, id) DO UPDATE SET gone = excluded.gone,
 		  author = CASE WHEN excluded.gone = 1 THEN author ELSE excluded.author END,
 		  session = CASE WHEN excluded.gone = 1 THEN session ELSE excluded.session END,
 		  ref = CASE WHEN excluded.gone = 1 THEN ref ELSE excluded.ref END,
+		  quote = CASE WHEN excluded.gone = 1 THEN quote ELSE excluded.quote END,
 		  ts = CASE WHEN excluded.gone = 1 THEN ts ELSE excluded.ts END`,
-		source, id, kind, rec, text("author"), text("session"), text("ref"), ts, at, gone); err != nil {
+		source, id, kind, rec, text("author"), text("session"), text("ref"), quote, ts, at, gone); err != nil {
 		return err
 	}
 	if files, ok := m["files"].([]any); ok {

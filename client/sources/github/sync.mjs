@@ -52,7 +52,7 @@ export async function sync(page, options, put, wait = delay) {
     // A refresh reads each repository again: what its page shows now, stored as the stars store it, without the star.
     for (const target of new Set(options.targets)) {
       const fullName = targetRepoOf(target);
-      if (!fullName) throw new Error("Expected a GitHub repository native ID");
+      if (!fullName) throw new Error("Expected a GitHub repository ID");
       await open("https://github.com/" + fullName);
       const found = await page.evaluate(() => ({
         path: new URL(document.querySelector('meta[property="og:url"]')?.content || location.href).pathname,

@@ -2,7 +2,7 @@
 
 核心只管存数据：**数据源交上来的每一个不同的快照都留着，读的时候给最后收到的那个。** 列表、搜索、时间线、删除、公开、人物、通知是核心之上的视图层，不在这里。
 
-服务端已经按这一页实现（[server/core](../server/core)），启动时加 `--core-dir <目录>` 开启；不兼容旧接口和旧数据。目前只有 Claude Code 数据源用它。夹具在 [server/behavior/testdata](../server/behavior/testdata)。
+服务端已经按这一页实现（[server/core](../server/core)），启动时加 `--core-dir <目录>` 开启；不兼容旧接口和旧数据。所有数据源都用它。夹具在 [server/behavior/testdata](../server/behavior/testdata)。
 
 ## 接口
 

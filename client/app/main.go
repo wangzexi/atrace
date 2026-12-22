@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/egoist/mygo"
@@ -117,11 +116,6 @@ func (a *app) ready() {
 			if err := mygo.Shell.OpenPath(directory); err != nil {
 				mygo.Dialog.Error("数据源目录", err.Error())
 			}
-		}},
-		{Label: "复制 CLI 说明", Click: func(*mygo.MenuItem, *mygo.Window) {
-			path := filepath.Join(cfg.bin, "..", "Resources", "bin", "atrace")
-			quoted := "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
-			mygo.Clipboard.WriteText(quoted + " --help")
 		}},
 		updater.MenuItem(), mygo.Separator(),
 		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},

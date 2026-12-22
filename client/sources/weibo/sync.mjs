@@ -71,7 +71,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     }
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 100 * 1024 * 1024) {
-      console.warn("Media exceeds the core upload limit", file.url);
+      console.warn("Media over 100 MB skipped", file.url);
       return;
     }
     if (file.kind === "video" && (file.motion || !mime.startsWith("video/"))) mime = motionMime(bytes);
@@ -183,7 +183,7 @@ export async function sync(page, options, put, wait = delay) {
   if (options.targets.length) {
     for (const target of new Set(options.targets)) {
       const id = target;
-      if (!/^\d{1,25}$/.test(id)) throw new Error("Expected a Weibo post native ID");
+      if (!/^\d{1,25}$/.test(id)) throw new Error("Expected a Weibo post ID");
       const result = await read("statuses/show?id=" + id);
       const status = result.data?.mid || result.data?.idstr ? result.data : result;
       if (idOf(status) !== id) throw new Error("Unexpected Weibo post ID");

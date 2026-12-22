@@ -301,7 +301,7 @@ func main() {
 	token := f.String("token", os.Getenv("ATRACE_TOKEN"), "token")
 	source := f.String("source", os.Getenv("ATRACE_SOURCE"), "source")
 	device := f.String("device", os.Getenv("ATRACE_DEVICE"), "device")
-	target := f.String("target", os.Getenv("ATRACE_TARGET"), "session native ID")
+	target := f.String("target", os.Getenv("ATRACE_TARGET"), "session ID")
 	dir := f.String("dir", filepath.Join(home, ".pi", "agent", "sessions"), "sessions directory")
 	_ = f.Parse(os.Args[2:])
 	if e := syncDir(context.Background(), *dir, *source, *device, *server, *token, *target); e != nil {

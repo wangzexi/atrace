@@ -88,7 +88,7 @@ export async function sync(page, options, put, wait = delay) {
   }
   if (options.targets.length) {
     for (const target of new Set(options.targets)) {
-      const id = target.replace(/^douyin:video:/, "");
+      const id = target;
       if (!/^\d{1,25}$/.test(id)) throw new Error("Expected a Douyin video ID");
       const body = await read("/aweme/v1/web/aweme/detail/", { aweme_id: id });
       if (idOf(body.aweme_detail) !== id) throw new Error("Unexpected Douyin video ID");

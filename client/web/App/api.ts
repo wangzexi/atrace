@@ -118,7 +118,7 @@ export function siteInfo(): Promise<Site | null> {
 }
 
 const KIND_TYPES: Record<Kind, string> = {
-  Create: 'post',
+  Create: 'post,quote',
   Reply: 'comment',
   Announce: 'repost',
   Like: 'like',

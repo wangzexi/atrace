@@ -119,12 +119,12 @@ func TestConversationKeepsWordsAndToolNamesOnly(t *testing.T) {
 			t.Fatalf("%q leaked: %s", leaked, raw)
 		}
 	}
-	if len(ls) != 6 { // two accounts, the container, the question, the tool call, the answer
+	if len(ls) != 6 { // two accounts, the session, the question, the tool call, the answer
 		t.Fatalf("got %d records: %s", len(ls), raw)
 	}
 	meta := ls[2]["meta"].(map[string]any)
 	if ls[2]["title"] != "Build check" || meta["platform"] != "Antigravity" || meta["cwd"] != "/Users/alex/work/app" || meta["device"] != "laptop" {
-		t.Fatalf("container %v", ls[2])
+		t.Fatalf("session %v", ls[2])
 	}
 	if ls[0]["name"] != "Alex" || ls[1]["name"] != "Antigravity" {
 		t.Fatalf("accounts %v %v", ls[0], ls[1])
@@ -158,7 +158,7 @@ func TestTitleFallsBackToTheFirstWordsAndNestedRunsAreSkipped(t *testing.T) {
 
 func TestSyncPutsEachConversationOnce(t *testing.T) {
 	dir := fixture(t)
-	containers := 0
+	sessions := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/records" || r.Header.Get("Authorization") != "Bearer token" {
 			t.Errorf("unexpected request %s %q", r.URL.Path, r.Header.Get("Authorization"))
@@ -166,15 +166,15 @@ func TestSyncPutsEachConversationOnce(t *testing.T) {
 		var m map[string]any
 		json.NewDecoder(r.Body).Decode(&m)
 		if m["type"] == "session" {
-			containers++
+			sessions++
 		}
 	}))
 	defer server.Close()
 	if err := syncDir(context.Background(), dir, "agy-laptop", "laptop", server.URL, "token", ""); err != nil {
 		t.Fatal(err)
 	}
-	if containers != 2 {
-		t.Fatalf("want two conversations (the nested run skipped), got %d", containers)
+	if sessions != 2 {
+		t.Fatalf("want two conversations (the nested run skipped), got %d", sessions)
 	}
 }
 

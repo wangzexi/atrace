@@ -164,7 +164,8 @@ export function entryOf(item: Item, owner: boolean, branches = false): Entry {
       }
     }
     case 'repost':
-      return { ...base, type: 'Announce', post: r.text ? postOf(r, item.author) : null, quote: target }
+      // A repost with words of its own reads as a post that quotes.
+      return r.text ? { ...base, post: postOf(r, item.author), quote: target } : { ...base, type: 'Announce', quote: target }
     case 'like':
       return { ...base, type: 'Like', post: target, actor }
     case 'bookmark':

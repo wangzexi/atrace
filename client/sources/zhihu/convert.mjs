@@ -3,7 +3,7 @@ export function idOf(value) {
 }
 
 export function targetOf(value) {
-  const match = /^(?:zhihu:)?(answer|article|pin):([a-z0-9_-]{1,40})$/i.exec(value);
+  const match = /^(answer|article|pin):([a-z0-9_-]{1,40})$/i.exec(value);
   return match && { type: match[1], id: match[2] };
 }
 

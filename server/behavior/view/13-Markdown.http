@@ -110,3 +110,49 @@
 主人 GET /$p.md
 => 200
 不含 "raw"
+
+## 首页 Markdown 能搜索、筛选、翻页，参数和 /api/timeline 一样
+源:weibo POST /api/records {"type":"account","source":"weibo","id":"me","name":"阿青","raw":null}
+=> 200 {"result":"new"}
+主人 POST /admin/people {"name":"阿青","accounts":[{"source":"weibo","id":"me"}]}
+=> 200
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p1","author":"me","text":"爬山甲","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p1
+=> 200
+记 p1 ref
+主人 PATCH /admin/items/$p1 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p2","author":"me","text":"游泳乙","title":null,"url":null,"files":[],"ts":2000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p2
+=> 200
+记 p2 ref
+主人 PATCH /admin/items/$p2 {"state":"public"}
+=> 200 {"state":"public"}
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p3","author":"me","text":"爬山丙","title":null,"url":null,"files":[],"ts":3000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p3
+=> 200
+记 p3 ref
+主人 PATCH /admin/items/$p3 {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /index.md?q=爬山
+=> 200
+含 爬山甲 爬山丙
+不含 游泳乙
+访客 GET /index.md?limit=1
+=> 200
+含 爬山丙 下一页 /index.md?
+不含 爬山甲 游泳乙
+访客 GET /index.md?types=like
+=> 200
+不含 爬山甲 游泳乙 爬山丙
+访客 GET /index.md?types=photo
+=> 400 {"errors":[{"code":"invalid","path":"types"}]}
+访客 GET /index.md?state=private
+=> 403
+
+## 不存在的网页资源是 404，不是网页
+访客 GET /assets/nothing.js
+=> 404

@@ -48,13 +48,7 @@ fi
 rm -f build/runtime/bin/bun
 cp "$bun_binary" build/runtime/bin/bun
 chmod +x build/runtime/bin/bun
-cp ../cli/atrace build/runtime/cli.mjs
-cat > build/runtime/bin/atrace <<'CLI'
-#!/bin/sh
-bin="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-exec "$bin/bun" "$bin/../cli.mjs" "$@"
-CLI
-chmod +x build/runtime/bin/atrace
+rm -f build/runtime/cli.mjs build/runtime/bin/atrace
 # Python is also available on the Linux CI image; keep resources identical on either host.
 python3 - <<'PY'
 import shutil
@@ -67,7 +61,7 @@ app="$PWD/build/darwin-arm64/Atrace.app"
 # upstream signature and JIT entitlements; only sign the enclosing App here.
 if [[ "$(uname -s)" == Darwin ]]; then
   codesign --verify --deep --strict "$app"
-  "$app/Contents/Resources/bin/atrace" --help > /dev/null
+  "$app/Contents/Resources/bin/bun" --version > /dev/null
 else
   if [[ "$(uname -m)" != x86_64 ]]; then echo "Linux packaging currently requires x86_64" >&2; exit 1; fi
   signer="${XDG_CACHE_HOME:-$HOME/.cache}/atrace-app/rcodesign-0.29.0"

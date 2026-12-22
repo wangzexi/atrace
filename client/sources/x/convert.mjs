@@ -175,7 +175,7 @@ function tweetDocuments(tweet, { me }) {
 
   const retweeted = unwrap(tweet.legacy.retweeted_status_result?.result);
   if (retweeted) {
-    // A pure retweet: an Announce of the original, which is kept as a Note of its own author.
+    // A pure retweet: the original is kept as a post of its own author.
     entries.push(
       { role: "cited-author", document: personDocument(retweeted) },
       { role: "cited", document: noteDocument(retweeted, attachmentsOf(retweeted)) },

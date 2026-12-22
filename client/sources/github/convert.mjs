@@ -18,7 +18,7 @@ export function cardOf(item) {
   return { ...repo, description: String(item.description || "").replace(/\s+/g, " ").trim() };
 }
 
-// A target is a repository's native id, owner/name.
+// A target is a repository's id, owner/name.
 export function targetRepoOf(target) {
   return /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/.test(target) ? target : "";
 }

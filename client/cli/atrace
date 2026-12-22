@@ -1,9 +1,6 @@
 #!/usr/bin/env bun
 'use strict';
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
-const { homedir, hostname } = require('node:os');
-const { join, resolve } = require('node:path');
 
 function number(id) {
   const value = Number(id);
@@ -30,81 +27,8 @@ const commands = {
   alias: ['PUT', '/admin/items/:ref/alias', 'REF NAME|-', (ref, name) => ({ alias: name === '-' ? null : name })],
 };
 
-const localRoot = () => resolve(process.env.ATRACE_HOME || join(homedir(), '.atrace'));
-const sourceRoot = () => resolve(process.env.ATRACE_SOURCES || join(localRoot(), 'sources'));
 const serverBase = () => process.env.ATRACE_SERVER || 'http://127.0.0.1:8184';
-// The owner's token: the same one a data source writes with, when it has admin scope.
 const ownerHeaders = (extra = {}) => (process.env.ATRACE_TOKEN ? { Authorization: `Bearer ${process.env.ATRACE_TOKEN}`, ...extra } : { ...extra });
-
-async function runSource([name, ...flags]) {
-  const usage = '用法：atrace source <数据源> [--full | --target=ID]';
-  if (!name || name.startsWith('.') || name.includes('/')) throw Error(usage);
-  let target = '', full = false;
-  for (const flag of flags) {
-    if (flag === '--full') full = true;
-    else if (flag.startsWith('--target=') && flag.slice(9)) target = flag.slice(9);
-    else throw Error(usage);
-  }
-  if (target && full) throw Error(usage);
-  const folder = join(sourceRoot(), name);
-  const settings = JSON.parse(fs.readFileSync(join(folder, 'config.json'), 'utf8'));
-  if (!settings.cron) throw Error('数据源缺少 cron 设置');
-  const run = fs.statSync(join(folder, 'run'), { throwIfNoEntry: false });
-  const executable = run?.isFile() && (run.mode & 0o111);
-  if (!executable && !fs.statSync(join(folder, 'index.mjs'), { throwIfNoEntry: false })?.isFile())
-    throw Error('数据源缺少可执行的 run 或 index.mjs');
-  let config = {};
-  try { config = JSON.parse(fs.readFileSync(join(localRoot(), 'config.json'), 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const server = process.env.ATRACE_SERVER || config.server || 'http://127.0.0.1:8184';
-  const env = {
-    ...process.env,
-    ATRACE_SERVER: server,
-    ATRACE_HOME: localRoot(),
-    ATRACE_TOKEN: process.env.ATRACE_TOKEN ?? config.token ?? '',
-    ATRACE_SOURCE: name,
-    ATRACE_DEVICE: process.env.ATRACE_DEVICE || hostname(),
-  };
-  delete env.ATRACE_TARGET;
-  delete env.ATRACE_FULL;
-  if (target) env.ATRACE_TARGET = target;
-  if (full) env.ATRACE_FULL = '1';
-  const child = spawn(executable ? join(folder, 'run') : process.execPath, executable ? [] : ['index.mjs'], { cwd: folder, env, stdio: 'inherit', detached: true });
-  let stopped;
-  let escalation;
-  const signalGroup = (signal) => {
-    if (!child.pid) return;
-    try { process.kill(-child.pid, signal); }
-    catch (error) { if (error.code !== 'ESRCH') throw error; }
-  };
-  const stop = (exitCode) => {
-    if (stopped !== undefined) return;
-    stopped = exitCode;
-    signalGroup('SIGTERM');
-    escalation = setTimeout(() => signalGroup('SIGKILL'), 5_000);
-  };
-  const timeout = setTimeout(() => {
-    console.error('atrace: 数据源运行超过 60 分钟，任务已停止。');
-    stop(124);
-  }, 60 * 60 * 1_000);
-  const interrupt = () => stop(130);
-  const terminate = () => stop(143);
-  process.on('SIGINT', interrupt);
-  process.on('SIGTERM', terminate);
-  try {
-    const code = await new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', (code) => resolve(code ?? 1));
-    });
-    process.exitCode = stopped ?? code;
-  } finally {
-    clearTimeout(timeout);
-    clearTimeout(escalation);
-    if (stopped !== undefined) signalGroup('SIGKILL');
-    process.off('SIGINT', interrupt);
-    process.off('SIGTERM', terminate);
-  }
-}
 
 async function request(path, init = {}) {
   const response = await fetch(new URL(path, serverBase()), { redirect: 'error', signal: AbortSignal.timeout(60_000), ...init, headers: ownerHeaders(init.headers) });
@@ -156,7 +80,6 @@ async function runDownload([sha256, file]) {
 }
 
 async function main([name, ...args]) {
-  if (name === 'source') return runSource(args);
   if (name === 'submit') return runSubmit(args);
   if (name === 'get') return runGet(args);
   if (name === 'upload') return runUpload(args);
@@ -169,8 +92,6 @@ async function main([name, ...args]) {
   }
   if (!name || ['--help', '-h', 'help'].includes(name)) {
     const list = Object.entries(commands).map(([key, [, , usage]]) => `  ${key}${usage ? ` ${usage}` : ''}`);
-    const bundledExamples = join(import.meta.dir, 'examples');
-    const examples = fs.existsSync(bundledExamples) ? bundledExamples : join(import.meta.dir, '..', 'sources');
     console.log(`用法：atrace COMMAND [ARGS]
 
 命令：
@@ -179,19 +100,10 @@ ${list.join('\n')}
   get 来源 ID [--history]               读一条记录的最新版，或所有版本
   upload 文件 --type=类型/子类型          上传文件，打印它的 sha256
   download sha256 [文件]                取文件，不给文件名就写到标准输出
-  source <数据源> [--full | --target=ID]  手动运行本机已安装的数据源
-
-编写数据源：
-  参考目录：${examples}
-  数据源目录：${sourceRoot()}
-  按参考目录里的 AGENTS.md 编写数据源，复制最接近的一个再改。
 
 连接与认证：
-  ATRACE_HOME     本机工作目录，默认 ~/.atrace
   ATRACE_SERVER   服务地址，默认 http://127.0.0.1:8184
-  ATRACE_SOURCES  数据源目录，默认 ~/.atrace/sources
-  ATRACE_TOKEN    令牌：管理和读取需要 admin 范围，数据源写入需要 write 范围
-  ATRACE_DEVICE   设备显示名，默认本机名
+  ATRACE_TOKEN    令牌：管理和读取需要 admin 范围，写入需要 write 范围
 
 示例：
   atrace state k7x2m9ab public     公开一条（private 取消公开，deleted 删掉，可以再改回来）

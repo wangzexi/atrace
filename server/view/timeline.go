@@ -13,7 +13,8 @@ import (
 )
 
 var (
-	timelineTypes   = []string{"post", "comment", "repost", "like", "bookmark", "session"}
+	// A quote is a repost with words of its own; as a timeline type, repost is one without.
+	timelineTypes   = []string{"post", "quote", "comment", "repost", "like", "bookmark", "session"}
 	timelineParams  = map[string]bool{"types": true, "q": true, "regex": true, "state": true, "person": true, "limit": true, "after": true}
 	defaultPageSize = 50
 	maxPageSize     = 500
@@ -47,12 +48,19 @@ func bad(param, expected, got, message, hint string) *core.Refusal {
 	return core.Refuse(http.StatusBadRequest, "invalid", message, hint).At(param, expected, got)
 }
 
-func (v *View) timeline(w http.ResponseWriter, r *http.Request, as who) error {
+// page is what one request to the timeline asks for: its cards, and the cursor of the next page ("" at the end).
+type page struct {
+	rows  []*row
+	items []*item
+	next  string
+}
+
+// read answers the timeline's parameters; the JSON and the Markdown timeline are two ways of writing it.
+func (v *View) read(r *http.Request, as who) (*page, *core.Refusal, error) {
 	q := r.URL.Query()
 	for _, name := range sortedParams(q) {
 		if !timelineParams[name] {
-			core.Refuse(http.StatusBadRequest, "unknown", "不认识查询参数 "+name, "可用：types q regex state person limit after").At(name, "", "").Write(w)
-			return nil
+			return nil, core.Refuse(http.StatusBadRequest, "unknown", "不认识查询参数 "+name, "可用：types q regex state person limit after").At(name, "", ""), nil
 		}
 	}
 	one := func(name string) (string, bool, *core.Refusal) {
@@ -65,15 +73,14 @@ func (v *View) timeline(w http.ResponseWriter, r *http.Request, as who) error {
 		}
 		return values[0], true, nil
 	}
-	fail := func(no *core.Refusal) error { no.Write(w); return nil }
+	fail := func(no *core.Refusal) (*page, *core.Refusal, error) { return nil, no, nil }
 
 	state, _, no := one("state")
 	if no != nil {
 		return fail(no)
 	}
 	if as != owner && (q.Has("person") || state == "private" || state == "deleted") {
-		forbidden().Write(w)
-		return nil
+		return fail(forbidden())
 	}
 	if state != "" && state != "private" && state != "public" && state != "deleted" {
 		return fail(bad("state", "private | public | deleted", state, "state 写错了", "从 expected 里选一个"))
@@ -153,20 +160,19 @@ func (v *View) timeline(w http.ResponseWriter, r *http.Request, as who) error {
 		}
 		whose = v.personByID(id)
 		if whose == nil {
-			notFound().Write(w)
-			return nil
+			return fail(notFound())
 		}
 	}
 	if err := v.sync(); err != nil {
-		return err
+		return nil, nil, err
 	}
 	rows, err := v.selected(as, whose, kinds, state)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if text != "" {
 		if rows, err = v.search(as, rows, text, pattern); err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
 	start := 0
@@ -175,28 +181,38 @@ func (v *View) timeline(w http.ResponseWriter, r *http.Request, as who) error {
 			start++
 		}
 	}
-	page := rows[start:min(start+limit, len(rows))]
-	keys := make([]key, len(page))
-	for i, x := range page {
+	out := &page{rows: rows[start:min(start+limit, len(rows))]}
+	keys := make([]key, len(out.rows))
+	for i, x := range out.rows {
 		keys[i] = key{x.e.source, x.e.id}
 	}
-	items, err := v.ensure(keys...)
-	if err != nil {
-		return err
+	if out.items, err = v.ensure(keys...); err != nil {
+		return nil, nil, err
 	}
-	out := make([]any, 0, len(page))
-	for i, x := range page {
-		card, err := v.timelineCard(as, items[i], x)
+	if start+limit < len(rows) && len(out.rows) > 0 {
+		out.next = out.rows[len(out.rows)-1].cursor()
+	}
+	return out, nil, nil
+}
+
+func (v *View) timeline(w http.ResponseWriter, r *http.Request, as who) (*core.Refusal, error) {
+	p, no, err := v.read(r, as)
+	if no != nil || err != nil {
+		return no, err
+	}
+	out := make([]any, 0, len(p.rows))
+	for i, x := range p.rows {
+		card, err := v.timelineCard(as, p.items[i], x)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		out = append(out, card)
 	}
 	var next any
-	if start+limit < len(rows) && len(page) > 0 {
-		next = page[len(page)-1].cursor()
+	if p.next != "" {
+		next = p.next
 	}
-	return write(w, http.StatusOK, map[string]any{"items": out, "next": next})
+	return nil, write(w, http.StatusOK, map[string]any{"items": out, "next": next})
 }
 
 func sortedParams(q map[string][]string) []string {
@@ -226,13 +242,13 @@ func (v *View) rows(p *person, kinds map[string]bool) ([]*row, error) {
 	}
 	var out []*row
 	var plain []any
-	for _, k := range timelineTypes[:5] {
-		if kinds[k] {
+	for _, k := range timelineTypes {
+		if kinds[k] && k != "session" {
 			plain = append(plain, k)
 		}
 	}
 	if len(plain) > 0 {
-		found, err := v.entries(`WHERE kind IN (`+strings.TrimSuffix(strings.Repeat("?,", len(plain)), ",")+`)
+		found, err := v.entries(`WHERE CASE WHEN quote = 1 THEN 'quote' ELSE kind END IN (`+strings.TrimSuffix(strings.Repeat("?,", len(plain)), ",")+`)
 			AND (source, author) IN (SELECT source, id FROM person_account WHERE person = ?)`, append(plain, p.id)...)
 		if err != nil {
 			return nil, err
@@ -316,15 +332,9 @@ func (v *View) search(as who, rows []*row, text string, pattern *regexp.Regexp) 
 		if n, ok := names[key{source, id}]; ok {
 			return n, nil
 		}
-		a, err := v.latest(source, id)
-		if err != nil {
-			return "", err
-		}
-		names[key{source, id}] = ""
-		if a != nil {
-			names[key{source, id}] = a.text("name")
-		}
-		return names[key{source, id}], nil
+		n, err := v.nameOf(as, source, id)
+		names[key{source, id}] = n
+		return n, err
 	}
 	var out []*row
 	for _, x := range rows {

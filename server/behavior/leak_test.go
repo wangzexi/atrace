@@ -16,10 +16,14 @@ import (
 var visitorRoutes = []string{
 	"/api/timeline",
 	"/index.md",
+	"/index.md?q=secret&regex=1",
+	"/index.md?types=session",
 	"/{ref}.md",
+	"/",      // as Markdown, by the Accept header sent with every request
+	"/{ref}", // the same
 	"/api/site",
 	"/admin/sources",
-	"/api/timeline?types=post,comment,repost,like,bookmark,session,message,account",
+	"/api/timeline?types=post,quote,comment,repost,like,bookmark,session,message,account",
 	"/api/timeline?types=session",
 	"/api/timeline?q=secret&regex=1",
 	"/api/timeline?person=1",
@@ -49,6 +53,7 @@ func TestNothingPrivateLeaks(t *testing.T) {
 		if mime != "" {
 			req.Header.Set("Content-Type", mime)
 		}
+		req.Header.Set("Accept", "text/markdown")
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -177,6 +182,9 @@ func TestNothingPrivateLeaks(t *testing.T) {
 				t.Errorf("访客读 %s 看到了 %s", path, s)
 			}
 		}
+	}
+	if status, body := call("", "GET", "/", "", ""); status != 200 || !strings.HasPrefix(body, "# ") {
+		t.Fatal("Accept: text/markdown 应得到 Markdown：", status, body)
 	}
 	for _, route := range visitorRoutes {
 		paths := []string{route}

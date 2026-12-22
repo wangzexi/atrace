@@ -66,7 +66,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     }
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 100 * 1024 * 1024) {
-      console.warn("Media exceeds the core upload limit", file.url);
+      console.warn("Media over 100 MB skipped", file.url);
       return;
     }
     if (file.kind === "video" && (file.motion || !mime.startsWith("video/"))) mime = motionMime(bytes);
@@ -230,7 +230,7 @@ async function readTimeline(path, operation, maxPages, stop, requestOperation) {
   if (options.targets.length) {
     for (const target of new Set(options.targets)) {
       const id = /^(\d{1,25})$/.exec(target)?.[1];
-      if (!id) throw new Error("Expected an X post native ID");
+      if (!id) throw new Error("Expected an X post ID");
       const detail = await openPostDetail(`/i/status/${id}`);
       const { post, replies } = postPage(detail, id);
       if (!post) throw new Error("Post missing from detail");

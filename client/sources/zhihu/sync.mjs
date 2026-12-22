@@ -112,7 +112,7 @@ export async function sync(page, options, put, wait = delay) {
   }
   async function target(value) {
     const found = targetOf(value);
-    if (!found) throw new Error("Expected a Zhihu answer, article or pin native ID");
+    if (!found) throw new Error("Expected a Zhihu answer, article or pin ID");
     const entry = await read(`/api/v4/${found.type}s/${found.id}?include=content,excerpt,created_time,updated_time`);
     if (entry.type !== found.type || idOf(entry.id) !== found.id || !await post(entry)) throw new Error("Zhihu target unavailable");
   }

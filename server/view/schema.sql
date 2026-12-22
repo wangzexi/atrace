@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS cache_entry (
   author TEXT,
   session TEXT,
   ref TEXT,
+  quote INTEGER NOT NULL,       -- 1 for a repost with words of its own
   ts INTEGER,
   first_at INTEGER NOT NULL,    -- when the first version arrived
   gone INTEGER NOT NULL,        -- 1 when the latest version is an empty record

@@ -348,7 +348,7 @@
 主人 PATCH /admin/items/$m {"state":"public"}
 => 200 {"state":"public"}
 主人 GET /api/items/$o
-=> 200 {"author":{"name":"路人","person":$b}}
+=> 200 {"author":{"name":"路人甲","person":$b}}
 主人 GET /api/items/$m
 => 200 {"author":{"name":"阿青","person":$a}}
 访客 GET /api/items/$o

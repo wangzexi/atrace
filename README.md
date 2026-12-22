@@ -19,11 +19,11 @@
 
 网页和 Markdown 使用同一套路由。活动和会话都通过 `/<标识>` 打开，Markdown 版是 `/<标识>.md`。时间线的 Markdown 版是 `/index.md`，支持搜索和翻页。同一个公开链接可供主人和访客访问，服务端按权限决定可见内容。
 
-`atrace` 命令行可以管理人物、标题和内容的公开或隐藏，也可以手动运行数据源。`atrace --help` 列出命令。
+`atrace` 命令行可以管理人物、别名和内容的公开或隐藏，也可以提交和读取记录。它是一个独立的脚本（`client/cli/atrace`，用 Bun 运行），只需要服务地址和令牌。`atrace --help` 列出命令。
 
 ## 开始使用
 
-[自托管说明](docs/self-hosting.md)包含构建和启动的步骤，[数据源指南](client/sources/AGENTS.md)讲怎么写一个数据源，[核心设计](docs/core.md)是新的存储和接口，目前只有 Claude Code 数据源切过去了。
+[自托管说明](docs/self-hosting.md)包含构建和启动的步骤，[数据源指南](client/sources/AGENTS.md)讲怎么写一个数据源，[核心设计](docs/core.md)讲存储和写入接口，[视图层](docs/view.md)讲时间线、人物和公开规则。
 
 ## 许可证
 

@@ -47,7 +47,7 @@ func (v *View) Register(mux *http.ServeMux) {
 		})
 	}
 	handle("/api/timeline", func(w http.ResponseWriter, r *http.Request, as who) (*core.Refusal, error) {
-		return nil, v.timeline(w, r, as)
+		return v.timeline(w, r, as)
 	}, visitor)
 	handle("/api/items/", v.getItem, visitor)
 	handle("/api/site", v.site, visitor)
@@ -376,8 +376,15 @@ func (v *View) file(w http.ResponseWriter, r *http.Request, as who) (*core.Refus
 
 // static serves the web page: a file of the build, or the page itself for any address that is not a file.
 func (v *View) static(w http.ResponseWriter, r *http.Request, as who) (*core.Refusal, error) {
+	if r.URL.Path == "/" && wantsMarkdown(w, r) {
+		return v.markdown(w, r, as)
+	}
 	path := filepath.Join(v.opt.WebDir, filepath.FromSlash(strings.TrimPrefix(filepathClean(r.URL.Path), "/")))
 	if info, err := os.Stat(path); err != nil || info.IsDir() {
+		// A picture or script that is not there is not the page.
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			return notFound(), nil
+		}
 		path = filepath.Join(v.opt.WebDir, "index.html")
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -393,7 +400,7 @@ func filepathClean(p string) string {
 
 // page is /<ref>.md for AI, and the web page for every other /<name>.
 func (v *View) page(w http.ResponseWriter, r *http.Request, as who) (*core.Refusal, error) {
-	if strings.HasSuffix(r.URL.Path, ".md") {
+	if strings.HasSuffix(r.URL.Path, ".md") || v.lookup(strings.TrimPrefix(r.URL.Path, "/")) != nil && wantsMarkdown(w, r) {
 		return v.markdown(w, r, as)
 	}
 	return v.static(w, r, as)

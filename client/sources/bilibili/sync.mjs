@@ -66,7 +66,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     }
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 100 * 1024 * 1024) {
-      console.warn("Media exceeds the core upload limit", file.url);
+      console.warn("Media over 100 MB skipped", file.url);
       return;
     }
     if (file.kind === "video" && (file.motion || !mime.startsWith("video/"))) mime = motionMime(bytes);
@@ -133,7 +133,7 @@ export async function sync(page, options, put, wait = delay) {
         if (data.item?.id_str !== dynamic[1]) throw new Error("Unexpected dynamic ID");
         const groups = records.dynamic(data.item);
         if (groups.length) await put(...groups);
-      } else throw new Error("Expected a Bilibili video or dynamic native ID");
+      } else throw new Error("Expected a Bilibili video or dynamic ID");
     }
     return;
   }

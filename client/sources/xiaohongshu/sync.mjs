@@ -70,7 +70,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     }
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 100 * 1024 * 1024) {
-      console.warn("Media exceeds the core upload limit", file.url);
+      console.warn("Media over 100 MB skipped", file.url);
       return;
     }
     if (file.kind === "video" && (file.motion || !mime.startsWith("video/"))) mime = motionMime(bytes);

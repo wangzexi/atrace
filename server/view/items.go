@@ -97,18 +97,30 @@ func recordJSON(w who, r *record) map[string]any {
 	return out
 }
 
+// nameOf is what an author is called: the person's name when the account is someone's, else the account's own.
+// The names the owner gave to other people are the owner's notes: a visitor reads the account's name.
+func (v *View) nameOf(w who, source, id string) (string, error) {
+	if p := v.personOf(source, id); p != nil && (w == owner || p == v.firstPerson()) {
+		return p.name, nil
+	}
+	account, err := v.latest(source, id)
+	if err != nil {
+		return "", err
+	}
+	if account != nil && account.text("name") != "" {
+		return account.text("name"), nil
+	}
+	return id, nil
+}
+
 func (v *View) authorJSON(w who, source string, r *record) (any, error) {
 	id := r.text("author")
 	if id == "" {
 		return nil, nil
 	}
-	name := id
-	account, err := v.latest(source, id)
+	name, err := v.nameOf(w, source, id)
 	if err != nil {
 		return nil, err
-	}
-	if account != nil && account.text("name") != "" {
-		name = account.text("name")
 	}
 	p := v.personOf(source, id)
 	out := map[string]any{"name": name, "self": p != nil && p == v.firstPerson()}

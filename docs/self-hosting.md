@@ -29,6 +29,6 @@
 
 ## 数据源
 
-数据源是运行在你电脑上、把数据送进服务的程序，用 `ATRACE_SERVER` 和 `ATRACE_TOKEN` 连接。本仓库的数据源在 `client/sources/`：Codex、Claude Code、Pi、Agy 读本机会话文件，微博、小红书、X、B 站、知乎通过 Ego 浏览器读已登录的会话。写法和协议见[数据源指南](../client/sources/AGENTS.md)，网页怎么显示各来源的内容见[渲染器](renderers.md)。
+数据源是运行在你电脑上、把数据送进服务的程序，用 `ATRACE_SERVER` 和 `ATRACE_TOKEN` 连接。本仓库的数据源在 `client/sources/`：Codex、Claude Code、Pi、Agy 读本机会话文件，微博、小红书、X、B 站、知乎通过 Ego 浏览器读已登录的会话。写法和协议见[数据源指南](../client/sources/AGENTS.md)。
 
-桌面运行器（`client/app`）按各数据源的 `config.json` 里的 `cron` 定时运行它们，（按需刷新还没有接入新核心）。每台电脑装一个运行器，指向同一个服务。在 Apple Silicon Mac 上运行 `bash client/app/build.sh` 构建。
+桌面运行器（`client/app`）按各数据源的 `config.json` 里的 `cron` 定时运行它们，每个数据源都是独立的文件夹，可以单独改。每台电脑装一个运行器，指向同一个服务。在 Apple Silicon Mac 上运行 `bash client/app/build.sh` 构建。
