@@ -56,16 +56,13 @@ type sourceState struct {
 	next          time.Time
 	failures      int
 	retryTarget   string
-	cancel        context.CancelFunc
-	online        bool
 }
 
 func (s *sourceState) eligible() bool { return !s.Paused && s.state != "blocked" && s.state != "login" }
 
 type job struct {
-	source     *sourceState
-	target, id string
-	queued     chan struct{}
+	source *sourceState
+	target string
 }
 type result struct {
 	code   int
@@ -133,10 +130,6 @@ func (c *sources) setServer(address string) error {
 	c.stopSession()
 	c.mu.Lock()
 	c.cfg.server = address
-	for _, s := range c.states {
-		s.cancel = nil
-		s.online = false
-	}
 	c.queue = nil
 	c.running = job{}
 	c.mu.Unlock()
@@ -206,10 +199,7 @@ func (c *sources) reload(cfg settings) {
 			logEvent(cfg, "load", name, text)
 		}
 	}
-	for name, old := range c.states {
-		if next[name] != old && old.cancel != nil {
-			old.cancel()
-		}
+	for name := range c.states {
 		if next[name] == nil && problems[name] == "" {
 			logEvent(cfg, "load", name, "removed")
 		}
@@ -219,11 +209,10 @@ func (c *sources) reload(cfg settings) {
 }
 
 // Only the session loop mutates source state and the FIFO. The child runs
-// independently so cron and refresh can both join the queue while it works.
+// independently so cron and a manual run can both join the queue while it works.
 func (c *sources) schedule(ctx context.Context, cfg settings) {
 	var workers sync.WaitGroup
 	defer workers.Wait()
-	events := make(chan streamEvent)
 	finished := make(chan result, 1)
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
@@ -233,12 +222,7 @@ func (c *sources) schedule(ctx context.Context, cfg settings) {
 		status := "未连接"
 		var problems []string
 		for _, s := range c.states {
-			if s.eligible() && s.cancel == nil {
-				sub, cancel := context.WithCancel(ctx)
-				s.cancel = cancel
-				workers.Go(func() { subscribe(sub, cfg, s, events) })
-			}
-			if s.online {
+			if s.eligible() {
 				status = "已连接"
 			}
 			if s.state == "login" {
@@ -261,9 +245,6 @@ func (c *sources) schedule(ctx context.Context, cfg settings) {
 			j := c.queue[0]
 			c.queue = c.queue[1:]
 			if c.states[j.source.ID] != j.source || !j.source.eligible() {
-				if j.id != "" {
-					workers.Go(func() { <-j.queued; answer(ctx, cfg, j.id, "error") })
-				}
 				continue
 			}
 			c.running = j
@@ -274,29 +255,11 @@ func (c *sources) schedule(ctx context.Context, cfg settings) {
 			return
 		case <-tick.C:
 			c.reload(cfg)
-		case ev := <-events:
-			if c.states[ev.source.ID] != ev.source || !ev.source.eligible() {
-				continue
-			}
-			if ev.id == "" {
-				ev.source.online = ev.online
-				continue
-			}
-			ev.queued = make(chan struct{})
-			c.enqueue(ev.job)
-			workers.Go(func() { defer close(ev.queued); answer(ctx, cfg, ev.id, "queued") })
 		case res := <-finished:
 			j := c.running
 			c.running = job{}
 			if c.states[j.source.ID] == j.source {
 				c.finish(cfg, j, res)
-			}
-			if j.id != "" {
-				status := "error"
-				if res.code == 0 {
-					status = "updated"
-				}
-				workers.Go(func() { <-j.queued; answer(ctx, cfg, j.id, status) })
 			}
 		}
 	}
@@ -344,11 +307,6 @@ func (c *sources) finish(cfg settings, j job, res result) {
 		s.next = time.Now().Add(min(15*time.Minute<<min(s.failures, 7), 24*time.Hour))
 		s.failures++
 		c.queue = slices.DeleteFunc(c.queue, func(other job) bool { return other.source == s && other.target == "" })
-	}
-	if !s.eligible() && s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-		s.online = false
 	}
 	trigger := "schedule"
 	if j.target != "" {

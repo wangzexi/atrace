@@ -10,14 +10,14 @@
 
 在 `~/.atrace/sources/` 或 `ATRACE_SOURCES` 指定的目录中建一个文件夹。文件夹名就是 `source`。每个文件夹包含以下文件。
 
-- `config.json` 必须有设备本地时区的五段 `cron`。可选的 `paused` 为真时暂停运行和刷新。其他键由数据源自行读取。
+- `config.json` 必须有设备本地时区的五段 `cron`。可选的 `paused` 为真时暂停运行。其他键由数据源自行读取。
 - 入口是可执行文件 `run` 或 `index.mjs`。两者同时存在时优先执行 `./run`，否则执行 `bun index.mjs`。工作目录是该文件夹。
 
 ```json
 {"cron":"15 */6 * * *","paused":false,"account":"alex"}
 ```
 
-App 自动发现变化，定时任务和刷新任务共用一个先进先出的串行队列。每次最多运行 60 分钟。手动运行可用 `atrace source notes`，按需加 `--target=abc` 或 `--full`。
+App 自动发现变化，定时任务和手动任务共用一个先进先出的串行队列。每次最多运行 60 分钟。手动运行可用 `atrace source notes`，按需加 `--target=abc` 或 `--full`。
 
 | 环境变量 | 含义 |
 | --- | --- |

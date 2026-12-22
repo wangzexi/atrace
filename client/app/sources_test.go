@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -209,7 +207,7 @@ func TestFIFO(t *testing.T) {
 	c.running = job{source: b, target: "busy"}
 	c.enqueue(job{source: a, target: "first"})
 	c.due(now)
-	c.enqueue(job{source: a, target: "first", id: "duplicate"})
+	c.enqueue(job{source: a, target: "first"})
 	c.enqueue(c.running)
 	c.enqueue(job{source: b, target: "last"})
 	if len(c.queue) != 4 || c.queue[0].target != "first" || c.queue[1].source != b || c.queue[2].source != a || c.queue[3].target != "last" || c.running.target != "busy" {
@@ -255,124 +253,5 @@ func TestExitCodesAndReload(t *testing.T) {
 	c.reload(cfg)
 	if c.states[p.ID].eligible() {
 		t.Fatal("paused")
-	}
-}
-
-func TestRefreshRoundTripAndServerSwitch(t *testing.T) {
-	cfg := testSettings(t)
-	cfg.env["ATRACE_DEVICE"] = "desktop"
-	putSource(t, cfg, fixtureSource(), "process.exit(1)")
-	script := `#!/bin/sh
-test "$ATRACE_SOURCE:$ATRACE_TARGET:$ATRACE_TOKEN:$ATRACE_DEVICE" = "fixture:a,b:fixture-token:desktop" && test -f config.json && test -n "$ATRACE_SERVER" && test -z "$ATRACE_FULL"
-`
-	if err := os.WriteFile(filepath.Join(cfg.directory, "fixture", "run"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	replies := make(chan string, 10)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer fixture-token" {
-			t.Error("wrong token")
-		}
-		switch r.Method + " " + r.URL.RequestURI() {
-		case "GET /v1/refresh/stream?source=fixture":
-			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprint(w, ": heartbeat\n\nevent: refresh\ndata: {\"id\":\"one\",\"targets\":[\"a\",\"b\"]}\n\n")
-			w.(http.Flusher).Flush()
-			<-r.Context().Done()
-		case "POST /v1/refresh/one":
-			var v struct{ Status string }
-			if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-				t.Error(err)
-			}
-			replies <- r.Host + " " + v.Status
-			w.WriteHeader(204)
-		default:
-			t.Error(r.URL)
-		}
-	})
-	first := httptest.NewServer(handler)
-	defer first.Close()
-	second := httptest.NewServer(handler)
-	defer second.Close()
-	cfg.server = first.URL
-	c := newSources(cfg, func(string) {})
-	c.start()
-	defer c.stop()
-	for _, server := range []string{first.URL, second.URL} {
-		if err := c.setServer(server); err != nil {
-			t.Fatal(err)
-		}
-		for _, status := range []string{"queued", "updated"} {
-			select {
-			case got := <-replies:
-				if "http://"+got != server+" "+status {
-					t.Fatal(got)
-				}
-			case <-time.After(3 * time.Second):
-				t.Fatal("missing", status)
-			}
-		}
-	}
-}
-
-func TestRefreshCoalescesQueuedTargets(t *testing.T) {
-	cfg := testSettings(t)
-	putSource(t, cfg, fixtureSource(), `
- const fs=require('node:fs')
- if(process.env.ATRACE_TARGET==='first'){
-   while(!fs.existsSync('../ready')) Bun.sleepSync(10)
- } else {
-   fs.appendFileSync('../runs',process.env.ATRACE_TARGET+'\n')
-   process.exit(1)
- }
- `)
-	replies := make(chan string, 10)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "GET" {
-			w.Header().Set("Content-Type", "text/event-stream")
-			for _, data := range []string{`{"id":"one","targets":["first"]}`, `{"id":"two","targets":["a","b"]}`, `{"id":"three","targets":["b","a"]}`} {
-				fmt.Fprintf(w, "event: refresh\ndata: %s\n\n", data)
-			}
-			w.(http.Flusher).Flush()
-			<-r.Context().Done()
-			return
-		}
-		var v struct{ Status string }
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-			t.Error(err)
-		}
-		replies <- filepath.Base(r.URL.Path) + " " + v.Status
-		w.WriteHeader(204)
-	}))
-	defer srv.Close()
-	cfg.server = srv.URL
-	c := newSources(cfg, func(string) {})
-	c.start()
-	defer c.stop()
-	expect := func(want ...string) {
-		t.Helper()
-		remaining := map[string]bool{}
-		for _, v := range want {
-			remaining[v] = true
-		}
-		for len(remaining) > 0 {
-			select {
-			case got := <-replies:
-				if !remaining[got] {
-					t.Fatalf("unexpected answer %s", got)
-				}
-				delete(remaining, got)
-			case <-time.After(3 * time.Second):
-				t.Fatal("missing", remaining)
-			}
-		}
-	}
-	expect("one queued", "two queued", "three queued")
-	if err := os.WriteFile(filepath.Join(cfg.directory, "ready"), nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	expect("one updated", "two error")
-	if raw, err := os.ReadFile(filepath.Join(cfg.directory, "runs")); err != nil || string(raw) != "a,b\n" {
-		t.Fatal(string(raw), err)
 	}
 }
