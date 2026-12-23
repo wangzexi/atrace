@@ -37,3 +37,10 @@ test("a tweet without its words stops the run instead of being stored empty", ()
   expect(() => tweetsOfEntry({ tweet_results: { result: { ...data.post, details: undefined } } })).toThrow("X changed its response");
   expect(tweetsOfEntry({ tweet_results: { result: { __typename: "TweetTombstone", rest_id: "1" } } })).toEqual([]);
 });
+test("another account's quote is a post whichever list shows it", () => {
+  const theirs = { ...data.quote, core: data.other.core }, r = recordsFor("x", data.me, "alex");
+  const kinds = groups => groups.map(g => g.records.at(-1).type);
+  expect(kinds(r.post(theirs))).toEqual(["post"]);
+  expect(kinds(r.reaction(theirs, "like"))).toEqual(["post", "like"]);
+  expect(kinds(r.post(data.quote))).toEqual(["post", "repost"]);
+});

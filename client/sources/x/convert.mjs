@@ -169,6 +169,8 @@ export function recordsFor(source, me, name = "") {
     if (original && userOf(tweet).id === me) {
       return [note(original), { records: [{ type: "repost", source, id: tweet.rest_id, author: me, ref: original.rest_id, text: null, url: null, files: [], ts: moment(tweet), raw: null }] }];
     }
+    // Someone else's tweet, shown around the account's replies, is the same post it is when liked.
+    if (userOf(tweet).id !== me) return [note(tweet)];
     const quoted = tweet.quoted_tweet_results?.result;
     return [...(quoted?.details ? [note(unwrap(quoted))] : []), note(tweet, quoteOf(tweet))];
   }
