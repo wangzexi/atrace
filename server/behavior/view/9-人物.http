@@ -432,3 +432,14 @@
 => 200
 访客 GET /api/timeline
 => 200 {"items":[{"ref":"$s","day":"20261214","count":1,"latest":"你好"}]}
+
+## 没有账号记录的作者是 null，不把编号当名字
+源:weibo POST /api/records {"type":"post","source":"weibo","id":"p","author":"unknown","text":"已被删除","title":null,"url":null,"files":[],"ts":1000,"raw":null}
+=> 200 {"result":"new"}
+主人 GET /admin/items/weibo/p
+=> 200
+记 p ref
+主人 PATCH /admin/items/$p {"state":"public"}
+=> 200 {"state":"public"}
+访客 GET /api/items/$p
+=> 200 {"author":null}

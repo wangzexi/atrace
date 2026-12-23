@@ -1,5 +1,5 @@
 import { test, expect, setSystemTime, spyOn } from "bun:test";
-import { recordsFor } from "./convert.mjs";
+import { recordsFor, tweetsOfEntry } from "./convert.mjs";
 import { writer, exitCode, timelineRequest } from "./sync.mjs";
 import data from "./testdata/responses.json";
 
@@ -15,7 +15,8 @@ test("synthetic responses produce the golden contract", async () => {
     await put(...r.post(data.reply));
     await put(...r.reaction(data.other, "like"));
     await put(...r.reaction(data.other, "bookmark"));
-    await put(...r.post({ ...data.post, rest_id: "104", legacy: { ...data.post.legacy, retweeted_status_result: { result: data.other } } }));
+    await put(...r.post({ ...data.post, rest_id: "104", legacy: { retweeted_status_results: { result: data.other } } }));
+    await put(...r.post(data.quote));
   } finally { log.mockRestore(); setSystemTime(); }
   const actual = lines.join("\n") + "\n";
   if (process.env.UPDATE_GOLDEN === "1") await Bun.write(import.meta.dir + "/testdata/golden.ndjson", actual);
@@ -31,4 +32,8 @@ test("a timeline page is read from the request that fetches it, never from its C
   expect(timelineRequest(sent("b", "GET"), ["UserOriginalsTimeline"])).toMatchObject({ cursor: "next", requestId: "b" });
   expect(timelineRequest(sent("c", "GET"), ["Bookmarks"])).toBeNull();
   expect(timelineRequest({ method: "Network.responseReceived", params: {} }, ["UserOriginalsTimeline"])).toBeNull();
+});
+test("a tweet without its words stops the run instead of being stored empty", () => {
+  expect(() => tweetsOfEntry({ tweet_results: { result: { ...data.post, details: undefined } } })).toThrow("X changed its response");
+  expect(tweetsOfEntry({ tweet_results: { result: { __typename: "TweetTombstone", rest_id: "1" } } })).toEqual([]);
 });

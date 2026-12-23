@@ -55,7 +55,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     await wait(2, 4);
     const response = await download(file.source, {
       headers: { Referer: "https://www.xiaohongshu.com/" },
-      signal: AbortSignal.timeout(file.kind === "video" ? 120000 : 30000),
+      signal: AbortSignal.timeout(file.kind === "video" ? 600000 : 30000),
     });
     // One file that is gone or forbidden costs that file, not the run; a block on the pages themselves still stops it.
     if (response.status === 404 || response.status === 403) {

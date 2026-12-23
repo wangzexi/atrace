@@ -110,7 +110,7 @@ func (v *View) nameOf(w who, source, id string) (string, error) {
 	if account != nil && account.text("name") != "" {
 		return account.text("name"), nil
 	}
-	return id, nil
+	return "", nil
 }
 
 func (v *View) authorJSON(w who, source string, r *record) (any, error) {
@@ -121,6 +121,9 @@ func (v *View) authorJSON(w who, source string, r *record) (any, error) {
 	name, err := v.nameOf(w, source, id)
 	if err != nil {
 		return nil, err
+	}
+	if name == "" { // an account nobody sent: whose it is, is not known
+		return nil, nil
 	}
 	p := v.personOf(source, id)
 	out := map[string]any{"name": name, "self": p != nil && p == v.firstPerson()}

@@ -6,4 +6,4 @@ Select a signed-in Ego `profileId` in `config.json`. From this directory, previe
 
 Posts, comments, accounts and reposts use X's own IDs. Likes and bookmarks use stable `kind:actor:target` IDs because X supplies no action ID. Attachment URLs have query strings removed; downloads use the original URL. Exit 0 means success, 10 means sign-in required, and 11 means blocked; do not retry after 11.
 
-Run `bun test` offline. `UPDATE_GOLDEN=1 bun test` regenerates the synthetic contract. A live check is needed for X's current page and GraphQL response shapes.
+Run `bun test` offline. `UPDATE_GOLDEN=1 bun test` regenerates the synthetic contract. When X renames the fields of its answers the run stops with `X changed its response` instead of storing empty posts.

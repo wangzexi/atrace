@@ -55,7 +55,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     await wait(2, 4);
     const response = await download(file.source, {
       headers: { Referer: "https://www.bilibili.com/" },
-      signal: AbortSignal.timeout(file.kind === "video" ? 120000 : 30000),
+      signal: AbortSignal.timeout(file.kind === "video" ? 600000 : 30000),
     });
     if (response.status === 404) return;
     check(response);

@@ -55,7 +55,7 @@ export function writer({ server, token, dry }, request = fetch, wait = delay, do
     await wait(2, 4);
     const response = await download(file.source, {
       headers: { Referer: "https://x.com/" },
-      signal: AbortSignal.timeout(file.kind === "video" ? 120000 : 30000),
+      signal: AbortSignal.timeout(file.kind === "video" ? 600000 : 30000),
     });
     if (response.status === 404) return;
     check(response);
@@ -176,18 +176,15 @@ async function openTimeline(path, operation, requestOperation) {
   return { first, readPage, userId: userId ?? user?.rest_id };
 }
 
-// Fetching one requested post still uses the TweetDetail request made by its page.
+// The page of one post carries its conversation in its own stream.
 async function openPostDetail(path) {
-  await page.events();
   await page.goto(`https://x.com${path}`, { timeout: 60_000 });
   for (let attempt = 0; attempt < 30; attempt++) {
-    const sent = (await page.events()).find(event =>
-      event.method === "Network.requestWillBeSent" && event.params.request.url.includes("/TweetDetail?")
-    );
-    if (sent) return responseBody(sent.params.requestId, "TweetDetail");
-    await pause(1_000);
+    const detail = await streamedData("TweetDetail");
+    if (detail?.data) return detail;
+    await pause(500);
   }
-  throw new Error(`${path}: the page never requested TweetDetail`);
+  throw new Error(`${path}: the page carried no TweetDetail`);
 }
 
 // Read up to maxPages pages, newest first, and return the tweets in the order
